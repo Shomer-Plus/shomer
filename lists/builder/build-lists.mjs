@@ -147,19 +147,32 @@ const CATEGORIES = {
   },
 };
 
+const RFC_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
 function extractDomain(line) {
-  const trimmed = line.trim().toLowerCase();
-  if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!")) {
+  const withoutComment = line.split("#")[0].trim().toLowerCase();
+  if (
+    !withoutComment ||
+    withoutComment.startsWith("!") ||
+    withoutComment.startsWith("@@")
+  ) {
     return null;
   }
-  const cleaned = trimmed
+  const cleaned = withoutComment
     .replace(/^\|\|/, "")
     .replace(/\^.*$/, "")
     .replace(/^0\.0\.0\.0\s+/, "")
     .replace(/^127\.0\.0\.1\s+/, "")
+    .replace(/^::1\s+/, "")
     .replace(/^\*\./, "")
     .trim();
-  if (!cleaned || !cleaned.includes(".") || cleaned.includes(" ")) {
+  if (
+    !cleaned ||
+    cleaned.length > 253 ||
+    cleaned === "localhost.localdomain" ||
+    !RFC_HOSTNAME_RE.test(cleaned)
+  ) {
     return null;
   }
   return cleaned;

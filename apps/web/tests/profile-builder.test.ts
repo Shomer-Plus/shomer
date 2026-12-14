@@ -24,6 +24,10 @@ describe("profile-builder seam", () => {
     expect(xml).toContain("<string>com.waze.iphone</string>");
     expect(xml).toContain("<string>com.hapoalim.bit</string>");
     expect(xml).toContain("<string>il.co.leumi.Leumi</string>");
+    expect(xml).toContain("<string>com.apple.webcontent-filter</string>");
+    expect(xml).not.toContain("<string>com.apple.WebContentFilter</string>");
+    expect(xml).toContain("<key>DenyListURLs</key>");
+    expect(xml).not.toContain("<key>BlackList</key>");
     expect(xml).toContain("<string>https://encrypted-tbn0.gstatic.com</string>");
     expect(xml).toContain("<key>PayloadRemovalDisallowed</key>\n  <true/>");
     expect(xml).toContain("<string>482910</string>");
@@ -47,6 +51,25 @@ describe("profile-builder seam", () => {
     });
     expect(xml).toContain("<key>PayloadRemovalDisallowed</key>\n  <false/>");
     expect(xml).not.toContain("com.apple.profileRemovalPassword");
+  });
+
+  it("includes customBlocklist in DenyListURLs, subtracts customAllowlist, and emits PermittedURLs", () => {
+    const xml = generateIosMobileConfig({
+      ...sampleOptions,
+      customBlocklist: ["bad-site.com", "..", ".com", "-example.com"],
+      customAllowlist: ["youtube.com", "https://www.trusted-school.edu/portal"],
+    });
+
+    const denyBlock = xml.split("<key>DenyListURLs</key>")[1]?.split("</array>")[0] ?? "";
+    const permitBlock = xml.split("<key>PermittedURLs</key>")[1]?.split("</array>")[0] ?? "";
+
+    expect(denyBlock).toContain("<string>https://bad-site.com</string>");
+    expect(denyBlock).not.toContain("<string>https://youtube.com</string>");
+    expect(denyBlock).not.toContain("..");
+    expect(denyBlock).not.toContain("-example.com");
+
+    expect(permitBlock).toContain("<string>https://youtube.com</string>");
+    expect(permitBlock).toContain("<string>https://trusted-school.edu</string>");
   });
 
   it("compiles an Android Device Owner policy JSON with allowed packages & WhatsApp channel block", () => {

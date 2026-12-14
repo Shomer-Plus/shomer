@@ -224,6 +224,13 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
   if (patch.lockMode === "unlocked" && current.lockMode !== "unlocked") {
     return true;
   }
+  if (
+    current.lockMode === "time_delay" &&
+    patch.lockMode !== undefined &&
+    patch.lockMode !== current.lockMode
+  ) {
+    return true;
+  }
   if (patch.level !== undefined && patch.level !== current.level) {
     if (LEVEL_STRICTNESS[patch.level] < LEVEL_STRICTNESS[current.level]) {
       return true;
@@ -275,13 +282,69 @@ export function assertGuardianPinIfLocked(
   }
 }
 
+export interface TimeDelayCooldownResult {
+  kind: "cooldown";
+  unlockAvailableAt: string;
+  startedNow: boolean;
+  error: ServiceError;
+}
+
+export function checkTimeDelayCooldown(
+  policy: DevicePolicy,
+  unlockAvailableAt: string | null | undefined = policy.unlockAvailableAt,
+  nowMs: number = Date.now()
+): TimeDelayCooldownResult | null {
+  if (policy.lockMode !== "time_delay") {
+    return null;
+  }
+  const existingUnlock = unlockAvailableAt ?? null;
+  const parsedUnlockMs = existingUnlock ? Date.parse(existingUnlock) : NaN;
+  if (!existingUnlock || !Number.isFinite(parsedUnlockMs)) {
+    const delayHours = Math.max(1, policy.delayHours || 24);
+    const unlockAt = new Date(nowMs + delayHours * 60 * 60 * 1000).toISOString();
+    return {
+      kind: "cooldown",
+      unlockAvailableAt: unlockAt,
+      startedNow: true,
+      error: new ServiceError(
+        `Time-delay cooldown started. Policy changes will unlock at ${unlockAt}.`,
+        "TIME_DELAY_COOLDOWN",
+        403,
+        { unlockAvailableAt: unlockAt }
+      ),
+    };
+  }
+
+  if (parsedUnlockMs > nowMs) {
+    return {
+      kind: "cooldown",
+      unlockAvailableAt: existingUnlock,
+      startedNow: false,
+      error: new ServiceError(
+        `Time-delay cooldown is active until ${existingUnlock}.`,
+        "TIME_DELAY_COOLDOWN",
+        403,
+        { unlockAvailableAt: existingUnlock }
+      ),
+    };
+  }
+
+  return null;
+}
+
+export function assertTimeDelayElapsed(
+  policy: DevicePolicy,
+  unlockAvailableAt: string | null | undefined = policy.unlockAvailableAt,
+  nowMs: number = Date.now()
+): void {
+  const cooldown = checkTimeDelayCooldown(policy, unlockAvailableAt, nowMs);
+  if (cooldown) {
+    throw cooldown.error;
+  }
+}
+
 export type PolicyUpdateOutcome =
-  | {
-      kind: "cooldown";
-      unlockAvailableAt: string;
-      startedNow: boolean;
-      error: ServiceError;
-    }
+  | TimeDelayCooldownResult
   | {
       kind: "apply";
       nextPolicy: DevicePolicy;
@@ -300,36 +363,9 @@ export function evaluatePolicyUpdate(
 
   // Enforce server-side time_delay cooldown on policy loosening/unlock
   if (current.lockMode === "time_delay" && isPolicyLoosening(current, patch)) {
-    const existingUnlock = current.unlockAvailableAt ?? null;
-    if (!existingUnlock) {
-      const delayHours = Math.max(1, current.delayHours || 24);
-      const unlockAt = new Date(nowMs + delayHours * 60 * 60 * 1000).toISOString();
-      return {
-        kind: "cooldown",
-        unlockAvailableAt: unlockAt,
-        startedNow: true,
-        error: new ServiceError(
-          `Time-delay cooldown started. Policy changes will unlock at ${unlockAt}.`,
-          "TIME_DELAY_COOLDOWN",
-          403,
-          { unlockAvailableAt: unlockAt }
-        ),
-      };
-    }
-
-    const unlockMs = Date.parse(existingUnlock);
-    if (Number.isFinite(unlockMs) && unlockMs > nowMs) {
-      return {
-        kind: "cooldown",
-        unlockAvailableAt: existingUnlock,
-        startedNow: false,
-        error: new ServiceError(
-          `Time-delay cooldown is active until ${existingUnlock}.`,
-          "TIME_DELAY_COOLDOWN",
-          403,
-          { unlockAvailableAt: existingUnlock }
-        ),
-      };
+    const cooldown = checkTimeDelayCooldown(current, current.unlockAvailableAt, nowMs);
+    if (cooldown) {
+      return cooldown;
     }
     // Cooldown has expired — proceed and clear unlockAvailableAt below
   }

@@ -20,6 +20,11 @@ internal static class Program
             return RunDnsSelfTest();
         }
 
+        if (args.Any(a => a.Equals("--restore-network-only", StringComparison.OrdinalIgnoreCase)))
+        {
+            return InstallerOps.RestoreNetworkSettings(forceElevateIfNeeded: false) ? 0 : 1;
+        }
+
         if (args.Any(a => a.Equals("--emergency-reset", StringComparison.OrdinalIgnoreCase)))
         {
             return RunEmergencyReset(silent);

@@ -101,9 +101,8 @@ export function errorToResponse(
       { status: err.status }
     );
   }
-  const message = err instanceof Error ? err.message : fallbackMessage;
   return NextResponse.json(
-    { error: message, code: "REQUEST_FAILED" },
+    { error: fallbackMessage, code: "REQUEST_FAILED" },
     { status: fallbackStatus }
   );
 }

@@ -1,7 +1,7 @@
 #define MyAppName "Shomer"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "Shomer Content Protection"
-#define MyAppURL "http://localhost:6001"
+#define MyAppURL "https://shomer-plus.onrender.com"
 #define MyAppExeName "Shomer.exe"
 
 [Setup]

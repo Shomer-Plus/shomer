@@ -7,6 +7,9 @@ export interface LinuxScriptOptions {
   customBlocklist?: string[];
 }
 
+const RFC_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
 function sanitizeDomain(raw: string): string | null {
   const cleaned = raw
     .trim()
@@ -17,8 +20,9 @@ function sanitizeDomain(raw: string): string | null {
     .split("?")[0]
     .split("#")[0]
     .trim();
-  if (!cleaned || cleaned.length > 253 || !cleaned.includes(".")) return null;
-  if (!/^[a-z0-9.-]+$/.test(cleaned)) return null;
+  if (!cleaned || cleaned.length > 253 || !RFC_HOSTNAME_RE.test(cleaned)) {
+    return null;
+  }
   return cleaned;
 }
 
@@ -36,6 +40,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     : "1.0.0.3#family.cloudflare-dns.com";
 
   const deviceLabel = sanitizeComment(opts.deviceName || opts.deviceId || "Linux Device");
+  const safeLevel = sanitizeComment(String(opts.level));
 
   const blocklistDomains = Array.from(
     new Set(
@@ -55,7 +60,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
   const lines: string[] = [
     "#!/usr/bin/env bash",
     "# Shomer Linux DNS-over-TLS (systemd-resolved) Setup & Emergency Reset Script",
-    `# Device: ${deviceLabel} | Policy Level: ${opts.level}`,
+    `# Device: ${deviceLabel} | Policy Level: ${safeLevel}`,
     "# Usage:",
     "#   sudo bash shomer-linux-setup.sh           # Install & verify protection",
     "#   sudo bash shomer-linux-setup.sh --install # Install & verify protection",
@@ -109,6 +114,9 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
 
   if (hostsEntriesBlock.length > 0) {
     lines.push(
+      '  if [ -s "$HOSTS_FILE" ] && [ -n "$(tail -c 1 "$HOSTS_FILE")" ]; then',
+      "    printf '\\n' >> \"$HOSTS_FILE\"",
+      "  fi",
       '  cat <<\'EOF\' >> "$HOSTS_FILE"',
       "# BEGIN SHOMER BLOCKLIST",
       hostsEntriesBlock,
@@ -141,7 +149,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     '  rm -f "$CONF_FILE"',
     "  remove_hosts_block",
     "  if command -v systemctl >/dev/null 2>&1; then",
-    "    systemctl restart systemd-resolved",
+    "    systemctl restart systemd-resolved || true",
     "  fi",
     "  flush_dns_caches",
     '  printf "[Shomer] Emergency reset complete. Default DNS restored.\\n"',
@@ -161,7 +169,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     "DNSOverTLS=yes",
     "EOF",
     "  apply_hosts_block",
-    "  systemctl restart systemd-resolved",
+    "  if ! systemctl restart systemd-resolved; then reset_dns; exit 1; fi",
     "  flush_dns_caches",
     "",
     '  printf "[Shomer] Verifying live DNS resolution...\\n"',

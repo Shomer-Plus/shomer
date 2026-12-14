@@ -369,7 +369,7 @@
           </div>
           <div class="field">
             <label data-i18n="lblServer">שרת סנכרון</label>
-            <input id="inpServer" class="input ltr" type="text" value="http://localhost:6001" />
+            <input id="inpServer" class="input ltr" type="text" value="https://shomer-plus.onrender.com" />
           </div>
         </div>
       </div>
@@ -734,6 +734,8 @@
       if (msg.type === "init") {
         appState = msg.state || {};
         if (msg.machineName) document.getElementById("inpDevName").value = msg.machineName;
+        const srv = document.getElementById("inpServer");
+        if (srv && appState.serverUrl) srv.value = appState.serverUrl;
         if (appState.lang) lang = appState.lang;
         applyI18n();
         showMode(msg.mode || "login");

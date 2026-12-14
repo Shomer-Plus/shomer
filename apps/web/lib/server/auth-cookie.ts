@@ -13,13 +13,11 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
   const token = store.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
   const payload = verifySessionToken(token);
-  if (!payload) return null;
+  if (!payload || !payload.sessionId) return null;
 
-  if (payload.sessionId) {
-    const active = await getHouseholdService().validateSession(payload.sessionId);
-    if (!active || active.familyId !== payload.familyId) {
-      return null;
-    }
+  const active = await getHouseholdService().validateSession(payload.sessionId);
+  if (!active || active.familyId !== payload.familyId) {
+    return null;
   }
   return payload;
 }

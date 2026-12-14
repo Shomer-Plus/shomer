@@ -54,6 +54,9 @@ export function deterministicUuid(seed: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`.toUpperCase();
 }
 
+const RFC_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
 function normalizeUrlEntry(raw: string): string | null {
   const cleaned = raw
     .trim()
@@ -64,8 +67,9 @@ function normalizeUrlEntry(raw: string): string | null {
     .split("?")[0]
     .split("#")[0]
     .trim();
-  if (!cleaned || cleaned.length > 253 || !cleaned.includes(".")) return null;
-  if (!/^[a-z0-9.-]+$/.test(cleaned)) return null;
+  if (!cleaned || cleaned.length > 253 || !RFC_HOSTNAME_RE.test(cleaned)) {
+    return null;
+  }
   return `https://${cleaned}`;
 }
 
@@ -138,10 +142,6 @@ export function generateMacOsMobileConfig(opts: MacOsProfileOptions): string {
     .map(normalizeUrlEntry)
     .filter((u): u is string => u !== null);
 
-  const blacklistUrls = Array.from(
-    new Set([...baseBlockedUrls, ...customBlockedUrls])
-  );
-
   const allowlistUrls = Array.from(
     new Set(
       (opts.customAllowlist ?? [])
@@ -149,12 +149,17 @@ export function generateMacOsMobileConfig(opts: MacOsProfileOptions): string {
         .filter((u): u is string => u !== null)
     )
   );
+  const allowlistSet = new Set(allowlistUrls);
 
-  const blacklistXml =
-    blacklistUrls.length > 0
-      ? `      <key>BlackList</key>
+  const denyListUrls = Array.from(
+    new Set([...baseBlockedUrls, ...customBlockedUrls])
+  ).filter((u) => !allowlistSet.has(u));
+
+  const denyListXml =
+    denyListUrls.length > 0
+      ? `      <key>DenyListURLs</key>
       <array>
-${blacklistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join("\n")}
+${denyListUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join("\n")}
       </array>`
       : "";
 
@@ -166,7 +171,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
       </array>`
       : "";
 
-  const webFilterExtraBlocks = [blacklistXml, allowlistXml]
+  const webFilterExtraBlocks = [denyListXml, allowlistXml]
     .filter(Boolean)
     .join("\n");
 
@@ -237,7 +242,7 @@ ${serverAddressesXml}
       <key>PayloadIdentifier</key>
       <string>org.shomer.macos.webfilter</string>
       <key>PayloadType</key>
-      <string>com.apple.WebContentFilter</string>
+      <string>com.apple.webcontent-filter</string>
       <key>PayloadUUID</key>
       <string>${webFilterUuid}</string>
       <key>PayloadVersion</key>

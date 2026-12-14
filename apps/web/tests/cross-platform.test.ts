@@ -44,7 +44,10 @@ describe("macOS .mobileconfig builder", () => {
     expect(xml).toContain(
       "<string>https://family.cloudflare-dns.com/dns-query</string>"
     );
-    expect(xml).toContain("<string>com.apple.WebContentFilter</string>");
+    expect(xml).toContain("<string>com.apple.webcontent-filter</string>");
+    expect(xml).not.toContain("<string>com.apple.WebContentFilter</string>");
+    expect(xml).toContain("<key>DenyListURLs</key>");
+    expect(xml).not.toContain("<key>BlackList</key>");
     expect(xml).toContain("<key>FilterType</key>\n      <string>BuiltIn</string>");
     expect(xml).toContain("<key>AutoFilterEnabled</key>\n      <true/>");
 
@@ -127,6 +130,30 @@ describe("macOS .mobileconfig builder", () => {
     expect(slugifyDeviceName("Home MacBook Pro!", "dev-1")).toBe("home-macbook-pro");
     expect(slugifyDeviceName("מחשב נייד", "dev-abc")).toBe("dev-abc");
   });
+
+  it("subtracts customAllowlist from DenyListURLs and rejects malformed hostnames", () => {
+    const xml = generateMacOsMobileConfig({
+      deviceId: "dev-mac-allow",
+      level: "kosher",
+      blockGoogleImages: false,
+      customBlocklist: ["bad-site.com", "..", ".com", "-example.com"],
+      customAllowlist: ["youtube.com", "bad-site.com", "trusted.edu"],
+    });
+
+    const denyBlock = xml.split("<key>DenyListURLs</key>")[1]?.split("</array>")[0] ?? "";
+    const permitBlock = xml.split("<key>PermittedURLs</key>")[1]?.split("</array>")[0] ?? "";
+
+    expect(denyBlock).toContain("<string>https://tiktok.com</string>");
+    expect(denyBlock).not.toContain("<string>https://youtube.com</string>");
+    expect(denyBlock).not.toContain("<string>https://bad-site.com</string>");
+    expect(denyBlock).not.toContain("..");
+    expect(denyBlock).not.toContain("<string>https://.com</string>");
+    expect(denyBlock).not.toContain("-example.com");
+
+    expect(permitBlock).toContain("<string>https://youtube.com</string>");
+    expect(permitBlock).toContain("<string>https://bad-site.com</string>");
+    expect(permitBlock).toContain("<string>https://trusted.edu</string>");
+  });
 });
 
 describe("Linux systemd-resolved DoT script builder", () => {
@@ -135,7 +162,7 @@ describe("Linux systemd-resolved DoT script builder", () => {
       deviceId: "dev-linux-01",
       deviceName: "Ubuntu Workstation",
       level: "family",
-      customBlocklist: ["blocked-example.com", "invalid domain!"],
+      customBlocklist: ["blocked-example.com", "invalid domain!", "..", ".com", "-example.com"],
     });
 
     // POSIX/Bash safety & LF-only line endings
@@ -149,7 +176,9 @@ describe("Linux systemd-resolved DoT script builder", () => {
     expect(script).toContain('PRIMARY_DNS="1.1.1.3#family.cloudflare-dns.com"');
     expect(script).toContain('FALLBACK_DNS="1.0.0.3#family.cloudflare-dns.com"');
     expect(script).toContain("DNSOverTLS=yes");
-    expect(script).toContain("systemctl restart systemd-resolved");
+    expect(script).toContain("if ! systemctl restart systemd-resolved; then reset_dns; exit 1; fi");
+    expect(script).toContain("systemctl restart systemd-resolved || true");
+    expect(script).toContain('if [ -s "$HOSTS_FILE" ] && [ -n "$(tail -c 1 "$HOSTS_FILE")" ]; then');
 
     // Live DNS verification + automatic rollback
     expect(script).toContain("verify_dns_resolution");
@@ -164,9 +193,12 @@ describe("Linux systemd-resolved DoT script builder", () => {
     expect(script).toContain('rm -f "$CONF_FILE"');
     expect(script).toContain("resolvectl flush-caches");
 
-    // Valid custom blocklist sanitized into hosts block; invalid domain dropped
+    // Valid custom blocklist sanitized into hosts block; invalid domains dropped
     expect(script).toContain("0.0.0.0 blocked-example.com");
     expect(script).not.toContain("invalid domain!");
+    expect(script).not.toContain("0.0.0.0 ..");
+    expect(script).not.toContain("0.0.0.0 .com");
+    expect(script).not.toContain("0.0.0.0 -example.com");
   });
 
   it("uses security.cloudflare-dns.com DoT upstreams for basic policy level", () => {

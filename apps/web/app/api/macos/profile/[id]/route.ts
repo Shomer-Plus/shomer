@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService } from "@/lib/server/household-service";
+import { enforceRateLimit, errorToResponse } from "@/lib/server/http-utils";
 import {
   generateMacOsMobileConfig,
   slugifyDeviceName,
@@ -19,49 +20,63 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const service = getHouseholdService();
-  const device = await service.getDevice(session.familyId, id);
-  if (!device) {
+  if (!id || id.includes("\0")) {
     return NextResponse.json(
-      { error: "Device not found.", code: "DEVICE_NOT_FOUND" },
-      { status: 404 }
+      { error: "Invalid device ID.", code: "INVALID_DEVICE_ID" },
+      { status: 400 }
     );
   }
 
-  const url = new URL(req.url);
-  const rawPin =
-    url.searchParams.get("pin") ?? req.headers.get("x-guardian-pin") ?? "";
-  const pin = rawPin.trim();
+  const rateLimited = enforceRateLimit(req, "macos-profile", 20, 60_000, id);
+  if (rateLimited) return rateLimited;
 
-  if (pin.length > 0 && device.policy.hasGuardianPin) {
-    const valid = await service.verifyDevicePin(session.familyId, id, pin);
-    if (!valid) {
+  try {
+    const service = getHouseholdService();
+    const device = await service.getDevice(session.familyId, id);
+    if (!device) {
       return NextResponse.json(
-        { error: "Invalid Guardian PIN.", code: "GUARDIAN_PIN_REQUIRED" },
-        { status: 403 }
+        { error: "Device not found.", code: "DEVICE_NOT_FOUND" },
+        { status: 404 }
       );
     }
+
+    const url = new URL(req.url);
+    const rawPin =
+      url.searchParams.get("pin") ?? req.headers.get("x-guardian-pin") ?? "";
+    const pin = rawPin.trim();
+
+    if (pin.length > 0 && device.policy.hasGuardianPin) {
+      const valid = await service.verifyDevicePin(session.familyId, id, pin);
+      if (!valid) {
+        return NextResponse.json(
+          { error: "Invalid Guardian PIN.", code: "GUARDIAN_PIN_REQUIRED" },
+          { status: 403 }
+        );
+      }
+    }
+
+    const xml = generateMacOsMobileConfig({
+      deviceId: device.id,
+      deviceName: device.name,
+      level: device.policy.level,
+      blockGoogleImages: device.policy.blockGoogleImages,
+      customBlocklist: device.policy.customBlocklist ?? [],
+      customAllowlist: device.policy.customAllowlist ?? [],
+      lockProfileRemoval: device.policy.lockMode !== "unlocked" && pin.length >= 4,
+      guardianPin: pin,
+    });
+
+    const slug = slugifyDeviceName(device.name, device.id);
+
+    return new NextResponse(xml, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/x-apple-aspen-config",
+        "Content-Disposition": `attachment; filename="shomer-macos-${slug}.mobileconfig"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    return errorToResponse(err, "Failed to generate macOS profile.", 500);
   }
-
-  const xml = generateMacOsMobileConfig({
-    deviceId: device.id,
-    deviceName: device.name,
-    level: device.policy.level,
-    blockGoogleImages: device.policy.blockGoogleImages,
-    customBlocklist: device.policy.customBlocklist ?? [],
-    customAllowlist: device.policy.customAllowlist ?? [],
-    lockProfileRemoval: device.policy.lockMode !== "unlocked" && pin.length >= 4,
-    guardianPin: pin,
-  });
-
-  const slug = slugifyDeviceName(device.name, device.id);
-
-  return new NextResponse(xml, {
-    status: 200,
-    headers: {
-      "Content-Type": "application/x-apple-aspen-config",
-      "Content-Disposition": `attachment; filename="shomer-macos-${slug}.mobileconfig"`,
-      "Cache-Control": "no-store",
-    },
-  });
 }

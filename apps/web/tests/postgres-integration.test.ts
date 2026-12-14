@@ -187,6 +187,47 @@ describe("PostgreSQL HouseholdService integration (Docker Postgres)", () => {
       details: { unlockAvailableAt: firstUnlockAt },
     });
 
+    // Switching from time_delay -> guardian_pin, deleting, re-pairing, or approving must all be blocked during cooldown
+    await expect(
+      service.updateDevicePolicy(family.id, paired.device.id, {
+        lockMode: "guardian_pin",
+        newGuardianPin: "998877",
+      })
+    ).rejects.toMatchObject({
+      code: "TIME_DELAY_COOLDOWN",
+      status: 403,
+      details: { unlockAvailableAt: firstUnlockAt },
+    });
+    await expect(service.deleteDevice(family.id, paired.device.id)).rejects.toMatchObject({
+      code: "TIME_DELAY_COOLDOWN",
+      status: 403,
+      details: { unlockAvailableAt: firstUnlockAt },
+    });
+    await expect(
+      service.createPairingCodeForDevice(family.id, paired.device.id)
+    ).rejects.toMatchObject({
+      code: "TIME_DELAY_COOLDOWN",
+      status: 403,
+      details: { unlockAvailableAt: firstUnlockAt },
+    });
+    const req = await service.submitUnlockRequest(paired.deviceToken, "Early unlock");
+    await expect(
+      service.resolveUnlockRequest(family.id, req.id, "approved")
+    ).rejects.toMatchObject({
+      code: "TIME_DELAY_COOLDOWN",
+      status: 403,
+      details: { unlockAvailableAt: firstUnlockAt },
+    });
+    // Denying succeeds immediately, and resolving a second time returns 409 REQUEST_ALREADY_RESOLVED
+    const denied = await service.resolveUnlockRequest(family.id, req.id, "denied");
+    expect(denied.status).toBe("denied");
+    await expect(
+      service.resolveUnlockRequest(family.id, req.id, "approved")
+    ).rejects.toMatchObject({
+      code: "REQUEST_ALREADY_RESOLVED",
+      status: 409,
+    });
+
     // Simulate cooldown expiry in Postgres
     const pastIso = new Date(Date.now() - 60_000).toISOString();
     await pool.query(

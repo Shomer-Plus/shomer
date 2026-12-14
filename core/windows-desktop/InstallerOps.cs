@@ -117,7 +117,8 @@ public static class InstallerOps
     /// Guaranteed Teardown: Restores DHCP DNS on ALL network adapters (IPv4 & IPv6, Up and Down),
     /// removes all Shomer-* firewall rules, removes all 5 HKLM browser DoH policies,
     /// removes any legacy ShomerProtectionService scheduled task, and flushes DNS.
-    /// If not admin and forceElevateIfNeeded is true, spawns an elevated --emergency-reset --silent helper.
+    /// If not admin and forceElevateIfNeeded is true, spawns an elevated --restore-network-only helper
+    /// (without killing the parent MainForm process).
     /// </summary>
     public static bool RestoreNetworkSettings(bool forceElevateIfNeeded)
     {
@@ -127,7 +128,7 @@ public static class InstallerOps
             try
             {
                 string exe = GetCurrentExePath();
-                using var p = Process.Start(new ProcessStartInfo(exe, "--emergency-reset --silent")
+                using var p = Process.Start(new ProcessStartInfo(exe, "--restore-network-only")
                 {
                     Verb = "runas",
                     UseShellExecute = true,

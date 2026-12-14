@@ -7,6 +7,8 @@ import {
   createHouseholdService,
   type HouseholdService,
 } from "@/lib/server/household-service";
+import { errorToResponse } from "@/lib/server/http-utils";
+import { assertTimeDelayElapsed, defaultPolicy } from "@/lib/server/policy-utils";
 
 describe("household-service seam (isolated temp storage)", () => {
   let tempDir: string;
@@ -270,5 +272,63 @@ describe("household-service seam (isolated temp storage)", () => {
     // Demo account seeds as "family"
     const demo = await service.seedDemoFamily();
     expect(demo.family.accountType).toBe("family");
+  });
+
+  it("blocks time_delay bypass via lockMode switch, delete, re-pair, and approve; rejects double-resolve", async () => {
+    const family = await service.registerFamily("sec@shomer.org", "Pass12345!", "Sec");
+    const pairing = await service.createPairingCode(family.id, "Locked Delay Phone", "ios");
+    const paired = await service.pairDevice(pairing.code);
+
+    await service.updateDevicePolicy(family.id, paired.device.id, {
+      lockMode: "time_delay",
+      delayHours: 24,
+    });
+
+    // Switching from time_delay -> guardian_pin must trigger cooldown (C1)
+    await expect(
+      service.updateDevicePolicy(family.id, paired.device.id, {
+        lockMode: "guardian_pin",
+        newGuardianPin: "123456",
+      })
+    ).rejects.toMatchObject({ code: "TIME_DELAY_COOLDOWN", status: 403 });
+
+    // deleteDevice and createPairingCodeForDevice must enforce cooldown (C2)
+    await expect(service.deleteDevice(family.id, paired.device.id)).rejects.toMatchObject({
+      code: "TIME_DELAY_COOLDOWN",
+      status: 403,
+    });
+    await expect(
+      service.createPairingCodeForDevice(family.id, paired.device.id)
+    ).rejects.toMatchObject({
+      code: "TIME_DELAY_COOLDOWN",
+      status: 403,
+    });
+
+    // Approving unlock request enforces cooldown, while denying succeeds and cannot be re-resolved
+    const req = await service.submitUnlockRequest(paired.deviceToken, "Remove protection");
+    await expect(
+      service.resolveUnlockRequest(family.id, req.id, "approved")
+    ).rejects.toMatchObject({ code: "TIME_DELAY_COOLDOWN", status: 403 });
+
+    const denied = await service.resolveUnlockRequest(family.id, req.id, "denied");
+    expect(denied.status).toBe("denied");
+
+    await expect(
+      service.resolveUnlockRequest(family.id, req.id, "approved")
+    ).rejects.toMatchObject({ code: "REQUEST_ALREADY_RESOLVED", status: 409 });
+
+    // assertTimeDelayElapsed helper
+    const lockedPolicy = { ...defaultPolicy(), lockMode: "time_delay" as const, delayHours: 12 };
+    expect(() => assertTimeDelayElapsed(lockedPolicy, null)).toThrow(/cooldown/i);
+    expect(() =>
+      assertTimeDelayElapsed(lockedPolicy, new Date(Date.now() - 1000).toISOString())
+    ).not.toThrow();
+
+    // errorToResponse must not leak internal error messages (L1)
+    const res = errorToResponse(new Error("relation \"pg_secret\" does not exist"), "Generic failure", 500);
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: string; code: string };
+    expect(body.error).toBe("Generic failure");
+    expect(body.error).not.toContain("pg_secret");
   });
 });

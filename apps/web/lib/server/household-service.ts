@@ -21,6 +21,7 @@ import {
 } from "./household-types";
 import {
   assertGuardianPinIfLocked,
+  checkTimeDelayCooldown,
   defaultPolicy,
   evaluatePolicyUpdate,
   hashSecret,
@@ -230,15 +231,31 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
     },
 
     async deleteDevice(familyId, deviceId, guardianPin) {
-      return storage.update((db) => {
+      let cooldownError: ServiceError | null = null;
+      const deleted = await storage.update((db) => {
         const device = db.devices.find((d) => d.familyId === familyId && d.id === deviceId);
         if (!device) return false;
         assertGuardianPinIfLocked(device.policy, guardianPin, "delete this locked device");
+        const cooldown = checkTimeDelayCooldown(device.policy, device.policy.unlockAvailableAt);
+        if (cooldown) {
+          if (cooldown.startedNow) {
+            device.policy = {
+              ...device.policy,
+              unlockAvailableAt: cooldown.unlockAvailableAt,
+            };
+          }
+          cooldownError = cooldown.error;
+          return false;
+        }
         db.devices = db.devices.filter((d) => !(d.familyId === familyId && d.id === deviceId));
         db.pairingCodes = db.pairingCodes.filter((c) => c.targetDeviceId !== deviceId);
         db.requests = db.requests.filter((r) => r.deviceId !== deviceId);
         return true;
       });
+      if (cooldownError) {
+        throw cooldownError;
+      }
+      return deleted;
     },
 
     async createPairingCode(familyId, deviceName, platform) {
@@ -261,7 +278,8 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
     },
 
     async createPairingCodeForDevice(familyId, deviceId, guardianPin) {
-      return storage.update((db) => {
+      let cooldownError: ServiceError | null = null;
+      const record = await storage.update((db) => {
         const dev = db.devices.find((d) => d.familyId === familyId && d.id === deviceId);
         if (!dev) {
           throw new ServiceError("Device not found.", "DEVICE_NOT_FOUND", 404);
@@ -271,9 +289,26 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
           guardianPin,
           "generate a pairing code for this locked device"
         );
+        const cooldown = checkTimeDelayCooldown(dev.policy, dev.policy.unlockAvailableAt);
+        if (cooldown) {
+          if (cooldown.startedNow) {
+            dev.policy = {
+              ...dev.policy,
+              unlockAvailableAt: cooldown.unlockAvailableAt,
+            };
+          }
+          cooldownError = cooldown.error;
+          return null;
+        }
+        if (dev.policy.lockMode === "time_delay" && dev.policy.unlockAvailableAt) {
+          dev.policy = {
+            ...dev.policy,
+            unlockAvailableAt: null,
+          };
+        }
         const now = Date.now();
         db.pairingCodes = db.pairingCodes.filter((c) => Date.parse(c.expiresAt) > now);
-        const record: PairingCodeRecord = {
+        const nextRecord: PairingCodeRecord = {
           code: randomPairingCode(),
           familyId,
           deviceName: dev.name,
@@ -281,9 +316,13 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
           targetDeviceId: dev.id,
           expiresAt: new Date(now + 15 * 60 * 1000).toISOString(),
         };
-        db.pairingCodes.push(record);
-        return record;
+        db.pairingCodes.push(nextRecord);
+        return nextRecord;
       });
+      if (cooldownError) {
+        throw cooldownError;
+      }
+      return record!;
     },
 
     async pairDevice(code) {
@@ -416,10 +455,18 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
     },
 
     async resolveUnlockRequest(familyId, requestId, decision, guardianPin) {
-      return storage.update((db) => {
+      let cooldownError: ServiceError | null = null;
+      const resolved = await storage.update((db) => {
         const req = db.requests.find((r) => r.familyId === familyId && r.id === requestId);
         if (!req) {
           throw new ServiceError("Request not found.", "REQUEST_NOT_FOUND", 404);
+        }
+        if (req.status !== "pending") {
+          throw new ServiceError(
+            "This unlock request has already been resolved.",
+            "REQUEST_ALREADY_RESOLVED",
+            409
+          );
         }
         const device = db.devices.find((d) => d.id === req.deviceId && d.familyId === familyId);
         if (device) {
@@ -429,9 +476,21 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
             "resolve requests on a locked device"
           );
           if (decision === "approved") {
+            const cooldown = checkTimeDelayCooldown(device.policy, device.policy.unlockAvailableAt);
+            if (cooldown) {
+              if (cooldown.startedNow) {
+                device.policy = {
+                  ...device.policy,
+                  unlockAvailableAt: cooldown.unlockAvailableAt,
+                };
+              }
+              cooldownError = cooldown.error;
+              return null;
+            }
             device.policy = {
               ...device.policy,
               allowRemoteUninstall: true,
+              ...(device.policy.lockMode === "time_delay" ? { unlockAvailableAt: null } : {}),
             };
             device.policyVersion += 1;
           }
@@ -440,6 +499,10 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
         req.resolvedAt = new Date().toISOString();
         return req;
       });
+      if (cooldownError) {
+        throw cooldownError;
+      }
+      return resolved!;
     },
 
     async seedDemoFamily() {

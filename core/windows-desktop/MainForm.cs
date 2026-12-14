@@ -69,7 +69,7 @@ public sealed class MainForm : Form
         Load += async (_, _) => await InitWebViewAsync();
         FormClosing += (_, e) =>
         {
-            if (!_exiting && !string.IsNullOrEmpty(_state.DeviceToken) && _initialMode == "dashboard")
+            if (!_exiting && e.CloseReason == CloseReason.UserClosing && !string.IsNullOrEmpty(_state.DeviceToken) && _initialMode == "dashboard")
             {
                 e.Cancel = true;
                 Hide();
@@ -362,7 +362,8 @@ public sealed class MainForm : Form
         try
         {
             string authTab = payload.GetProperty("authTab").GetString() ?? "email";
-            string server = (payload.GetProperty("serverUrl").GetString() ?? "http://localhost:6001").Trim().TrimEnd('/');
+            string rawServer = payload.TryGetProperty("serverUrl", out var sv) ? (sv.GetString() ?? "") : "";
+            string server = string.IsNullOrWhiteSpace(rawServer) ? StateStore.DefaultServerUrl : rawServer.Trim().TrimEnd('/');
             string devName = (payload.GetProperty("deviceName").GetString() ?? Environment.MachineName).Trim();
 
             string endpoint = authTab == "email" ? $"{server}/api/sync/login-pair" : $"{server}/api/sync/pair";

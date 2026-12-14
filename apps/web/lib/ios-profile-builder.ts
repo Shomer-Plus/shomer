@@ -21,6 +21,29 @@ export interface MobileProfileOptions {
   blockWhatsAppChannels: boolean;
   lockProfileRemoval: boolean;
   guardianPin: string;
+  customBlocklist?: string[];
+  customAllowlist?: string[];
+}
+
+export type IosProfileOptions = MobileProfileOptions;
+
+const RFC_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+function normalizeUrlEntry(raw: string): string | null {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .split("/")[0]
+    .split("?")[0]
+    .split("#")[0]
+    .trim();
+  if (!cleaned || cleaned.length > 253 || !RFC_HOSTNAME_RE.test(cleaned)) {
+    return null;
+  }
+  return `https://${cleaned}`;
 }
 
 function escapeXml(str: string): string {
@@ -42,7 +65,7 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
     ])
   );
 
-  const blacklistUrls = [
+  const baseDenyListUrls = [
     "https://youtube.com",
     "https://m.youtube.com",
     "https://tiktok.com",
@@ -61,12 +84,45 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
       : []),
   ];
 
+  const customBlockedUrls = (opts.customBlocklist ?? [])
+    .map(normalizeUrlEntry)
+    .filter((u): u is string => u !== null);
+
+  const allowlistUrls = Array.from(
+    new Set(
+      (opts.customAllowlist ?? [])
+        .map(normalizeUrlEntry)
+        .filter((u): u is string => u !== null)
+    )
+  );
+  const allowlistSet = new Set(allowlistUrls);
+
+  const denyListUrls = Array.from(
+    new Set([...baseDenyListUrls, ...customBlockedUrls])
+  ).filter((u) => !allowlistSet.has(u));
+
   const bundleXml = allowListedBundles
     .map((id) => `        <string>${escapeXml(id)}</string>`)
     .join("\n");
 
-  const blacklistXml = blacklistUrls
-    .map((url) => `        <string>${escapeXml(url)}</string>`)
+  const denyListXml =
+    denyListUrls.length > 0
+      ? `      <key>DenyListURLs</key>
+      <array>
+${denyListUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join("\n")}
+      </array>`
+      : "";
+
+  const allowlistXml =
+    allowlistUrls.length > 0
+      ? `      <key>PermittedURLs</key>
+      <array>
+${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join("\n")}
+      </array>`
+      : "";
+
+  const webFilterExtraBlocks = [denyListXml, allowlistXml]
+    .filter(Boolean)
     .join("\n");
 
   const trimmedPin = opts.guardianPin.trim();
@@ -143,7 +199,7 @@ ${bundleXml}
       <key>PayloadIdentifier</key>
       <string>org.shomer.ios.webfilter</string>
       <key>PayloadType</key>
-      <string>com.apple.WebContentFilter</string>
+      <string>com.apple.webcontent-filter</string>
       <key>PayloadUUID</key>
       <string>C3D4E5F6-A7B8-4012-ADEF-202654000003</string>
       <key>PayloadVersion</key>
@@ -151,11 +207,7 @@ ${bundleXml}
       <key>FilterType</key>
       <string>BuiltIn</string>
       <key>AutoFilterEnabled</key>
-      <true/>
-      <key>BlackList</key>
-      <array>
-${blacklistXml}
-      </array>
+      <true/>${webFilterExtraBlocks ? `\n${webFilterExtraBlocks}` : ""}
     </dict>
 ${removalPasswordBlock}
   </array>
