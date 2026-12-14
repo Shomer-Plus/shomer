@@ -131,17 +131,25 @@ CREATE INDEX IF NOT EXISTS idx_operators_reseller_id ON operators(reseller_id);
 CREATE INDEX IF NOT EXISTS idx_provisioning_sessions_reseller ON provisioning_sessions(reseller_id, created_at DESC);
 `;
 
+const SCHEMA_ADVISORY_LOCK_ID = 742910384;
+
 export function ensureSchema(pool: Pool): Promise<void> {
   const existing = schemaPromises.get(pool);
   if (existing) return existing;
 
-  const init = pool
-    .query(SCHEMA_SQL)
-    .then(() => undefined)
-    .catch((err) => {
-      schemaPromises.delete(pool);
-      throw err;
-    });
+  const init = (async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_ADVISORY_LOCK_ID]);
+      await client.query(SCHEMA_SQL);
+    } finally {
+      await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_ADVISORY_LOCK_ID]).catch(() => undefined);
+      client.release();
+    }
+  })().catch((err) => {
+    schemaPromises.delete(pool);
+    throw err;
+  });
 
   schemaPromises.set(pool, init);
   return init;
