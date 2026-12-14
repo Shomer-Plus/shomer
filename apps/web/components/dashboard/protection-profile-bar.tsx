@@ -26,8 +26,8 @@ export function ProtectionProfileBar({
     <div
       className="rounded-2xl border p-4 sm:p-5 space-y-4"
       style={{
-        borderColor: "var(--surface-border)",
-        background: "var(--surface-elevated)",
+        borderColor: "var(--border)",
+        background: "var(--bg-card)",
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -54,8 +54,8 @@ export function ProtectionProfileBar({
               onClick={() => onSelectPreset(profile.id)}
               className="rounded-xl border p-3 text-start transition-all"
               style={{
-                borderColor: isActive ? "#10b981" : "var(--surface-border)",
-                background: isActive ? "rgba(16, 185, 129, 0.1)" : "transparent",
+                borderColor: isActive ? "var(--brand)" : "var(--border)",
+                background: isActive ? "var(--brand-soft)" : "var(--bg-elev)",
               }}
             >
               <div className="flex items-center justify-between gap-1.5">
@@ -72,7 +72,10 @@ export function ProtectionProfileBar({
         })}
       </div>
 
-      <label className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer" style={{ borderColor: "var(--surface-border)" }}>
+      <label
+        className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer"
+        style={{ borderColor: "var(--border)", background: "var(--bg-elev)" }}
+      >
         <div className="flex items-center gap-2.5">
           <Tv className="h-4 w-4 text-emerald-500 shrink-0" />
           <div>

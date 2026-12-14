@@ -169,7 +169,7 @@ export function ResellerPortalClient() {
       <div className="mx-auto max-w-md px-6 py-14" dir={dir}>
         <div
           className="rounded-2xl border p-6 space-y-5"
-          style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+          style={{ borderColor: "var(--border)", background: "var(--bg-elev)" }}
         >
           <div className="flex items-center gap-2.5">
             <Building2 className="h-5 w-5 text-emerald-500" />
