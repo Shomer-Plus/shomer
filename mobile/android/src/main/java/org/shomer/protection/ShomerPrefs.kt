@@ -149,12 +149,13 @@ class ShomerPrefs(context: Context) {
             .putInt(KEY_POLICY_VERSION, result.policyVersion)
             .putString(KEY_POLICY_LEVEL, result.policy.level)
             .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
-        if (result.channelGuardLabels.isNotEmpty()) {
-            editor.putStringSet(KEY_CHANNEL_GUARD_LABELS, result.channelGuardLabels.toSet())
-        }
             .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putLong(KEY_LAST_SYNCED_AT, now)
+
+        if (result.channelGuardLabels.isNotEmpty()) {
+            editor.putStringSet(KEY_CHANNEL_GUARD_LABELS, result.channelGuardLabels.toSet())
+        }
 
         if (result.deviceId.isNotBlank()) {
             editor.putString(KEY_DEVICE_ID, result.deviceId)
