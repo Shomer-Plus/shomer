@@ -65,6 +65,6 @@
 - [x] Execute `#2` — Slice 1: Kosher Business Protection Profiles ([#11](https://github.com/Shomer-Plus/shomer/pull/11)) — Merged to `main` (40/40 tests, CI GREEN)
 - [x] Execute `#3` — Slice 2: Multi-Tenant B2B/B2C Hierarchy & Reseller Portal ([#12](https://github.com/Shomer-Plus/shomer/pull/12)) — Merged to `main` (44/44 tests, CI GREEN)
 - [x] Execute `#4` — Slice 3: Guided Provisioning Sessions & Customer Handoff ([#13](https://github.com/Shomer-Plus/shomer/pull/13)) — Merged to `main` (47/47 tests, CI GREEN)
-- [x] Execute `#5` — Slice 4: Android Device Owner Mode, QR Provisioner & Remote ChannelGuardService (Red → Green TDD, `lib/domain/android-provisioning.ts`, remote `channelGuardSelectors` sync in Kotlin)
-- [ ] Execute `#7` — Slice 5: iOS Supervised Mode & NanoMDM Bridge
+- [x] Execute `#5` — Slice 4: Android Device Owner Mode, QR Provisioner & Remote ChannelGuardService (PR #14)
+- [x] Execute `#7` — Slice 5: iOS Supervised Mode & NanoMDM Bridge (Red → Green TDD, `lib/domain/ios-mdm.ts`, `MdmBridgeAdapter`, honest WhatsApp sandbox disclosure)
 - [ ] Execute `#6` — Slice 6: Seat Billing & Never-Drop-Protection Invariant
