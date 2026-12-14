@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
+import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { ESSENTIAL_APPS } from "@/lib/app-catalog";
 import { PlatformBrandIcon } from "@/components/brand-icons";
 import { Modal } from "@/components/ui/modal";
@@ -544,7 +545,7 @@ export function DeviceEditor({
           ? `/api/macos/profile/${device.id}`
           : device.platform === "linux"
             ? `/api/linux/setup/${device.id}`
-            : "/downloads/ShomerSetup.exe";
+            : WINDOWS_INSTALLER_URL;
 
   const downloadLabel =
     device.platform === "ios"
@@ -1295,8 +1296,9 @@ export function DeviceEditor({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
-                    href="/downloads/ShomerSetup.exe"
-                    download="ShomerSetup.exe"
+                    href={WINDOWS_INSTALLER_URL}
+                    target="_blank"
+                    rel="noreferrer"
                     className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-4 py-2 text-[13px]"
                   >
                     <Download className="h-4 w-4" />

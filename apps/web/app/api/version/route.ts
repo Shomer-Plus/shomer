@@ -1,10 +1,11 @@
+import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 const VERSION = "1.0.0";
-const INSTALLER_URL = "/downloads/ShomerSetup.exe";
+const INSTALLER_URL = WINDOWS_INSTALLER_URL;
 const RESET_SCRIPT_URL = "/downloads/Reset-ShomerNetwork.ps1";
 
 interface CachedChecksum {

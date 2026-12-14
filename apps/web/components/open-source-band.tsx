@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { ArrowUpRight, Check, Download, Shield } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { useDetectedOsName } from "@/lib/detect-os";
+import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -235,8 +236,9 @@ export function OpenSourceBand() {
 
               {osName === "Windows" ? (
                 <a
-                  href="/downloads/ShomerSetup.exe"
-                  download="ShomerSetup.exe"
+                  href={WINDOWS_INSTALLER_URL}
+                  target="_blank"
+                  rel="noreferrer"
                   className="t3-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-[14px]"
                 >
                   <Download className="h-4 w-4" />

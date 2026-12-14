@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Download, ArrowUpRight } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { useDetectedOsName } from "@/lib/detect-os";
+import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { HeroWaveCanvas } from "./hero-wave-canvas";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
@@ -104,8 +105,9 @@ export function HeroSection() {
         >
           {osName === "Windows" ? (
             <a
-              href="/downloads/ShomerSetup.exe"
-              download="ShomerSetup.exe"
+              href={WINDOWS_INSTALLER_URL}
+              target="_blank"
+              rel="noreferrer"
               style={{
                 backgroundColor: "var(--inv-bg)",
                 color: "var(--inv-fg)",

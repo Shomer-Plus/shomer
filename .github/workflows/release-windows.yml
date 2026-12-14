@@ -1,12 +1,15 @@
 name: Release Windows Installer
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       server_url:
         description: 'Production Shomer server URL baked into Shomer.exe'
         required: false
-        default: 'https://shomer.app'
+        default: 'https://shomer-plus.onrender.com'
         type: string
       release_tag:
         description: 'Optional GitHub Release tag to publish on manual dispatch (e.g. v1.0.0). Leave empty to only upload workflow artifacts.'
@@ -22,7 +25,7 @@ jobs:
     name: Build & Package ShomerSetup.exe
     runs-on: windows-latest
     env:
-      SERVER_URL: ${{ github.event.inputs.server_url || 'https://shomer.app' }}
+      SERVER_URL: ${{ github.event.inputs.server_url || 'https://shomer-plus.onrender.com' }}
       RELEASE_DIR: release-assets
 
     steps:
@@ -56,6 +59,15 @@ jobs:
           }
           Write-Host "Using Inno Setup compiler: $iscc"
           "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Setup Node.js (for OSS blocklist builder)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build 645K+ Open-Source Blocklists (OISD + HaGeZi)
+        shell: pwsh
+        run: node lists/builder/build-lists.mjs
 
       - name: Publish Shomer Desktop (win-x64 self-contained)
         shell: pwsh

@@ -10,6 +10,7 @@ import {
 } from "@/lib/config-export";
 import { generateMacOsMobileConfig } from "@/lib/macos-profile-builder";
 import { generateLinuxSetupScript } from "@/lib/linux-script-builder";
+import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { PlatformBrandIcon } from "./brand-icons";
 
 type OsKey = "ios" | "android" | "windows" | "macos" | "linux";
@@ -89,8 +90,9 @@ export function PlatformsStrip() {
       downloadIosProfile("kosher");
     } else if (active.id === "windows") {
       const a = document.createElement("a");
-      a.href = "/downloads/ShomerSetup.exe";
-      a.download = "ShomerSetup.exe";
+      a.href = WINDOWS_INSTALLER_URL;
+      a.target = "_blank";
+      a.rel = "noreferrer";
       document.body.appendChild(a);
       a.click();
       a.remove();

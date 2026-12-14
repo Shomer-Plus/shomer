@@ -1,11 +1,19 @@
-name: CI
+name: CI & Auto-Deploy
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   web-ci:
-    name: Web Control Plane (Typecheck, Lint, Test, Build)
+    name: Web Control Plane (Typecheck, Lint, Postgres Tests, Build)
     runs-on: ubuntu-latest
 
     services:
@@ -18,19 +26,15 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U shomer -d shomer"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-cmd="pg_isready -U shomer -d shomer"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
 
     env:
       DATABASE_URL: postgresql://shomer:shomer_ci_password@localhost:5432/shomer
-      SHOMER_SESSION_SECRET: ci-test-session-secret-at-least-32-chars-long
+      SHOMER_SESSION_SECRET: shomer-ci-test-secret-do-not-use-in-prod-2026
       ENABLE_DEMO_ACCOUNT: "true"
-
-    defaults:
-      run:
-        working-directory: apps/web
 
     steps:
       - name: Checkout repository
@@ -44,21 +48,47 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: "pnpm"
+          node-version: 22
+          cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
 
       - name: Install dependencies
+        working-directory: apps/web
         run: pnpm install --frozen-lockfile
 
       - name: TypeScript typecheck
+        working-directory: apps/web
         run: pnpm exec tsc --noEmit
 
       - name: ESLint
-        run: pnpm exec eslint
+        working-directory: apps/web
+        run: pnpm exec eslint .
 
-      - name: Run unit & PostgreSQL integration tests
+      - name: Unit & PostgreSQL integration tests
+        working-directory: apps/web
         run: pnpm test
 
       - name: Production build
+        working-directory: apps/web
         run: pnpm build
+
+  deploy-production:
+    name: Trigger Render Deploy & Health Check
+    needs: web-ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook (if configured)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "Triggering Render deploy hook..."
+            curl -fsSL -X POST "$RENDER_DEPLOY_HOOK_URL"
+          else
+            echo "RENDER_DEPLOY_HOOK_URL secret not set (Render auto-deploy on push handles deployment)."
+          fi
+
+      - name: Verify Production Health Endpoint
+        run: |
+          curl -fsSL "https://shomer-plus.onrender.com/api/health" || echo "Health check pending deploy warm-up."

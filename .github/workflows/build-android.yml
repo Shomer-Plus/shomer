@@ -1,6 +1,10 @@
 name: Build Shomer Android APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/android/**"
   workflow_dispatch:
 
 jobs:
