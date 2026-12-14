@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+:root,
+html.dark {
+  --bg: #000000;
+  --bg-elev: #0a0a0a;
+  --bg-card: #0d0d0d;
+  --bg-subtle: rgba(255, 255, 255, 0.04);
+  --fg: #f5f5f5;
+  --fg-muted: #a3a3a3;
+  --fg-dim: #737373;
+  --fg-faint: #525252;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --grid-line: rgba(255, 255, 255, 0.03);
+  --brand: #10b981;
+  --brand-hover: #34d399;
+  --brand-fg: #021710;
+  --ok: #34d399;
+  --warn: #f59e0b;
+  --inv-bg: #f5f5f5;
+  --inv-fg: #000000;
+  --nav-bg: rgba(0, 0, 0, 0.78);
+  --dot: #262626;
+}
+
+html.light {
+  --bg: #ffffff;
+  --bg-elev: #fafafa;
+  --bg-card: #f6f7f6;
+  --bg-subtle: rgba(0, 0, 0, 0.035);
+  --fg: #0a0a0a;
+  --fg-muted: #525252;
+  --fg-dim: #737373;
+  --fg-faint: #a3a3a3;
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.15);
+  --grid-line: rgba(0, 0, 0, 0.035);
+  --brand: #059669;
+  --brand-hover: #047857;
+  --brand-fg: #ffffff;
+  --ok: #059669;
+  --warn: #d97706;
+  --inv-bg: #0a0a0a;
+  --inv-fg: #ffffff;
+  --nav-bg: rgba(255, 255, 255, 0.82);
+  --dot: #d4d4d4;
+}
+
+@theme inline {
+  --font-sans: var(--font-heebo), var(--font-dm-sans), system-ui, sans-serif;
+  --font-display: var(--font-rubik), var(--font-outfit), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 260ms ease, color 260ms ease;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.t3-grid-bg {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(80% 60% at 50% 35%, #000 40%, transparent 100%);
+}
+
+.t3-tile {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.t3-btn-primary {
+  background-color: var(--brand);
+  color: var(--brand-fg);
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.t3-btn-primary:hover {
+  background-color: var(--brand-hover);
+  transform: translateY(-1px);
+}
+
+.t3-btn-ghost {
+  background-color: transparent;
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.t3-btn-ghost:hover {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
