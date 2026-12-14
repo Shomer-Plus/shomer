@@ -12,3 +12,8 @@
 3. **Database Portability:**
    - All persistent backend state lives in PostgreSQL via a single `DATABASE_URL` environment variable.
    - Local development runs `postgres:16-alpine` via `docker-compose.yml`. Switching to remote Postgres is a single-line `DATABASE_URL` change.
+4. **TDD, Domain Separation & Strict Lint (`.agents/rules/tdd-and-domain-architecture.md`):**
+   - Follow `GLOSSARY.md` canonical terminology and all accepted ADRs in `docs/adr/`.
+   - Develop in vertical slices using Red → Green TDD at pre-agreed public seams (never mock internal collaborators or test private helpers).
+   - Respect ESLint-enforced domain boundaries (`lib/domain/` pure, `app/api/` calls service seams only, `components/` never imports server runtime).
+   - Every change must pass `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` with 0 errors.

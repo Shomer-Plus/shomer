@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
-import { checkPostgresHealth } from "@/lib/server/db";
+import { checkStorageHealth } from "@/lib/server/household-service";
 
 export async function GET() {
   const exePath = path.join(process.cwd(), "public", "downloads", "ShomerSetup.exe");
@@ -12,9 +12,8 @@ export async function GET() {
     installerBytes = 0;
   }
 
-  const usesPostgres = Boolean(process.env.DATABASE_URL?.trim());
-  const database: "postgres" | "file" = usesPostgres ? "postgres" : "file";
-  const dbHealth = usesPostgres ? await checkPostgresHealth() : { connected: true };
+  const dbHealth = await checkStorageHealth();
+  const database = dbHealth.database;
 
   const status = dbHealth.connected ? "ok" : "degraded";
   return NextResponse.json(
