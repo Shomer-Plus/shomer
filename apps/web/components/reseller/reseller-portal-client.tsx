@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Building2, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import type { OperatorPrincipal } from "@/lib/domain/tenant-auth";
+import { ProvisioningPanel, type ProvisioningSessionDto } from "./provisioning-panel";
 
 interface ResellerSummaryDto {
   reseller: {
@@ -34,6 +35,7 @@ export function ResellerPortalClient() {
   const [loading, setLoading] = useState(true);
   const [operator, setOperator] = useState<OperatorPrincipal | null>(null);
   const [summary, setSummary] = useState<ResellerSummaryDto | null>(null);
+  const [sessions, setSessions] = useState<ProvisioningSessionDto[]>([]);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [error, setError] = useState<string | null>(null);
 
@@ -51,10 +53,17 @@ export function ResellerPortalClient() {
   const [creating, setCreating] = useState(false);
 
   const loadSummary = useCallback(async () => {
-    const res = await fetch("/api/reseller/households");
-    if (res.ok) {
-      const data = (await res.json()) as ResellerSummaryDto;
+    const [sumRes, sessRes] = await Promise.all([
+      fetch("/api/reseller/households"),
+      fetch("/api/reseller/provisioning"),
+    ]);
+    if (sumRes.ok) {
+      const data = (await sumRes.json()) as ResellerSummaryDto;
       setSummary(data);
+    }
+    if (sessRes.ok) {
+      const data = (await sessRes.json()) as { sessions?: ProvisioningSessionDto[] };
+      setSessions(data.sessions ?? []);
     }
   }, []);
 
@@ -403,6 +412,15 @@ export function ResellerPortalClient() {
           </button>
         </form>
       </div>
+
+      {summary && (
+        <ProvisioningPanel
+          isHe={isHe}
+          households={summary.households}
+          sessions={sessions}
+          onCreated={loadSummary}
+        />
+      )}
     </div>
   );
 }

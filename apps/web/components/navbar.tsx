@@ -77,6 +77,13 @@ export function Navbar() {
           >
             {isHe ? "שקיפות" : "Transparency"}
           </Link>
+          <Link
+            href="/reseller"
+            style={{ color: "var(--fg-muted)" }}
+            className="transition-colors hover:text-[var(--fg)]"
+          >
+            {isHe ? "משווקים (B2B)" : "Resellers"}
+          </Link>
         </nav>
 
         {/* End: Dashboard Pill + Language & Dark/Light Toggle */}
