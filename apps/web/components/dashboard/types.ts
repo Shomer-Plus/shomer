@@ -1,3 +1,5 @@
+import type { ProtectionProfileId } from "@/lib/domain/protection-profiles";
+
 export type DevicePlatform = "ios" | "android" | "windows" | "macos" | "linux";
 export type PolicyLevel = "basic" | "family" | "strict" | "kosher" | "custom";
 export type LockMode = "unlocked" | "guardian_pin" | "time_delay";
@@ -13,6 +15,8 @@ export interface PublicFamily {
 
 export interface DevicePolicyDto {
   level: PolicyLevel;
+  profilePreset?: ProtectionProfileId;
+  allowKosherTube?: boolean;
   allowedAppIds: string[];
   hideAppStore: boolean;
   blockGoogleImages: boolean;

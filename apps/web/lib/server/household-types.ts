@@ -1,3 +1,5 @@
+import type { ProtectionProfileId } from "@/lib/domain/protection-profiles";
+
 export type DevicePlatform = "ios" | "android" | "windows" | "macos" | "linux";
 export type PolicyLevel = "basic" | "family" | "strict" | "kosher" | "custom";
 export type LockMode = "unlocked" | "guardian_pin" | "time_delay";
@@ -7,6 +9,8 @@ export const VALID_ACCOUNT_TYPES: readonly AccountType[] = ["personal", "family"
 
 export interface DevicePolicy {
   level: PolicyLevel;
+  profilePreset?: ProtectionProfileId;
+  allowKosherTube?: boolean;
   allowedAppIds: string[];
   hideAppStore: boolean;
   blockGoogleImages: boolean;
@@ -99,6 +103,8 @@ export interface PublicDevice {
 
 export interface PolicyPatch {
   level?: PolicyLevel;
+  profilePreset?: ProtectionProfileId;
+  allowKosherTube?: boolean;
   allowedAppIds?: string[];
   hideAppStore?: boolean;
   blockGoogleImages?: boolean;

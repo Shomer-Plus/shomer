@@ -1,4 +1,8 @@
 import crypto from "node:crypto";
+import {
+  applyProtectionProfileToPatch,
+  isValidProtectionProfileId,
+} from "@/lib/domain/protection-profiles";
 import { ESSENTIAL_APPS } from "@/lib/ios-profile-builder";
 import {
   ServiceError,
@@ -137,6 +141,20 @@ export function validatePolicyPatch(raw: unknown): PolicyPatch {
       throw new ServiceError("Invalid policy level.", "INVALID_POLICY_PATCH", 400);
     }
     patch.level = input.level as PolicyLevel;
+  }
+
+  if (input.profilePreset !== undefined) {
+    if (!isValidProtectionProfileId(input.profilePreset)) {
+      throw new ServiceError("Invalid protection profile preset.", "INVALID_POLICY_PATCH", 400);
+    }
+    patch.profilePreset = input.profilePreset;
+  }
+
+  if (input.allowKosherTube !== undefined) {
+    if (typeof input.allowKosherTube !== "boolean") {
+      throw new ServiceError("allowKosherTube must be a boolean.", "INVALID_POLICY_PATCH", 400);
+    }
+    patch.allowKosherTube = input.allowKosherTube;
   }
 
   if (input.lockMode !== undefined) {
@@ -357,7 +375,19 @@ export function evaluatePolicyUpdate(
   guardianPin?: string,
   nowMs: number = Date.now()
 ): PolicyUpdateOutcome {
-  const patch = validatePolicyPatch(rawPatch);
+  const validated = validatePolicyPatch(rawPatch);
+
+  // If a Protection Profile preset is selected (and not "custom"), expand it first so
+  // Policy Lock loosening checks see the true effective change.
+  const patch: PolicyPatch =
+    validated.profilePreset && validated.profilePreset !== "custom"
+      ? {
+          ...applyProtectionProfileToPatch(validated.profilePreset, {
+            allowKosherTube: validated.allowKosherTube ?? current.allowKosherTube ?? false,
+          }),
+          ...validated,
+        }
+      : validated;
 
   assertGuardianPinIfLocked(current, guardianPin, "modify this locked device");
 
@@ -393,6 +423,8 @@ export function evaluatePolicyUpdate(
   const nextPolicy: DevicePolicy = {
     ...current,
     level: patch.level ?? current.level,
+    profilePreset: patch.profilePreset ?? current.profilePreset ?? "custom",
+    allowKosherTube: patch.allowKosherTube ?? current.allowKosherTube ?? false,
     allowedAppIds: patch.allowedAppIds ?? current.allowedAppIds,
     hideAppStore: patch.hideAppStore ?? current.hideAppStore,
     blockGoogleImages: patch.blockGoogleImages ?? current.blockGoogleImages,

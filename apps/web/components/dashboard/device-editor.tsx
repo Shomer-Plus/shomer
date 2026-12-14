@@ -24,7 +24,12 @@ import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { ESSENTIAL_APPS } from "@/lib/app-catalog";
 import { PlatformBrandIcon } from "@/components/brand-icons";
 import { Modal } from "@/components/ui/modal";
+import {
+  applyProtectionProfileToPatch,
+  type ProtectionProfileId,
+} from "@/lib/domain/protection-profiles";
 import { AppsSelector } from "./apps-selector";
+import { ProtectionProfileBar } from "./protection-profile-bar";
 import type { LockMode, PolicyLevel, PublicDevice } from "./types";
 
 interface DeviceEditorProps {
@@ -79,6 +84,12 @@ export function DeviceEditor({
   const dir = isHe ? "rtl" : "ltr";
 
   const [tab, setTab] = useState<EditorTab>("protection");
+  const [profilePreset, setProfilePreset] = useState<ProtectionProfileId>(
+    device.policy.profilePreset ?? (device.policy.level === "kosher" ? "kosher_business" : "custom")
+  );
+  const [allowKosherTube, setAllowKosherTube] = useState<boolean>(
+    device.policy.allowKosherTube ?? false
+  );
   const [level, setLevel] = useState<PolicyLevel>(device.policy.level);
   const [allowedAppIds, setAllowedAppIds] = useState<string[]>(
     device.policy.allowedAppIds
@@ -300,6 +311,38 @@ export function DeviceEditor({
     }
   };
 
+  const handleSelectProfilePreset = (nextPreset: ProtectionProfileId) => {
+    setProfilePreset(nextPreset);
+    if (nextPreset === "custom") return;
+    const resolved = applyProtectionProfileToPatch(nextPreset, { allowKosherTube });
+    setLevel(resolved.level);
+    setAllowedAppIds(resolved.allowedAppIds);
+    setHideAppStore(resolved.hideAppStore);
+    setBlockGoogleImages(resolved.blockGoogleImages);
+    setBlockWhatsAppChannels(resolved.blockWhatsAppChannels);
+    setEnforceSafeSearch(resolved.enforceSafeSearch);
+    setCustomBlocklist(resolved.customBlocklist);
+    setCustomAllowlist(resolved.customAllowlist);
+  };
+
+  const handleToggleKosherTube = (next: boolean) => {
+    setAllowKosherTube(next);
+    if (profilePreset !== "custom") {
+      const resolved = applyProtectionProfileToPatch(profilePreset, { allowKosherTube: next });
+      setAllowedAppIds(resolved.allowedAppIds);
+      setCustomBlocklist(resolved.customBlocklist);
+      setCustomAllowlist(resolved.customAllowlist);
+    } else {
+      setAllowedAppIds((prev) =>
+        next
+          ? prev.includes("koshertube")
+            ? prev
+            : [...prev, "koshertube"]
+          : prev.filter((id) => id !== "koshertube")
+      );
+    }
+  };
+
   const executeSave = async (pin?: string) => {
     setSaving(true);
     setStatusMsg(null);
@@ -311,6 +354,8 @@ export function DeviceEditor({
         body: JSON.stringify({
           guardianPin: pin || undefined,
           patch: {
+            profilePreset,
+            allowKosherTube,
             level,
             allowedAppIds,
             hideAppStore,
@@ -945,6 +990,13 @@ export function DeviceEditor({
       {/* Tab 1: Rich Protection Level Cards + Safeguards + Custom Lists */}
       {tab === "protection" && (
         <div className="space-y-8">
+          <ProtectionProfileBar
+            isHe={isHe}
+            activePreset={profilePreset}
+            allowKosherTube={allowKosherTube}
+            onSelectPreset={handleSelectProfilePreset}
+            onToggleKosherTube={handleToggleKosherTube}
+          />
           <div className="grid gap-3.5 sm:grid-cols-2">
             {levels.map((item) => {
               const active = level === item.id;
