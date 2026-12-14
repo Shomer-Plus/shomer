@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/lib/theme/context";
 
 interface StrandSpec {
@@ -118,6 +118,7 @@ function createOutgoingPhotons(): OutgoingPhoton[] {
  */
 export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [canvasPainted, setCanvasPainted] = useState(false);
   const pointerRef = useRef({
     targetY: 0,
     currentY: 0,
@@ -663,6 +664,7 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
       window.cancelAnimationFrame(rafId);
       resize();
       draw(performance.now());
+      setCanvasPainted(true);
     };
 
     handleResize();
@@ -690,7 +692,64 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
           "linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)",
       }}
     >
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      {/* Instant SSR SVG Light-Wave Fallback: guarantees zero dead space before JS/Canvas paints or if Canvas is unavailable */}
+      <svg
+        viewBox="0 0 1440 400"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500"
+        style={{
+          opacity: canvasPainted ? 0 : 1,
+          transform: isRtl ? "scaleX(-1)" : undefined,
+        }}
+      >
+        <defs>
+          <linearGradient id="shomerWaveFallbackGrad" x1="0%" y1="50%" x2="82%" y2="50%">
+            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.35" />
+            <stop offset="45%" stopColor="#10b981" stopOpacity="0.72" />
+            <stop offset="80%" stopColor="#a3e635" stopOpacity="0.92" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+          </linearGradient>
+          <linearGradient id="shomerBeamFallbackGrad" x1="81%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+            <stop offset="35%" stopColor="#a3e635" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+          </linearGradient>
+          <radialGradient id="shomerFocalStarFallback" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+            <stop offset="22%" stopColor="#d9f99d" stopOpacity="0.85" />
+            <stop offset="55%" stopColor="#10b981" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        {/* Converging luminous silk filaments */}
+        <g fill="none" stroke="url(#shomerWaveFallbackGrad)" strokeLinecap="round">
+          <path d="M 0 130 C 260 40, 520 320, 820 190 C 960 135, 1080 185, 1166 205" strokeWidth="1.4" opacity="0.55" />
+          <path d="M 0 165 C 280 70, 540 300, 840 198 C 980 150, 1090 192, 1166 205" strokeWidth="1.6" opacity="0.72" />
+          <path d="M 0 200 C 300 95, 560 285, 860 205 C 995 168, 1095 198, 1166 205" strokeWidth="1.9" opacity="0.92" />
+          <path d="M 0 235 C 320 125, 580 270, 880 212 C 1010 182, 1100 202, 1166 205" strokeWidth="1.6" opacity="0.76" />
+          <path d="M 0 270 C 340 155, 600 255, 900 220 C 1025 196, 1105 204, 1166 205" strokeWidth="1.3" opacity="0.52" />
+          <path d="M 0 95 C 240 210, 500 80, 800 225 C 950 280, 1075 215, 1166 205" strokeWidth="1.1" opacity="0.42" />
+          <path d="M 0 305 C 260 240, 520 110, 820 232 C 970 275, 1080 212, 1166 205" strokeWidth="1.1" opacity="0.42" />
+        </g>
+
+        {/* Harmonic resonance ellipses around focal star */}
+        <g fill="none" stroke="#a3e635" strokeWidth="0.9">
+          <ellipse cx="1166" cy="205" rx="46" ry="86" opacity="0.22" />
+          <ellipse cx="1166" cy="205" rx="74" ry="118" opacity="0.16" />
+          <ellipse cx="1166" cy="205" rx="104" ry="144" opacity="0.10" />
+        </g>
+
+        {/* Outgoing unified purified light beam */}
+        <line x1="1166" y1="205" x2="1440" y2="205" stroke="url(#shomerBeamFallbackGrad)" strokeWidth="6" opacity="0.45" />
+        <line x1="1166" y1="205" x2="1440" y2="205" stroke="url(#shomerBeamFallbackGrad)" strokeWidth="2" />
+
+        {/* Optical focal convergence star */}
+        <circle cx="1166" cy="205" r="78" fill="url(#shomerFocalStarFallback)" />
+        <circle cx="1166" cy="205" r="3" fill="#ffffff" />
+      </svg>
+
+      <canvas ref={canvasRef} className="relative z-10 block h-full w-full" />
     </div>
   );
 }
