@@ -1,0 +1,21 @@
+name: Keep-Alive Health Ping
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Keep shomer-plus.onrender.com Warm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health
+        run: |
+          echo "Pinging https://shomer-plus.onrender.com/api/health ..."
+          curl -fsSL --max-time 45 "https://shomer-plus.onrender.com/api/health"
+          echo ""
