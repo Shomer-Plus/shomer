@@ -2,49 +2,123 @@
 
 :root,
 html.dark {
-  --bg: #000000;
-  --bg-elev: #0a0a0a;
-  --bg-card: #0d0d0d;
-  --bg-subtle: rgba(255, 255, 255, 0.04);
-  --fg: #f5f5f5;
-  --fg-muted: #a3a3a3;
-  --fg-dim: #737373;
-  --fg-faint: #525252;
+  --bg: #050607;
+  --bg-elev: #0c0e10;
+  --bg-card: #111316;
+  --bg-subtle: rgba(255, 255, 255, 0.05);
+  --fg: #f5f7fa;
+  --fg-muted: #a1a8b3;
+  --fg-dim: #717884;
+  --fg-faint: #4b525c;
   --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --grid-line: rgba(255, 255, 255, 0.03);
-  --brand: #10b981;
-  --brand-hover: #34d399;
-  --brand-fg: #021710;
-  --ok: #34d399;
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --grid-line: rgba(255, 255, 255, 0.028);
+  --inv-bg: #f5f7fa;
+  --inv-fg: #050607;
+  --nav-bg: rgba(5, 6, 7, 0.8);
+  --dot: #272b30;
   --warn: #f59e0b;
-  --inv-bg: #f5f5f5;
-  --inv-fg: #000000;
-  --nav-bg: rgba(0, 0, 0, 0.78);
-  --dot: #262626;
 }
 
 html.light {
-  --bg: #ffffff;
-  --bg-elev: #fafafa;
-  --bg-card: #f6f7f6;
-  --bg-subtle: rgba(0, 0, 0, 0.035);
-  --fg: #0a0a0a;
-  --fg-muted: #525252;
-  --fg-dim: #737373;
-  --fg-faint: #a3a3a3;
+  --bg: #fbfbfa;
+  --bg-elev: #ffffff;
+  --bg-card: #f4f5f4;
+  --bg-subtle: rgba(0, 0, 0, 0.04);
+  --fg: #111315;
+  --fg-muted: #525866;
+  --fg-dim: #777e8c;
+  --fg-faint: #a0a6b1;
   --border: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.15);
-  --grid-line: rgba(0, 0, 0, 0.035);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --grid-line: rgba(0, 0, 0, 0.03);
+  --inv-bg: #111315;
+  --inv-fg: #ffffff;
+  --nav-bg: rgba(251, 251, 250, 0.85);
+  --dot: #d4d7dc;
+  --warn: #d97706;
+}
+
+/* Signature Brand Palettes */
+:root,
+html[data-accent="emerald"] {
+  --brand: #10b981;
+  --brand-hover: #34d399;
+  --brand-soft: rgba(16, 185, 129, 0.12);
+  --brand-fg: #021710;
+  --ok: #10b981;
+}
+html.light[data-accent="emerald"] {
   --brand: #059669;
   --brand-hover: #047857;
+  --brand-soft: rgba(5, 150, 105, 0.1);
   --brand-fg: #ffffff;
   --ok: #059669;
-  --warn: #d97706;
-  --inv-bg: #0a0a0a;
-  --inv-fg: #ffffff;
-  --nav-bg: rgba(255, 255, 255, 0.82);
-  --dot: #d4d4d4;
+}
+
+html[data-accent="ocean"] {
+  --brand: #3b82f6;
+  --brand-hover: #60a5fa;
+  --brand-soft: rgba(59, 130, 246, 0.14);
+  --brand-fg: #ffffff;
+  --ok: #3b82f6;
+}
+html.light[data-accent="ocean"] {
+  --brand: #2563eb;
+  --brand-hover: #1d4ed8;
+  --brand-soft: rgba(37, 99, 235, 0.1);
+  --brand-fg: #ffffff;
+  --ok: #2563eb;
+}
+
+html[data-accent="amber"] {
+  --brand: #f59e0b;
+  --brand-hover: #fbbf24;
+  --brand-soft: rgba(245, 158, 11, 0.14);
+  --brand-fg: #1c1002;
+  --ok: #f59e0b;
+}
+html.light[data-accent="amber"] {
+  --brand: #d97706;
+  --brand-hover: #b45309;
+  --brand-soft: rgba(217, 119, 6, 0.1);
+  --brand-fg: #ffffff;
+  --ok: #d97706;
+}
+
+html[data-accent="rose"] {
+  --brand: #f43f5e;
+  --brand-hover: #fb7185;
+  --brand-soft: rgba(244, 63, 94, 0.14);
+  --brand-fg: #ffffff;
+  --ok: #f43f5e;
+}
+html.light[data-accent="rose"] {
+  --brand: #e11d48;
+  --brand-hover: #be123c;
+  --brand-soft: rgba(225, 29, 72, 0.1);
+  --brand-fg: #ffffff;
+  --ok: #e11d48;
+}
+
+/* Tactile Shape Personalities */
+:root,
+html[data-shape="soft"] {
+  --radius-card: 22px;
+  --radius-control: 14px;
+  --radius-btn: 9999px;
+}
+
+html[data-shape="balanced"] {
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-btn: 12px;
+}
+
+html[data-shape="sharp"] {
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-btn: 8px;
 }
 
 @theme inline {
@@ -92,33 +166,144 @@ h1, h2, h3, h4 {
 .t3-tile {
   background-color: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
+  transition: border-radius 220ms ease, background-color 220ms ease, border-color 220ms ease;
 }
 
 .t3-btn-primary {
-  background-color: var(--brand);
-  color: var(--brand-fg);
-  border-radius: 10px;
+  background-color: var(--inv-bg);
+  color: var(--inv-fg);
+  border-radius: var(--radius-btn);
   font-weight: 600;
-  transition: background-color 150ms ease, transform 150ms ease;
+  box-shadow: 0 0 28px rgba(163, 230, 53, 0.12);
+  transition: opacity 150ms ease, transform 150ms ease, box-shadow 180ms ease, border-radius 220ms ease;
 }
 
 .t3-btn-primary:hover {
-  background-color: var(--brand-hover);
+  opacity: 0.94;
   transform: translateY(-1px);
+  box-shadow: 0 0 36px rgba(163, 230, 53, 0.24);
 }
 
 .t3-btn-ghost {
   background-color: transparent;
   color: var(--fg-muted);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-btn);
   font-weight: 500;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, border-radius 220ms ease;
 }
 
 .t3-btn-ghost:hover {
   background-color: var(--bg-subtle);
   border-color: var(--border-strong);
   color: var(--fg);
+}
+
+.shomer-input {
+  background-color: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  transition: border-color 160ms ease, box-shadow 160ms ease, border-radius 220ms ease;
+}
+
+.shomer-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+/* Flagship Editorial / Astra Surfaces */
+.astra-surface {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 40px -24px rgba(0, 0, 0, 0.65);
+  transition:
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    background-color 220ms ease,
+    border-radius 220ms ease;
+}
+
+html.light .astra-surface {
+  background-color: var(--bg-elev);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.9) inset,
+    0 14px 36px -22px rgba(17, 19, 21, 0.12),
+    0 1px 2px 0 rgba(17, 19, 21, 0.04);
+}
+
+.astra-surface:hover {
+  border-color: var(--border-strong);
+}
+
+.astra-glass {
+  background-color: rgba(12, 14, 16, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.1) inset,
+    0 12px 28px -12px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+html.light .astra-glass {
+  background-color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(17, 19, 21, 0.1);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.9) inset,
+    0 10px 24px -12px rgba(17, 19, 21, 0.14);
+}
+
+.astra-glass-media {
+  background-color: rgba(8, 10, 12, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.12) inset,
+    0 12px 28px -10px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+.astra-ambient-hero {
+  background:
+    radial-gradient(
+      62% 44% at 50% 0%,
+      color-mix(in srgb, var(--brand) 9%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      44% 32% at 50% 6%,
+      rgba(255, 255, 255, 0.035) 0%,
+      transparent 70%
+    );
+}
+
+html.light .astra-ambient-hero {
+  background:
+    radial-gradient(
+      62% 44% at 50% 0%,
+      color-mix(in srgb, var(--brand) 7%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      48% 34% at 50% 4%,
+      rgba(17, 19, 21, 0.025) 0%,
+      transparent 70%
+    );
+}
+
+.astra-text-gradient {
+  background-image: linear-gradient(
+    118deg,
+    var(--fg) 18%,
+    var(--brand) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }

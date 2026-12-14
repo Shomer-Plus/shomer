@@ -44,7 +44,9 @@ class ShomerAdminReceiver : DeviceAdminReceiver() {
                 }
             }
 
-            dpm.setAlwaysOnVpnPackage(admin, context.packageName, true)
+            // SAFETY INVARIANT: Do NOT enable Always-On VPN lockdown while ShomerVpnService runs
+            // in Safe Private-DNS Guidance Mode (no TUN packet loop), as lockdown without a live
+            // packet-forwarding TUN interface would blackhole all device Internet traffic.
         }
     }
 }

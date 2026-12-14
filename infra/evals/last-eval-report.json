@@ -1,0 +1,153 @@
+{
+  "timestamp": "2026-12-13T10:31:28.097Z",
+  "durationSec": 3.68,
+  "summary": {
+    "totalEvals": 902464,
+    "passedEvals": 902464,
+    "failedEvals": 0,
+    "overallPassRatePct": 100,
+    "allSuitesPassed": true
+  },
+  "suites": {
+    "suite1_classification": {
+      "name": "Threat & Subdomain Classification (100k+)",
+      "passed": true,
+      "totalEvals": 900328,
+      "passedEvals": 900328,
+      "failedEvals": 0,
+      "recallPct": 100,
+      "uniqueRulesLoaded": 645267,
+      "perCategoryCounts": {
+        "adult.txt": 446144,
+        "malware.txt": 125716,
+        "gambling.txt": 58452,
+        "vpn_bypass.txt": 15864
+      },
+      "loadMs": 362.55,
+      "heapDeltaMb": 100.11,
+      "rssMb": 170.34,
+      "throughputEvalsPerSec": 1060785,
+      "latencyUs": {
+        "p50": 0.8,
+        "p95": 1.5,
+        "p99": 2
+      },
+      "missedSamples": []
+    },
+    "suite2_false_positives": {
+      "name": "Zero-False-Positive Suite (100+ Sites)",
+      "passed": true,
+      "totalEvals": 126,
+      "passedEvals": 126,
+      "failedEvals": 0,
+      "falsePositiveCount": 0,
+      "falsePositiveRatePct": 0,
+      "falsePositivesBasic": [],
+      "falsePositivesFamily": []
+    },
+    "suite3_live_udp_dns": {
+      "name": "Live UDP DNS Engine & Cache Stress (2,000)",
+      "passed": true,
+      "port": 15399,
+      "totalEvals": 2000,
+      "passedEvals": 2000,
+      "failedEvals": 0,
+      "blocked": {
+        "total": 1000,
+        "passed": 1000,
+        "p50Ms": 0.88,
+        "p95Ms": 1.375,
+        "p99Ms": 2.327
+      },
+      "safeSearch": {
+        "total": 500,
+        "passed": 500,
+        "p50Ms": 0.841,
+        "p95Ms": 3.215,
+        "p99Ms": 12.726
+      },
+      "allowed": {
+        "coldTotal": 5,
+        "coldPassed": 5,
+        "coldAvgMs": 64.719,
+        "warmTotal": 495,
+        "warmPassed": 495,
+        "warmAvgMs": 0.345,
+        "warmP50Ms": 0.305,
+        "warmP95Ms": 0.586,
+        "cacheSpeedupFactor": 187.51
+      },
+      "overallLatencyMs": {
+        "p50": 0.798,
+        "p95": 1.425,
+        "p99": 4.345
+      }
+    },
+    "suite4_control_plane": {
+      "name": "Control-Plane, Account Types & Security",
+      "passed": true,
+      "reachable": true,
+      "targetUrl": "http://localhost:6002",
+      "database": {
+        "database": "postgres",
+        "dbConnected": true,
+        "dbLatencyMs": 14
+      },
+      "totalEvals": 10,
+      "passedEvals": 10,
+      "failedEvals": 0,
+      "checks": [
+        {
+          "name": "Health & Database Connectivity (/api/health)",
+          "passed": true,
+          "detail": "database=postgres, connected=true, latency=14ms"
+        },
+        {
+          "name": "Personal Account Registration (accountType=personal)",
+          "passed": true,
+          "detail": "familyId=fam_dfc6809e694a, accountType=personal"
+        },
+        {
+          "name": "Account Type Switching (personal -> family -> personal)",
+          "passed": true,
+          "detail": "switched cleanly both ways"
+        },
+        {
+          "name": "Family Account Registration (accountType=family)",
+          "passed": true,
+          "detail": "familyId=fam_26639986b77d"
+        },
+        {
+          "name": "Guardian PIN Lock & Unauthorized Delete/Re-Pair Rejection",
+          "passed": true,
+          "detail": "unauthorized delete/re-pair blocked (403); valid PIN issued SHMR-TCY9"
+        },
+        {
+          "name": "Time-Delay Cooldown Enforcement (lockMode=time_delay)",
+          "passed": true,
+          "detail": "blocked (403), unlockAvailableAt=2026-12-14T10:31:27.875Z"
+        },
+        {
+          "name": "iOS Supervised .mobileconfig Generation",
+          "passed": true,
+          "detail": "4213 bytes (application/x-apple-aspen-config)"
+        },
+        {
+          "name": "macOS .mobileconfig Generation",
+          "passed": true,
+          "detail": "2941 bytes (application/x-apple-aspen-config)"
+        },
+        {
+          "name": "Android Managed Policy JSON Generation",
+          "passed": true,
+          "detail": "504 bytes, keys=schema,mode,lock_play_store,block_uninstall,block_whatsapp_channels"
+        },
+        {
+          "name": "Linux Setup Script Generation",
+          "passed": true,
+          "detail": "3424 bytes (text/x-shellscript; charset=utf-8)"
+        }
+      ]
+    }
+  }
+}

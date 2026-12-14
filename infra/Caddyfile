@@ -1,0 +1,7 @@
+{$SHOMER_DOMAIN:shomer.app} {
+    reverse_proxy shomer-web:3000
+}
+
+{$SHOMER_MDM_DOMAIN:mdm.shomer.app} {
+    reverse_proxy nanomdm:9000
+}

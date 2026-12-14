@@ -1,111 +1,174 @@
 "use client";
 
-import React, { useSyncExternalStore } from "react";
+import React from "react";
+import { motion } from "framer-motion";
 import { Download, ArrowUpRight } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
-import { ShomerAppPreview } from "./shomer-app-preview";
+import { useDetectedOsName } from "@/lib/detect-os";
+import { HeroWaveCanvas } from "./hero-wave-canvas";
 
-const emptySubscribe = () => () => {};
-
-function detectOsName(): string {
-  const ua = window.navigator.userAgent.toLowerCase();
-  if (ua.includes("iphone") || ua.includes("ipad")) return "iOS";
-  if (ua.includes("android")) return "Android";
-  if (ua.includes("mac")) return "macOS";
-  if (ua.includes("linux")) return "Linux";
-  return "Windows";
-}
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 export function HeroSection() {
   const { locale } = useLocale();
   const isHe = locale === "he";
-  const osName = useSyncExternalStore(emptySubscribe, detectOsName, () => "Windows");
+  const osName = useDetectedOsName();
 
   return (
-    <section id="top" className="relative overflow-hidden pt-16 pb-16 sm:pt-20 sm:pb-20">
-      {/* Subtle 48px Grid Texture — zero glowing blobs */}
-      <div className="t3-grid-bg pointer-events-none absolute inset-0" />
+    <section
+      id="top"
+      className="relative -mt-[64px] overflow-hidden pt-[128px] pb-6 sm:pt-[156px] sm:pb-10"
+    >
+      {/* Layered radial studio lighting behind hero typography */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] sm:h-[540px]"
+        style={{
+          background:
+            "radial-gradient(ellipse 68% 54% at 50% 16%, rgba(16, 185, 129, 0.14) 0%, rgba(6, 182, 212, 0.06) 42%, transparent 74%)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-4 h-[260px] sm:h-[340px]"
+        style={{
+          background:
+            "radial-gradient(ellipse 36% 42% at 50% 24%, rgba(163, 230, 53, 0.12) 0%, rgba(16, 185, 129, 0.05) 48%, transparent 76%)",
+        }}
+      />
 
-      <div className="relative z-10 mx-auto max-w-[1240px] px-5 text-center sm:px-8">
-        <h1
+      {/* Ultra-Bold Minimal Display Typography */}
+      <div className="relative z-10 mx-auto max-w-[1100px] px-5 text-center sm:px-8">
+        <motion.h1
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: EASE_OUT }}
           style={{
-            fontSize: "clamp(38px, 5.4vw, 72px)",
-            lineHeight: 1.05,
-            letterSpacing: "-0.03em",
+            fontSize: "clamp(56px, 8.6vw, 110px)",
+            lineHeight: 0.94,
+            letterSpacing: "-0.045em",
             color: "var(--fg)",
           }}
-          className="mx-auto max-w-[20ch] font-semibold"
+          className="mx-auto font-bold"
         >
-          {isHe
-            ? "הגנת התוכן הפתוחה לכל מכשירי הבית."
-            : "The open-source content filter for every device."}
-        </h1>
+          {isHe ? (
+            <>
+              שומר
+              <span
+                style={{
+                  color: "#a3e635",
+                  textShadow: "0 0 32px rgba(163, 230, 53, 0.35)",
+                }}
+              >
+                +
+              </span>
+            </>
+          ) : (
+            <>
+              Shomer
+              <span
+                style={{
+                  color: "#a3e635",
+                  textShadow: "0 0 32px rgba(163, 230, 53, 0.35)",
+                }}
+              >
+                +
+              </span>
+            </>
+          )}
+        </motion.h1>
 
-        <p
+        <motion.p
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT }}
           style={{
             color: "var(--fg-muted)",
-            fontSize: "clamp(16px, 1.4vw, 19px)",
-            lineHeight: 1.55,
+            fontSize: "clamp(18px, 2.15vw, 25px)",
+            lineHeight: 1.38,
+            letterSpacing: "-0.018em",
           }}
-          className="mx-auto mt-5 max-w-[700px]"
+          className="mx-auto mt-5 max-w-[680px] font-medium text-balance"
         >
           {isHe
-            ? "חוסם תוכן לא הולם, מסנן ערוצי WhatsApp, נועל חיפוש Google נקי וחנות אפליקציות — מקומית על המכשיר, בלי ענן ובלי מנוי חודשי."
-            : "Block adult sites, filter WhatsApp Channels, enforce clean Google Search and App Store locks — locally on your device, zero cloud, zero monthly fees."}
-        </p>
+            ? "אינטרנט נקי בכל המכשירים בבית. בלי מנוי, בלי ענן, בלי סיבוכים."
+            : "Clean internet on every device at home. Zero fees, zero cloud, zero friction."}
+        </motion.p>
 
-        {/* Exact t3.codes Vertical Centered CTA Stack */}
-        <div className="mt-9 flex flex-col items-center gap-3.5">
-          <a
-            href="#platforms"
-            className="t3-btn-primary inline-flex items-center gap-2.5 px-[22px] py-[14px] text-[15px]"
-          >
-            <Download className="h-4 w-4" />
-            <span>
-              {isHe ? `הורדה חינם עבור ${osName}` : `Download for ${osName}`}
-            </span>
-          </a>
-
-          <a
-            href="#open-source"
-            style={{ color: "var(--fg-muted)" }}
-            className="inline-flex items-center gap-1 text-[14px] transition-colors hover:text-[var(--fg)]"
-          >
-            <span>
-              {isHe
-                ? "100% חינם וללא פרסומות — איך זה עובד"
-                : "100% free and ad-free — see how it works"}
-            </span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </a>
-
-          <p style={{ color: "var(--fg-dim)" }} className="text-[13px]">
-            {isHe ? "זמין לכל המכשירים: " : "Also available on: "}
-            <a href="#platforms" className="underline underline-offset-4 hover:text-[var(--fg)]">
-              Windows
-            </a>{" "}
-            ·{" "}
-            <a href="#platforms" className="underline underline-offset-4 hover:text-[var(--fg)]">
-              macOS
-            </a>{" "}
-            ·{" "}
-            <a href="#platforms" className="underline underline-offset-4 hover:text-[var(--fg)]">
-              Linux
-            </a>{" "}
-            ·{" "}
-            <a href="#platforms" className="underline underline-offset-4 hover:text-[var(--fg)]">
-              Android
-            </a>{" "}
-            ·{" "}
-            <a href="#platforms" className="underline underline-offset-4 hover:text-[var(--fg)]">
-              iOS
+        {/* Flagship Monochrome High-Contrast CTA Row */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.15, ease: EASE_OUT }}
+          className="mx-auto mt-8 flex max-w-[360px] flex-col items-stretch justify-center gap-3 sm:mt-9 sm:max-w-none sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
+        >
+          {osName === "Windows" ? (
+            <a
+              href="/downloads/ShomerSetup.exe"
+              download="ShomerSetup.exe"
+              style={{
+                backgroundColor: "var(--inv-bg)",
+                color: "var(--inv-fg)",
+                borderRadius: "var(--radius-btn)",
+              }}
+              className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold tracking-tight shadow-[0_0_28px_rgba(163,230,53,0.18),0_1px_2px_rgba(0,0,0,0.2)] ring-1 ring-[#a3e635]/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_42px_rgba(163,230,53,0.34),0_4px_16px_rgba(16,185,129,0.16)] sm:w-auto"
+            >
+              <Download className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
+              <span>
+                {isHe ? "הורדה חינם ל-Windows" : "Download for Windows"}
+              </span>
             </a>
-          </p>
-        </div>
+          ) : (
+            <a
+              href="#platforms"
+              style={{
+                backgroundColor: "var(--inv-bg)",
+                color: "var(--inv-fg)",
+                borderRadius: "var(--radius-btn)",
+              }}
+              className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold tracking-tight shadow-[0_0_28px_rgba(163,230,53,0.18),0_1px_2px_rgba(0,0,0,0.2)] ring-1 ring-[#a3e635]/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_42px_rgba(163,230,53,0.34),0_4px_16px_rgba(16,185,129,0.16)] sm:w-auto"
+            >
+              <Download className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
+              <span>
+                {isHe ? `הורדה חינם ל-${osName}` : `Download for ${osName}`}
+              </span>
+            </a>
+          )}
 
-        {/* Full-width flat 3-pane Shomer desktop/phone control-plane preview */}
-        <ShomerAppPreview />
+          <a
+            href="/dashboard"
+            className="t3-btn-ghost astra-glass inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-6 py-3.5 text-[15px] font-medium sm:w-auto"
+          >
+            <span>
+              {isHe ? "כניסה לדשבורד" : "Open Dashboard"}
+            </span>
+            <ArrowUpRight className="h-4 w-4 shrink-0" />
+          </a>
+        </motion.div>
+
+        {/* Clean Micro-Trust Line */}
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.6, delay: 0.24 }}
+          style={{ color: "var(--fg-dim)" }}
+          className="mx-auto mt-5 max-w-[360px] text-[12.5px] font-normal leading-relaxed tracking-wide text-balance sm:max-w-none sm:text-[13px]"
+        >
+          {isHe
+            ? "חינם לתמיד · עובד על כל מכשיר · כפתור איפוס חירום מובנה"
+            : "Free forever · Works on every OS · 1-Click Emergency Reset"}
+        </motion.p>
       </div>
+
+      {/* Edge-to-Edge 60fps Generative Light-Wave Ribbon */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.85, delay: 0.18, ease: EASE_OUT }}
+        className="relative z-10 w-full"
+      >
+        <HeroWaveCanvas isRtl={isHe} />
+      </motion.div>
     </section>
   );
 }

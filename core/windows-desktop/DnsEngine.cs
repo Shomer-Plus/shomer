@@ -1,0 +1,673 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+
+namespace ShomerDesktop;
+
+public sealed class DnsEngine : IDisposable
+{
+    private const int SIO_UDP_CONNRESET = -1744830452;
+    private const int MaxCacheEntries = 10_000;
+    private const int MinCacheTtlSeconds = 30;
+    private const int MaxCacheTtlSeconds = 300;
+    private const int DefaultCacheTtlSeconds = 120;
+
+    private sealed record CacheEntry(byte[] Payload, long ExpiresAtTicks);
+
+    private UdpClient? _udp;
+    private CancellationTokenSource? _cts;
+    private HashSet<string> _blocked = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, CacheEntry> _dnsCache = new(StringComparer.OrdinalIgnoreCase);
+    private string[]? _ossListDomains;
+    private bool _enforceSafeSearch = true;
+    private string _level = "kosher";
+    private readonly object _lock = new();
+
+    private static readonly HttpClient DohHttp = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        ConnectTimeout = TimeSpan.FromSeconds(2),
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(3)
+    };
+
+    private static readonly Dictionary<string, string[]> AppDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["whatsapp"] = ["whatsapp.com", "web.whatsapp.com", "whatsapp.net"],
+        ["spotify"] = ["spotify.com", "scdn.co"],
+        ["amazon"] = ["amazon.com", "amazon.co.uk"],
+        ["slack"] = ["slack.com"],
+        ["zoom"] = ["zoom.us"],
+        ["notion"] = ["notion.so"],
+        ["dropbox"] = ["dropbox.com"],
+        ["wolt"] = ["wolt.com"],
+    };
+
+    private static readonly Dictionary<string, string[]> CategoryDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["adult"] = [
+            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com",
+            "redtube.com", "youporn.com", "chaturbate.com", "brazzers.com", "spankbang.com",
+            "eporner.com", "stripchat.com", "camsoda.com", "livejasmin.com"
+        ],
+        ["social"] = [
+            "tiktok.com", "tiktokcdn.com", "musical.ly", "instagram.com", "cdninstagram.com",
+            "facebook.com", "fbcdn.net", "snapchat.com", "reddit.com", "redd.it",
+            "x.com", "twitter.com", "twimg.com", "telegram.org", "t.me", "discord.com"
+        ],
+        ["streaming"] = [
+            "twitch.tv", "youtube.com", "youtu.be", "ytimg.com", "googlevideo.com",
+            "ggpht.com", "youtubei.googleapis.com", "netflix.com", "disneyplus.com"
+        ],
+        ["vpn"] = [
+            "nordvpn.com", "expressvpn.com", "protonvpn.com", "surfshark.com",
+            "cyberghostvpn.com", "hidemyass.com", "croxyproxy.com", "proxysite.com",
+            "hide.me", "psiphon.ca", "torproject.org", "blockaway.net", "plainproxies.com"
+        ],
+        ["gambling"] = [
+            "bet365.com", "pokerstars.com", "draftkings.com", "fanduel.com",
+            "888casino.com", "williamhill.com", "betway.com", "stake.com"
+        ],
+        ["gaming"] = [
+            "steampowered.com", "store.steampowered.com", "epicgames.com",
+            "roblox.com", "minecraft.net", "ea.com", "battlenet.com"
+        ],
+        ["drugs"] = [
+            "leafly.com", "weedmaps.com", "erowid.org"
+        ],
+    };
+
+    private static readonly Dictionary<string, byte[]> SafeSearchVips = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["google.com"] = [216, 239, 38, 120],
+        ["www.google.com"] = [216, 239, 38, 120],
+        ["google.co.il"] = [216, 239, 38, 120],
+        ["www.google.co.il"] = [216, 239, 38, 120],
+        ["bing.com"] = [204, 79, 197, 220],
+        ["www.bing.com"] = [204, 79, 197, 220],
+    };
+
+    public int ListeningPort { get; private set; }
+    public bool IsRunning => _udp is not null && ListeningPort > 0;
+    public event Action<string, string>? OnLog;
+
+    private static string NormalizeDomain(string raw)
+    {
+        string d = (raw ?? "").Trim().ToLowerInvariant();
+        if (d.StartsWith("https://")) d = d[8..];
+        else if (d.StartsWith("http://")) d = d[7..];
+        int slash = d.IndexOf('/');
+        if (slash >= 0) d = d[..slash];
+        int colon = d.IndexOf(':');
+        if (colon >= 0) d = d[..colon];
+        d = d.TrimStart('*', '.');
+        d = d.TrimEnd('.');
+        return d;
+    }
+
+    public void ApplyPolicy(AppState st)
+    {
+        var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // Adult & explicit (always blocked in every level)
+            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com",
+            "redtube.com", "youporn.com", "chaturbate.com", "brazzers.com", "spankbang.com",
+            "eporner.com", "stripchat.com", "camsoda.com", "livejasmin.com",
+            // Anti-bypass: DoH canary & Private Relay & public DoH bootstrap domains
+            "use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com",
+            "dns.google", "dns.quad9.net", "doh.opendns.com", "dns.adguard.com",
+            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org"
+        };
+
+        string level = (st.Level ?? "kosher").Trim().ToLowerInvariant();
+
+        if (level is "kosher" or "business" or "strict")
+        {
+            foreach (var d in CategoryDomains["social"]) list.Add(d);
+            foreach (var d in CategoryDomains["streaming"]) list.Add(d);
+            foreach (var d in CategoryDomains["vpn"]) list.Add(d);
+            foreach (var d in CategoryDomains["gambling"]) list.Add(d);
+
+            // Per-app policy sync from Family Dashboard
+            var allowedApps = new HashSet<string>(st.AllowedAppIds ?? [], StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in AppDomains)
+            {
+                if (!allowedApps.Contains(kv.Key))
+                {
+                    foreach (var dom in kv.Value) list.Add(dom);
+                }
+            }
+        }
+        else if (level == "family")
+        {
+            foreach (var d in CategoryDomains["gambling"]) list.Add(d);
+            foreach (var d in CategoryDomains["vpn"]) list.Add(d);
+        }
+
+        // Enabled categories from synced policy
+        if (st.EnabledCategories is not null)
+        {
+            foreach (var cat in st.EnabledCategories)
+            {
+                if (CategoryDomains.TryGetValue(cat.Trim(), out var doms))
+                {
+                    foreach (var d in doms) list.Add(d);
+                }
+            }
+        }
+
+        // Custom blocklist from synced policy
+        if (st.CustomBlocklist is not null)
+        {
+            foreach (var raw in st.CustomBlocklist)
+            {
+                var d = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(d)) list.Add(d);
+            }
+        }
+
+        if (st.BlockGoogleImages)
+        {
+            list.Add("encrypted-tbn0.gstatic.com");
+            list.Add("encrypted-tbn1.gstatic.com");
+            list.Add("encrypted-tbn2.gstatic.com");
+            list.Add("encrypted-tbn3.gstatic.com");
+        }
+
+        // Optional external OSS blocklists in AppContext.BaseDirectory/lists/*.txt
+        foreach (var d in LoadOptionalOssLists())
+        {
+            list.Add(d);
+        }
+
+        // Custom allowlist ALWAYS overrides blocklist
+        var allow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (st.CustomAllowlist is not null)
+        {
+            foreach (var raw in st.CustomAllowlist)
+            {
+                var d = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(d)) allow.Add(d);
+            }
+        }
+
+        lock (_lock)
+        {
+            _blocked = list;
+            _allowed = allow;
+            _enforceSafeSearch = st.EnforceSafeSearch;
+            _level = level;
+        }
+        _dnsCache.Clear();
+    }
+
+    private string[] LoadOptionalOssLists()
+    {
+        if (_ossListDomains is not null) return _ossListDomains;
+
+        var loaded = new List<string>();
+        try
+        {
+            string listsDir = Path.Combine(AppContext.BaseDirectory, "lists");
+            if (Directory.Exists(listsDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(listsDir, "*.txt"))
+                {
+                    try
+                    {
+                        foreach (var rawLine in File.ReadLines(file))
+                        {
+                            var line = rawLine.Trim();
+                            if (line.Length == 0 || line[0] == '#' || line[0] == '!') continue;
+                            loaded.Add(line.ToLowerInvariant());
+                        }
+                    }
+                    catch { }
+                }
+            }
+        }
+        catch { }
+
+        _ossListDomains = loaded.ToArray();
+        return _ossListDomains;
+    }
+
+    public void Start(bool tryPort53)
+    {
+        Stop();
+        int[] ports = tryPort53 ? [53, 15353, 15354, 15355] : [15353, 15354, 15355, 15356];
+        foreach (int p in ports)
+        {
+            UdpClient? candidate = null;
+            try
+            {
+                candidate = new UdpClient(new IPEndPoint(IPAddress.Loopback, p));
+                DisableUdpConnReset(candidate);
+                _udp = candidate;
+                ListeningPort = p;
+                break;
+            }
+            catch
+            {
+                try { candidate?.Dispose(); } catch { }
+            }
+        }
+        if (_udp is null)
+        {
+            ListeningPort = 0;
+            OnLog?.Invoke("blocked", "Failed to bind local DNS UDP port");
+            return;
+        }
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+        _ = Task.Run(() => LoopAsync(token), token);
+        OnLog?.Invoke("sync", $"DNS Shield active on 127.0.0.1:{ListeningPort}");
+    }
+
+    public void Stop()
+    {
+        try { _cts?.Cancel(); } catch { }
+        try { _udp?.Close(); _udp?.Dispose(); } catch { }
+        _udp = null;
+        _cts = null;
+        ListeningPort = 0;
+    }
+
+    private static void DisableUdpConnReset(UdpClient client)
+    {
+        try
+        {
+            client.Client.IOControl((IOControlCode)SIO_UDP_CONNRESET, new byte[] { 0, 0, 0, 0 }, null);
+        }
+        catch { }
+    }
+
+    public async Task<bool> VerifySelfQueryAsync(int port)
+    {
+        if (port <= 0) return false;
+        try
+        {
+            using var probe = new UdpClient();
+            DisableUdpConnReset(probe);
+            var query = BuildDnsAQuery("shomer-health.local");
+            await probe.SendAsync(query, query.Length, new IPEndPoint(IPAddress.Loopback, port));
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var recv = await probe.ReceiveAsync(cts.Token);
+            var buf = recv.Buffer;
+            if (buf.Length < 12) return false;
+            // Verify matching transaction ID and QR=1 (response)
+            bool idMatch = buf[0] == query[0] && buf[1] == query[1];
+            bool isResponse = (buf[2] & 0x80) != 0;
+            int rcode = buf[3] & 0x0F;
+            return idMatch && isResponse && rcode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task LoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            var udp = _udp;
+            if (udp is null) break;
+
+            try
+            {
+                var res = await udp.ReceiveAsync(ct);
+                var buf = res.Buffer;
+                var remote = res.RemoteEndPoint;
+                _ = Task.Run(() => HandleAsync(buf, remote, ct));
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+            catch (SocketException ex)
+            {
+                if (ct.IsCancellationRequested) break;
+                // NEVER exit the receive loop on transient Windows UDP socket errors!
+                OnLog?.Invoke("sync", $"Transient UDP socket error ({ex.SocketErrorCode}) — continuing");
+            }
+            catch
+            {
+                if (ct.IsCancellationRequested) break;
+            }
+        }
+    }
+
+    private async Task HandleAsync(byte[] req, IPEndPoint ep, CancellationToken ct)
+    {
+        var udp = _udp;
+        if (udp is null || req.Length < 12) return;
+
+        try
+        {
+            var (domain, qtype, questionEnd) = ParseQuestion(req);
+
+            // Instant local health-check responder (used by VerifySelfQueryAsync)
+            if (domain.Equals("shomer-health.local", StringComparison.OrdinalIgnoreCase))
+            {
+                byte[] healthResp = BuildARecordResponse(req, questionEnd, [127, 0, 0, 1]);
+                await SafeSendAsync(udp, healthResp, ep);
+                return;
+            }
+
+            if (IsBlocked(domain))
+            {
+                byte[] nx = BuildNxDomain(req);
+                await SafeSendAsync(udp, nx, ep);
+                OnLog?.Invoke("blocked", $"BLOCKED  {domain}");
+                return;
+            }
+
+            // Enforce Google/Bing SafeSearch VIP on A-record queries (qtype == 1)
+            bool safeOn;
+            string level;
+            lock (_lock)
+            {
+                safeOn = _enforceSafeSearch;
+                level = _level;
+            }
+            if (safeOn && qtype == 1 && SafeSearchVips.TryGetValue(domain, out var vip))
+            {
+                byte[] ssResp = BuildARecordResponse(req, questionEnd, vip);
+                await SafeSendAsync(udp, ssResp, ep);
+                OnLog?.Invoke("sync", $"SAFESEARCH  {domain} -> {vip[0]}.{vip[1]}.{vip[2]}.{vip[3]}");
+                return;
+            }
+
+            // Fast in-memory TTL cache hit (< 0.2ms)
+            string cacheKey = $"{domain}:{qtype}";
+            if (TryGetCachedResponse(cacheKey, req, out var cachedReply))
+            {
+                await SafeSendAsync(udp, cachedReply, ep);
+                return;
+            }
+
+            // Multi-upstream resilient forwarding
+            byte[]? upstreamAnswer = await ForwardUpstreamAsync(req, level, ct);
+            if (upstreamAnswer is not null && upstreamAnswer.Length >= 12)
+            {
+                CacheResponse(cacheKey, upstreamAnswer);
+                await SafeSendAsync(udp, upstreamAnswer, ep);
+                return;
+            }
+
+            // Total upstream failure -> always return SERVFAIL (never silently drop!)
+            byte[] servfail = BuildServFail(req);
+            await SafeSendAsync(udp, servfail, ep);
+            OnLog?.Invoke("blocked", $"SERVFAIL  {domain} (all upstreams unreachable)");
+        }
+        catch
+        {
+            try
+            {
+                byte[] servfail = BuildServFail(req);
+                await SafeSendAsync(udp, servfail, ep);
+            }
+            catch { }
+        }
+    }
+
+    private static async Task SafeSendAsync(UdpClient udp, byte[] data, IPEndPoint ep)
+    {
+        try
+        {
+            await udp.SendAsync(data, data.Length, ep);
+        }
+        catch { }
+    }
+
+    private async Task<byte[]?> ForwardUpstreamAsync(byte[] req, string level, CancellationToken ct)
+    {
+        // Direct IP DoH endpoints: zero DNS bootstrap loop & works through port-53 firewall!
+        string[] dohEndpoints = level == "basic"
+            ? ["https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query", "https://9.9.9.9/dns-query"]
+            : ["https://1.1.1.3/dns-query", "https://1.0.0.3/dns-query", "https://9.9.9.9/dns-query"];
+
+        foreach (var endpoint in dohEndpoints)
+        {
+            if (ct.IsCancellationRequested) return null;
+            try
+            {
+                using var msg = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                msg.Content = new ByteArrayContent(req);
+                msg.Content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
+                msg.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/dns-message"));
+                using var resp = await DohHttp.SendAsync(msg, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var ans = await resp.Content.ReadAsByteArrayAsync(ct);
+                    if (ans.Length >= 12) return ans;
+                }
+            }
+            catch { }
+        }
+
+        // Last-resort direct UDP fallback (useful when running without port-53 firewall or if HTTPS is momentarily interrupted)
+        string fallbackIp = level == "basic" ? "1.1.1.1" : "1.1.1.3";
+        try
+        {
+            using var fallbackUdp = new UdpClient();
+            DisableUdpConnReset(fallbackUdp);
+            await fallbackUdp.SendAsync(req, req.Length, new IPEndPoint(IPAddress.Parse(fallbackIp), 53));
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(2));
+            var recv = await fallbackUdp.ReceiveAsync(timeoutCts.Token);
+            if (recv.Buffer.Length >= 12) return recv.Buffer;
+        }
+        catch { }
+
+        return null;
+    }
+
+    private bool TryGetCachedResponse(string key, byte[] req, out byte[] reply)
+    {
+        if (_dnsCache.TryGetValue(key, out var entry))
+        {
+            if (DateTime.UtcNow.Ticks <= entry.ExpiresAtTicks)
+            {
+                var clone = (byte[])entry.Payload.Clone();
+                clone[0] = req[0];
+                clone[1] = req[1];
+                reply = clone;
+                return true;
+            }
+            _dnsCache.TryRemove(key, out _);
+        }
+        reply = [];
+        return false;
+    }
+
+    private void CacheResponse(string key, byte[] resp)
+    {
+        if (resp.Length < 12) return;
+        int rcode = resp[3] & 0x0F;
+        if (rcode != 0 && rcode != 3) return;
+
+        int ttlSeconds = ExtractMinTtlSeconds(resp);
+        long nowTicks = DateTime.UtcNow.Ticks;
+
+        if (_dnsCache.Count >= MaxCacheEntries && !_dnsCache.ContainsKey(key))
+        {
+            // Prune expired entries first, then cap size
+            foreach (var kv in _dnsCache)
+            {
+                if (nowTicks > kv.Value.ExpiresAtTicks)
+                {
+                    _dnsCache.TryRemove(kv.Key, out _);
+                }
+            }
+            if (_dnsCache.Count >= MaxCacheEntries)
+            {
+                int evicted = 0;
+                foreach (var kv in _dnsCache)
+                {
+                    if (_dnsCache.TryRemove(kv.Key, out _))
+                    {
+                        evicted++;
+                        if (evicted >= 1000) break;
+                    }
+                }
+            }
+        }
+
+        long expiresAt = DateTime.UtcNow.AddSeconds(ttlSeconds).Ticks;
+        _dnsCache[key] = new CacheEntry((byte[])resp.Clone(), expiresAt);
+    }
+
+    private static int ExtractMinTtlSeconds(byte[] buf)
+    {
+        if (buf.Length < 12) return DefaultCacheTtlSeconds;
+        int qdcount = (buf[4] << 8) | buf[5];
+        int ancount = (buf[6] << 8) | buf[7];
+        if (ancount == 0) return DefaultCacheTtlSeconds;
+
+        int offset = 12;
+        for (int q = 0; q < qdcount; q++)
+        {
+            while (offset < buf.Length)
+            {
+                byte len = buf[offset];
+                if (len == 0) { offset++; break; }
+                if ((len & 0xC0) == 0xC0) { offset += 2; break; }
+                offset += 1 + len;
+            }
+            offset += 4;
+            if (offset > buf.Length) return DefaultCacheTtlSeconds;
+        }
+
+        uint minTtl = uint.MaxValue;
+        for (int a = 0; a < ancount; a++)
+        {
+            if (offset >= buf.Length) break;
+            while (offset < buf.Length)
+            {
+                byte len = buf[offset];
+                if (len == 0) { offset++; break; }
+                if ((len & 0xC0) == 0xC0) { offset += 2; break; }
+                offset += 1 + len;
+            }
+            if (offset + 10 > buf.Length) break;
+            uint ttl = (uint)((buf[offset + 4] << 24) | (buf[offset + 5] << 16) | (buf[offset + 6] << 8) | buf[offset + 7]);
+            int rdlength = (buf[offset + 8] << 8) | buf[offset + 9];
+            if (ttl < minTtl) minTtl = ttl;
+            offset += 10 + rdlength;
+        }
+
+        if (minTtl == uint.MaxValue) return DefaultCacheTtlSeconds;
+        return (int)Math.Clamp(minTtl, MinCacheTtlSeconds, MaxCacheTtlSeconds);
+    }
+
+    private static bool MatchesDomainSet(string domain, HashSet<string> set)
+    {
+        if (set.Count == 0) return false;
+        if (set.Contains(domain)) return true;
+        int dot = domain.IndexOf('.');
+        while (dot >= 0 && dot + 1 < domain.Length)
+        {
+            string suffix = domain[(dot + 1)..];
+            if (set.Contains(suffix)) return true;
+            dot = domain.IndexOf('.', dot + 1);
+        }
+        return false;
+    }
+
+    private bool IsBlocked(string domain)
+    {
+        if (string.IsNullOrEmpty(domain)) return false;
+        lock (_lock)
+        {
+            // Custom allowlist ALWAYS overrides blocklist
+            if (MatchesDomainSet(domain, _allowed)) return false;
+            return MatchesDomainSet(domain, _blocked);
+        }
+    }
+
+    private static (string domain, ushort qtype, int questionEnd) ParseQuestion(byte[] buf)
+    {
+        if (buf.Length < 17) return ("", 0, buf.Length);
+        int i = 12;
+        var sb = new StringBuilder();
+        while (i < buf.Length)
+        {
+            int len = buf[i++];
+            if (len == 0) break;
+            if (i + len > buf.Length) break;
+            if (sb.Length > 0) sb.Append('.');
+            sb.Append(Encoding.ASCII.GetString(buf, i, len));
+            i += len;
+        }
+        ushort qtype = (i + 2 <= buf.Length) ? (ushort)((buf[i] << 8) | buf[i + 1]) : (ushort)0;
+        int end = Math.Min(i + 4, buf.Length);
+        return (sb.ToString().ToLowerInvariant(), qtype, end);
+    }
+
+    public static byte[] BuildDnsAQuery(string domain)
+    {
+        using var ms = new MemoryStream();
+        ms.Write([0x53, 0x48, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], 0, 12);
+        foreach (var part in domain.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var b = Encoding.ASCII.GetBytes(part);
+            ms.WriteByte((byte)b.Length);
+            ms.Write(b, 0, b.Length);
+        }
+        ms.Write([0x00, 0x00, 0x01, 0x00, 0x01], 0, 5);
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildNxDomain(byte[] req)
+    {
+        var resp = (byte[])req.Clone();
+        if (resp.Length >= 4)
+        {
+            resp[2] = (byte)(resp[2] | 0x80);
+            resp[3] = (byte)((resp[3] & 0xF0) | 0x83);
+        }
+        return resp;
+    }
+
+    private static byte[] BuildServFail(byte[] req)
+    {
+        var resp = (byte[])req.Clone();
+        if (resp.Length >= 4)
+        {
+            resp[2] = (byte)(resp[2] | 0x80); // QR = 1
+            resp[3] = (byte)((resp[3] & 0xF0) | 0x82); // RA = 1, RCODE = 2 (SERVFAIL)
+        }
+        return resp;
+    }
+
+    private static byte[] BuildARecordResponse(byte[] req, int questionEnd, byte[] ipv4)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(req, 0, questionEnd);
+        var header = ms.ToArray();
+        header[2] = 0x81; // QR=1, RD=1
+        header[3] = 0x80; // RA=1, RCODE=0
+        header[6] = 0x00; header[7] = 0x01; // ANCOUNT=1
+        header[8] = 0x00; header[9] = 0x00; // NSCOUNT=0
+        header[10] = 0x00; header[11] = 0x00; // ARCOUNT=0
+        ms.Position = 0;
+        ms.Write(header, 0, header.Length);
+        // Pointer to question name (0xC00C), Type A (1), Class IN (1), TTL 300s, RDLENGTH 4, IPv4
+        ms.Write([0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, 0x04], 0, 12);
+        ms.Write(ipv4, 0, 4);
+        return ms.ToArray();
+    }
+
+    public void Dispose() => Stop();
+}

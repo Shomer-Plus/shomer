@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export type Theme = "dark" | "light";
 
@@ -9,20 +9,72 @@ interface ThemeContextValue {
   toggleTheme: (e?: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
+const STORAGE_KEY = "shomer-theme-mode";
+
 const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function getSystemTheme(): Theme {
+  if (typeof window === "undefined") return "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function getSavedTheme(): Theme | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === "dark" || raw === "light") return raw;
+  } catch {
+    // Ignore inaccessible storage
+  }
+  return null;
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("dark");
+  const manualOverrideRef = useRef(false);
+
+  useEffect(() => {
+    const frameId = window.requestAnimationFrame(() => {
+      const saved = getSavedTheme();
+      if (saved) {
+        manualOverrideRef.current = true;
+        setTheme(saved);
+      } else {
+        setTheme(getSystemTheme());
+      }
+    });
+
+    const mql = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemChange = (ev: MediaQueryListEvent) => {
+      if (!manualOverrideRef.current) {
+        setTheme(ev.matches ? "dark" : "light");
+      }
+    };
+    mql.addEventListener("change", onSystemChange);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      mql.removeEventListener("change", onSystemChange);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove("dark", "light");
     root.classList.add(theme);
     root.style.colorScheme = theme;
+    root.dataset.accent = "emerald";
+    root.dataset.shape = "soft";
   }, [theme]);
 
   const toggleTheme = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    manualOverrideRef.current = true;
     const next: Theme = theme === "dark" ? "light" : "dark";
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => { ready: Promise<void> };
     };

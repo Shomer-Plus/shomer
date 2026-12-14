@@ -1,9 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Download, Laptop, Monitor, Smartphone, Terminal } from "lucide-react";
+import { Check, Download } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
-import { downloadIosProfile, downloadShomerConfig } from "@/lib/config-export";
+import {
+  downloadIosProfile,
+  downloadShomerConfig,
+  triggerFileDownload,
+} from "@/lib/config-export";
+import { generateMacOsMobileConfig } from "@/lib/macos-profile-builder";
+import { generateLinuxSetupScript } from "@/lib/linux-script-builder";
+import { PlatformBrandIcon } from "./brand-icons";
 
 type OsKey = "ios" | "android" | "windows" | "macos" | "linux";
 
@@ -16,62 +23,56 @@ const PLATFORMS: Array<{
   descEn: string;
   btnHe: string;
   btnEn: string;
-  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
 }> = [
   {
     id: "ios",
     name: "iPhone / iPad",
-    subHe: "התקנה ישירה לאייפון",
-    subEn: "Direct iPhone setup",
-    descHe: "מורידים ישירות מהאתר ומחברים לחשבון המשפחתי — ללא צורך ב-App Store.",
-    descEn: "Install directly from the website and link to your family account — no App Store needed.",
-    btnHe: "הורד ל-iPhone / iPad",
+    subHe: "פרופיל .mobileconfig",
+    subEn: ".mobileconfig profile",
+    descHe: "פרופיל DNS מוצפן בהתקנה מהירה לסינון אתרים. לנעילת App Store ורשימת אפליקציות מאושרות נדרש מצב Supervised (הגדרה חד-פעמית ב-Apple Configurator).",
+    descEn: "Quick encrypted DNS profile for web filtering. Locking the App Store and allowlisting apps requires Apple Supervised Mode (one-time setup via Apple Configurator).",
+    btnHe: "הורדה ל-iPhone / iPad",
     btnEn: "Download for iPhone / iPad",
-    icon: Smartphone,
   },
   {
     id: "android",
     name: "Android",
-    subHe: "הגנה מלאה לטלפון",
-    subEn: "Full phone protection",
-    descHe: "אפליקציה אחת קלילה שמתחברת לחשבון המשפחתי וחוסמת אתרים, אפליקציות וערוצי WhatsApp.",
-    descEn: "One lightweight app linked to your family account, protecting apps, web, and WhatsApp Channels.",
-    btnHe: "הורד ל-Android",
-    btnEn: "Download for Android",
-    icon: Smartphone,
+    subHe: "Private DNS ומדיניות",
+    subEn: "Private DNS & Policy",
+    descHe: "מגדירים Private DNS לכתובת family.cloudflare-dns.com לסינון מיידי, ומורידים קובץ מדיניות JSON. לנעילת Play Store ומניעת הסרה נדרש מצב Android Device Owner.",
+    descEn: "Set Private DNS to family.cloudflare-dns.com for instant filtering and export your JSON policy. Locking the Play Store and blocking uninstall requires Android Device Owner.",
+    btnHe: "הורדת הגדרות Android (.json)",
+    btnEn: "Download Android Policy (.json)",
   },
   {
     id: "windows",
     name: "Windows",
-    subHe: "Windows 10 / 11",
-    subEn: "Windows 10 / 11",
-    descHe: "מתקין אחד קליל שמתחבר לחשבון שלך ושומר את ההגדרות מקומית על המחשב גם ללא אינטרנט.",
-    descEn: "One lightweight installer that syncs your rules and caches them locally even offline.",
-    btnHe: "הורד ל-Windows",
-    btnEn: "Download for Windows",
-    icon: Monitor,
+    subHe: "מתקין Windows 10 / 11",
+    subEn: "Windows 10 / 11 Installer",
+    descHe: "מתקין קליל שמתחבר לחשבון המשפחתי, שומר חוקים מקומית גם בלי אינטרנט, וכולל כפתור חירום שמחזיר את הרשת ברגע.",
+    descEn: "Lightweight installer that syncs your rules, caches them offline, and includes a 1-click Emergency Network Reset.",
+    btnHe: "הורדה ל-Windows (.exe)",
+    btnEn: "Download for Windows (.exe)",
   },
   {
     id: "macos",
     name: "macOS",
-    subHe: "Apple Silicon & Intel",
-    subEn: "Apple Silicon & Intel",
-    descHe: "התקנה מהירה למק עם סנכרון אוטומטי לחשבון המשפחתי ונעילת שותף.",
-    descEn: "Fast Mac installer with automatic family account sync and Guardian Lock.",
-    btnHe: "הורד ל-macOS",
-    btnEn: "Download for macOS",
-    icon: Laptop,
+    subHe: "פרופיל .mobileconfig",
+    subEn: ".mobileconfig profile",
+    descHe: "פרופיל macOS מקורי (.mobileconfig) עם DNS מוצפן, סינון אתרים מובנה ורשימות חסימה והיתר — בהורדה ישירה מכאן או מהדשבורד.",
+    descEn: "Native macOS profile (.mobileconfig) with encrypted DNS, built-in web filtering, and custom allow/block lists — download here or from your dashboard.",
+    btnHe: "הורדת פרופיל macOS (.mobileconfig)",
+    btnEn: "Download macOS Profile (.mobileconfig)",
   },
   {
     id: "linux",
     name: "Linux",
-    subHe: "Ubuntu / Debian / Arch",
-    subEn: "Ubuntu / Debian / Arch",
-    descHe: "חבילת התקנה אחידה לכל הפצות הלינוקס עם סינון מקומי מהיר במיוחד.",
-    descEn: "Unified lightweight package for all Linux distros with instant local filtering.",
-    btnHe: "הורד ל-Linux",
-    btnEn: "Download for Linux",
-    icon: Terminal,
+    subHe: "סקריפט התקנה + --reset",
+    subEn: "Setup script + --reset",
+    descHe: "סקריפט התקנה מאובטח (shomer-linux-setup.sh) שמגדיר DNS מוצפן ב-systemd-resolved, בודק חיבור חי לפני נעילה, וכולל פקודת --reset לשחזור מלא.",
+    descEn: "Safe setup script (shomer-linux-setup.sh) for systemd-resolved DNS-over-TLS with live DNS checks, automatic rollback on error, and 1-command --reset recovery.",
+    btnHe: "הורדת סקריפט Linux (.sh)",
+    btnEn: "Download Linux Script (.sh)",
   },
 ];
 
@@ -86,6 +87,34 @@ export function PlatformsStrip() {
   const handleDownload = () => {
     if (active.id === "ios") {
       downloadIosProfile("kosher");
+    } else if (active.id === "windows") {
+      const a = document.createElement("a");
+      a.href = "/downloads/ShomerSetup.exe";
+      a.download = "ShomerSetup.exe";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else if (active.id === "macos") {
+      const xml = generateMacOsMobileConfig({
+        deviceName: "Mac",
+        level: "family",
+        blockGoogleImages: false,
+      });
+      triggerFileDownload(
+        "shomer-macos-family.mobileconfig",
+        xml,
+        "application/x-apple-aspen-config"
+      );
+    } else if (active.id === "linux") {
+      const script = generateLinuxSetupScript({
+        deviceName: "Linux",
+        level: "family",
+      });
+      triggerFileDownload(
+        "shomer-linux-setup.sh",
+        script,
+        "text/x-shellscript"
+      );
     } else {
       downloadShomerConfig("kosher", [
         "adult",
@@ -102,14 +131,14 @@ export function PlatformsStrip() {
 
   const specs = isHe
     ? [
-        "אותה האפליקציה לכולם — מתחברים לחשבון המשפחתי וזה עובד",
-        "הגדרות נשמרות במטמון מקומי עם ניסיונות סנכרון חוזרים גם בלי רשת",
-        "היסטוריית הגלישה לעולם לא נשמרת בשרתים שלנו",
+        "חשבון משפחתי אחד שמסנכרן הגדרות לכל המכשירים",
+        "החוקים נשמרים מקומית על המכשיר ועובדים גם בלי אינטרנט",
+        "היסטוריית הגלישה לא נשמרת בשרתי שומר (שאילתות מותרות מופנות מוצפנות ל-Cloudflare Family)",
       ]
     : [
-        "One universal app for everyone — sign into your family account and go",
-        "Rules cached locally on-device with automatic retries — works even offline",
-        "Your browsing history is never stored on our servers",
+        "One family account keeps policy rules synced across devices",
+        "Rules are cached on-device and keep working even offline",
+        "Zero browsing logs on Shomer servers (allowed queries resolve via encrypted Cloudflare Family)",
       ];
 
   return (
@@ -129,15 +158,15 @@ export function PlatformsStrip() {
             }}
             className="font-semibold"
           >
-            {isHe ? "אפליקציה אחת. כל המכשירים בבית." : "One app. Every device at home."}
+            {isHe ? "הגנה אחת. לכל המכשירים בבית." : "One shield. Every device at home."}
           </h2>
           <p
             style={{ color: "var(--fg-muted)" }}
             className="mt-4 max-w-[620px] text-[17px] leading-[1.55]"
           >
             {isHe
-              ? "בלי פקודות מסובכות ובלי הגדרות טכניות. מורידים למכשיר, מתחברים לחשבון המשפחתי — וההגנה מתעדכנת אוטומטית."
-              : "No terminal commands or technical setup. Download on each device, connect to your family account, and protection syncs automatically."}
+              ? "בוחרים מכשיר, מורידים ומתחברים לחשבון המשפחתי — וההגנה עובדת בשקט ברקע."
+              : "Pick your device, download, and sign in to your family account — protection stays in sync automatically."}
           </p>
         </div>
 
@@ -150,7 +179,6 @@ export function PlatformsStrip() {
           className="grid grid-cols-2 overflow-hidden rounded-[12px] border sm:grid-cols-3 lg:grid-cols-5"
         >
           {PLATFORMS.map((p, idx) => {
-            const Icon = p.icon;
             const isSelected = selected === p.id;
             return (
               <button
@@ -165,7 +193,8 @@ export function PlatformsStrip() {
                   idx > 0 ? "border-t sm:border-t-0 lg:border-s" : ""
                 }`}
               >
-                <Icon
+                <PlatformBrandIcon
+                  platform={p.id}
                   className="h-6 w-6 shrink-0"
                   style={{ color: isSelected ? "var(--brand)" : "var(--fg-muted)" }}
                 />
@@ -199,23 +228,37 @@ export function PlatformsStrip() {
           <p style={{ color: "var(--fg-muted)" }} className="max-w-2xl text-[14px]">
             {isHe ? active.descHe : active.descEn}
           </p>
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px] cursor-pointer"
-          >
-            {downloaded ? (
-              <>
-                <Check className="h-4 w-4" />
-                <span>{isHe ? "ההורדה החלה!" : "Download started!"}</span>
-              </>
-            ) : (
-              <>
-                <Download className="h-4 w-4" />
-                <span>{isHe ? active.btnHe : active.btnEn}</span>
-              </>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {active.id === "windows" && (
+              <a
+                href="/downloads/Reset-ShomerNetwork.ps1"
+                download="Reset-ShomerNetwork.ps1"
+                className="t3-btn-ghost inline-flex shrink-0 items-center gap-2 px-4 py-2.5 text-[13px]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>
+                  {isHe ? "סקריפט איפוס חירום (.ps1)" : "Emergency Reset Script (.ps1)"}
+                </span>
+              </a>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px] cursor-pointer"
+            >
+              {downloaded ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  <span>{isHe ? "ההורדה החלה!" : "Download started!"}</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4" />
+                  <span>{isHe ? active.btnHe : active.btnEn}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Bottom 3-Spec Hairline Row */}

@@ -34,10 +34,47 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
 });
 
+function resolveMetadataBase(): URL {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://shomer.app";
+  try {
+    return new URL(raw);
+  } catch {
+    return new URL("https://shomer.app");
+  }
+}
+
+const siteTitle = "שומר | Shomer — סינון תכנים חינמי על המכשיר";
+const siteDescription =
+  "שומר (Shomer) — סינון תכנים חינמי, פתוח ומקומי על המכשיר עבור Windows, macOS, Linux, Android ו-iOS. Free, open-source, on-device content protection.";
+
 export const metadata: Metadata = {
-  title: "שומר | Shomer — Free On-Device Content Protection",
-  description:
-    "Free, open-source, on-device content protection for Windows, macOS, Linux, Android, and iOS.",
+  metadataBase: resolveMetadataBase(),
+  title: {
+    default: siteTitle,
+    template: "%s | שומר — Shomer",
+  },
+  description: siteDescription,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Shomer — שומר",
+    locale: "he_IL",
+    alternateLocale: ["en_US"],
+    url: "/",
+    title: siteTitle,
+    description: siteDescription,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteTitle,
+    description: siteDescription,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
@@ -49,8 +86,16 @@ export default function RootLayout({
     <html
       lang="he"
       dir="rtl"
-      className={`dark ${rubik.variable} ${heebo.variable} ${outfit.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+      className={`${rubik.variable} ${heebo.variable} ${outfit.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=localStorage.getItem('shomer-theme-mode');var m=(s==='dark'||s==='light')?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var r=document.documentElement;r.classList.remove('dark','light');r.classList.add(m);r.style.colorScheme=m;r.dataset.accent='emerald';r.dataset.shape='soft';}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
           <LocaleProvider>{children}</LocaleProvider>

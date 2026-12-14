@@ -1,0 +1,155 @@
+package org.shomer.protection
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Persistent local state for the paired Shomer Android device and its latest synced policy.
+ */
+class ShomerPrefs(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    companion object {
+        private const val PREFS_NAME = "shomer_protection_prefs"
+        const val DEFAULT_SERVER_URL = "https://shomer.app"
+
+        private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_DEVICE_TOKEN = "device_token"
+        private const val KEY_DEVICE_NAME = "device_name"
+        private const val KEY_POLICY_LEVEL = "policy_level"
+        private const val KEY_POLICY_VERSION = "policy_version"
+        private const val KEY_BLOCK_WHATSAPP_CHANNELS = "block_whatsapp_channels"
+        private const val KEY_ENFORCE_SAFE_SEARCH = "enforce_safe_search"
+        private const val KEY_LOCK_MODE = "lock_mode"
+        private const val KEY_LAST_SYNCED_AT = "last_synced_at"
+        private const val KEY_LATEST_REQUEST_STATUS = "latest_request_status"
+        private const val KEY_LATEST_REQUEST_REASON = "latest_request_reason"
+    }
+
+    var serverUrl: String
+        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL)?.ifBlank { DEFAULT_SERVER_URL }
+            ?: DEFAULT_SERVER_URL
+        set(value) {
+            prefs.edit().putString(KEY_SERVER_URL, value.trim().ifBlank { DEFAULT_SERVER_URL }).apply()
+        }
+
+    var deviceId: String
+        get() = prefs.getString(KEY_DEVICE_ID, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_DEVICE_ID, value).apply()
+        }
+
+    var deviceToken: String
+        get() = prefs.getString(KEY_DEVICE_TOKEN, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_DEVICE_TOKEN, value).apply()
+        }
+
+    var deviceName: String
+        get() = prefs.getString(KEY_DEVICE_NAME, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_DEVICE_NAME, value).apply()
+        }
+
+    var policyLevel: String
+        get() = prefs.getString(KEY_POLICY_LEVEL, "family") ?: "family"
+        set(value) {
+            prefs.edit().putString(KEY_POLICY_LEVEL, value).apply()
+        }
+
+    var policyVersion: Int
+        get() = prefs.getInt(KEY_POLICY_VERSION, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_POLICY_VERSION, value).apply()
+        }
+
+    var blockWhatsAppChannels: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, value).apply()
+        }
+
+    var enforceSafeSearch: Boolean
+        get() = prefs.getBoolean(KEY_ENFORCE_SAFE_SEARCH, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ENFORCE_SAFE_SEARCH, value).apply()
+        }
+
+    var lockMode: String
+        get() = prefs.getString(KEY_LOCK_MODE, "unlocked") ?: "unlocked"
+        set(value) {
+            prefs.edit().putString(KEY_LOCK_MODE, value).apply()
+        }
+
+    var lastSyncedAt: Long
+        get() = prefs.getLong(KEY_LAST_SYNCED_AT, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_LAST_SYNCED_AT, value).apply()
+        }
+
+    var latestRequestStatus: String
+        get() = prefs.getString(KEY_LATEST_REQUEST_STATUS, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_LATEST_REQUEST_STATUS, value).apply()
+        }
+
+    var latestRequestReason: String
+        get() = prefs.getString(KEY_LATEST_REQUEST_REASON, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_LATEST_REQUEST_REASON, value).apply()
+        }
+
+    val isPaired: Boolean
+        get() = deviceToken.isNotBlank()
+
+    fun savePairing(serverUrl: String, result: PairResult) {
+        val now = System.currentTimeMillis()
+        prefs.edit()
+            .putString(KEY_SERVER_URL, ShomerApiClient.normalizeBaseUrl(serverUrl))
+            .putString(KEY_DEVICE_ID, result.deviceId)
+            .putString(KEY_DEVICE_TOKEN, result.deviceToken)
+            .putString(KEY_DEVICE_NAME, result.deviceName)
+            .putString(KEY_POLICY_LEVEL, result.policy.level)
+            .putInt(KEY_POLICY_VERSION, result.policyVersion)
+            .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
+            .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
+            .putString(KEY_LOCK_MODE, result.policy.lockMode)
+            .putLong(KEY_LAST_SYNCED_AT, now)
+            .remove(KEY_LATEST_REQUEST_STATUS)
+            .remove(KEY_LATEST_REQUEST_REASON)
+            .apply()
+    }
+
+    fun savePolicySync(result: PolicySyncResult) {
+        val now = System.currentTimeMillis()
+        val editor = prefs.edit()
+            .putInt(KEY_POLICY_VERSION, result.policyVersion)
+            .putString(KEY_POLICY_LEVEL, result.policy.level)
+            .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
+            .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
+            .putString(KEY_LOCK_MODE, result.policy.lockMode)
+            .putLong(KEY_LAST_SYNCED_AT, now)
+
+        if (result.deviceId.isNotBlank()) {
+            editor.putString(KEY_DEVICE_ID, result.deviceId)
+        }
+        if (result.latestRequest != null) {
+            editor.putString(KEY_LATEST_REQUEST_STATUS, result.latestRequest.status)
+            editor.putString(KEY_LATEST_REQUEST_REASON, result.latestRequest.reason)
+        } else {
+            editor.remove(KEY_LATEST_REQUEST_STATUS)
+            editor.remove(KEY_LATEST_REQUEST_REASON)
+        }
+        editor.apply()
+    }
+
+    fun clearPairing() {
+        val currentServer = serverUrl
+        prefs.edit()
+            .clear()
+            .putString(KEY_SERVER_URL, currentServer)
+            .apply()
+    }
+}

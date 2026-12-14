@@ -1,36 +1,67 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { he, type Dictionary } from "./he";
-import { en } from "./en";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export type Locale = "he" | "en";
 
 interface LocaleContextValue {
   locale: Locale;
-  t: Dictionary;
+  dir: "rtl" | "ltr";
   toggleLocale: () => void;
   setLocale: (loc: Locale) => void;
 }
+
+const STORAGE_KEY = "shomer-locale";
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("he");
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
-    const dict = locale === "he" ? he : en;
-    document.documentElement.lang = dict.lang;
-    document.documentElement.dir = dict.dir;
-    window.localStorage.setItem("shomer-locale", locale);
+    const frameId = window.requestAnimationFrame(() => {
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (saved === "he" || saved === "en") {
+          setLocaleState(saved);
+        }
+      } catch {
+        // Ignore storage errors (private browsing / disabled storage)
+      } finally {
+        hydratedRef.current = true;
+      }
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  useEffect(() => {
+    const dir = locale === "he" ? "rtl" : "ltr";
+    document.documentElement.lang = locale;
+    document.documentElement.dir = dir;
+    if (hydratedRef.current) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, locale);
+      } catch {
+        // Ignore storage errors
+      }
+    }
   }, [locale]);
 
-  const setLocale = (loc: Locale) => setLocaleState(loc);
-  const toggleLocale = () => setLocaleState((prev) => (prev === "he" ? "en" : "he"));
-  const t = locale === "he" ? he : en;
+  const setLocale = (loc: Locale) => {
+    hydratedRef.current = true;
+    setLocaleState(loc);
+  };
+
+  const toggleLocale = () => {
+    hydratedRef.current = true;
+    setLocaleState((prev) => (prev === "he" ? "en" : "he"));
+  };
+
+  const dir: "rtl" | "ltr" = locale === "he" ? "rtl" : "ltr";
 
   return (
-    <LocaleContext.Provider value={{ locale, t, toggleLocale, setLocale }}>
+    <LocaleContext.Provider value={{ locale, dir, toggleLocale, setLocale }}>
       {children}
     </LocaleContext.Provider>
   );

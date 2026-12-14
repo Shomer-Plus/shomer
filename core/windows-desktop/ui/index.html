@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shomer</title>
+  <style>
+    :root, html.light {
+      --bg: #ffffff;
+      --bg-subtle: #f7f8f9;
+      --bg-card: #ffffff;
+      --bg-hover: #f0f2f5;
+      --fg: #0f172a;
+      --fg-muted: #475569;
+      --fg-dim: #94a3b8;
+      --border: #e5e7eb;
+      --border-strong: #cbd5e1;
+      --brand: #059669;
+      --brand-hover: #047857;
+      --brand-soft: rgba(5, 150, 105, 0.1);
+      --brand-fg: #ffffff;
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --panel-bg: #0b1215;
+      --panel-fg: #f8fafc;
+      --panel-muted: #94a3b8;
+    }
+    html.dark {
+      --bg: #090b0e;
+      --bg-subtle: #0f1217;
+      --bg-card: #12161c;
+      --bg-hover: #1a2029;
+      --fg: #f8fafc;
+      --fg-muted: #94a3b8;
+      --fg-dim: #64748b;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --brand: #10b981;
+      --brand-hover: #34d399;
+      --brand-soft: rgba(16, 185, 129, 0.14);
+      --brand-fg: #022c22;
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --panel-bg: #050709;
+      --panel-fg: #f8fafc;
+      --panel-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      overflow: hidden;
+    }
+    .hidden { display: none !important; }
+
+    /* ==================== SPLIT LOGIN VIEW ==================== */
+    .login-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      height: 100vh;
+    }
+    .brand-pane {
+      background: var(--panel-bg);
+      color: var(--panel-fg);
+      padding: 36px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .brand-pane::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: radial-gradient(circle at 30% 20%, rgba(16, 185, 129, 0.22), transparent 55%),
+                  radial-gradient(circle at 80% 85%, rgba(5, 150, 105, 0.14), transparent 50%);
+      pointer-events: none;
+    }
+    .brand-pane > * { position: relative; z-index: 1; }
+    .logo-row { display: flex; align-items: center; gap: 11px; }
+    .logo-mark {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #10b981, #047857);
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28);
+    }
+    .logo-name { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-copy h2 {
+      font-size: 24px; font-weight: 700; line-height: 1.25;
+      letter-spacing: -0.025em; margin-bottom: 10px;
+    }
+    .brand-copy p { font-size: 13px; color: var(--panel-muted); line-height: 1.6; }
+    .trust-list { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+    .trust-item { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #cbd5e1; }
+    .trust-dot {
+      width: 22px; height: 22px; border-radius: 7px;
+      background: rgba(16, 185, 129, 0.16); color: #34d399;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .brand-foot { font-size: 11.5px; color: #64748b; }
+
+    .form-pane {
+      background: var(--bg);
+      padding: 24px 44px 32px;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 24px;
+    }
+    .icon-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 32px; padding: 0 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--fg-muted); font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .icon-btn:hover { background: var(--bg-hover); color: var(--fg); border-color: var(--border-strong); }
+
+    .form-wrap {
+      max-width: 380px;
+      width: 100%;
+      margin: auto;
+    }
+    .form-wrap h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .form-wrap .sub { font-size: 13.5px; color: var(--fg-muted); margin-bottom: 20px; }
+
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: var(--bg-subtle); padding: 4px; border-radius: 10px;
+      border: 1px solid var(--border); margin-bottom: 18px;
+    }
+    .tabs button {
+      height: 34px; border: none; border-radius: 7px; background: transparent;
+      color: var(--fg-muted); font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tabs button.active {
+      background: var(--bg-card); color: var(--fg);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--fg); margin-bottom: 6px; }
+    .input {
+      width: 100%; height: 42px; padding: 0 13px;
+      border-radius: 10px; border: 1px solid var(--border-strong);
+      background: var(--bg); color: var(--fg);
+      font-family: inherit; font-size: 14px; outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s; user-select: text;
+    }
+    .input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+    .input.ltr { direction: ltr; text-align: left; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 40px; padding: 0 16px; border-radius: 10px;
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      border: 1px solid transparent; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-primary { background: var(--brand); color: var(--brand-fg); }
+    .btn-primary:hover { background: var(--brand-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary { background: var(--bg-subtle); color: var(--fg); border-color: var(--border); }
+    .btn-secondary:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn-warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+    .btn-warn:hover { background: var(--warn); color: #fff; }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+    .btn-full { width: 100%; height: 44px; margin-top: 4px; font-size: 14px; }
+
+    .adv-toggle {
+      display: inline-flex; align-items: center; gap: 5px;
+      margin-top: 14px; background: none; border: none;
+      color: var(--fg-dim); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .adv-toggle:hover { color: var(--fg-muted); }
+    .adv-box {
+      margin-top: 10px; padding: 12px; border-radius: 10px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    }
+    .adv-box .field { margin-bottom: 0; }
+    .adv-box .input { height: 34px; font-size: 12.5px; }
+
+    .alert { padding: 10px 12px; border-radius: 9px; font-size: 12.5px; margin-top: 10px; display: none; line-height: 1.45; }
+    .alert.show { display: block; }
+    .alert.err { background: var(--danger-soft); color: var(--danger); }
+    .alert.ok { background: var(--brand-soft); color: var(--brand); }
+
+    /* ==================== SIDEBAR DASHBOARD VIEW ==================== */
+    .app-layout {
+      display: grid;
+      grid-template-columns: 228px 1fr;
+      height: 100vh;
+    }
+    .sidebar {
+      background: var(--bg-subtle);
+      border-inline-end: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .nav-list { display: flex; flex-direction: column; gap: 4px; margin-top: 22px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 12px; border-radius: 9px;
+      background: transparent; border: none; color: var(--fg-muted);
+      font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; text-align: start; transition: all 0.15s;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--fg); }
+    .nav-item.active { background: var(--brand-soft); color: var(--brand); }
+    .side-foot { display: flex; flex-direction: column; gap: 7px; }
+    .side-controls { display: flex; gap: 6px; }
+    .side-controls .icon-btn { flex: 1; justify-content: center; }
+
+    .main-pane {
+      background: var(--bg);
+      padding: 24px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .pane-head h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+
+    .hero-status {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 18px 20px; border-radius: 15px;
+      background: linear-gradient(135deg, var(--brand-soft), transparent 72%);
+      border: 1px solid var(--border);
+    }
+    .hero-status.paused {
+      background: linear-gradient(135deg, var(--warn-soft), transparent 72%);
+    }
+    .shield-circle {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: var(--brand); color: var(--brand-fg);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .hero-status.paused .shield-circle {
+      background: var(--warn); color: #fff;
+    }
+    .status-pill {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; margin-inline-start: 6px;
+      background: var(--brand-soft); color: var(--brand);
+    }
+    .hero-status.paused .status-pill {
+      background: var(--warn-soft); color: var(--warn);
+    }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .kpi {
+      padding: 13px 15px; border-radius: 12px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .kpi small { display: block; font-size: 11.5px; color: var(--fg-dim); margin-bottom: 4px; }
+    .kpi strong { font-size: 13.5px; font-weight: 700; }
+
+    .section-card {
+      padding: 15px 18px; border-radius: 14px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .section-card.danger-card {
+      border-color: rgba(220, 38, 38, 0.25);
+      background: var(--danger-soft);
+    }
+    .log-list {
+      flex: 1; min-height: 200px; overflow-y: auto;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 14px;
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 12px; color: var(--fg-muted);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .log-entry.blocked { color: var(--danger); }
+    .log-entry.sync { color: var(--brand); }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== VIEW 1: SPLIT LOGIN ==================== -->
+  <section id="viewLogin" class="login-layout hidden">
+    <aside class="brand-pane">
+      <div class="logo-row">
+        <div class="logo-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <span class="logo-name">Shomer · שומר</span>
+      </div>
+
+      <div class="brand-copy">
+        <h2 data-i18n="heroHeadline">הגנה שקטה, שליטה מלאה.</h2>
+        <p data-i18n="heroSub">סינון תכנים מקומי, מהיר ושקוף למחשב ולטלפונים של המשפחה — מנוהל ממקום אחד.</p>
+        <div class="trust-list">
+          <div class="trust-item"><span class="trust-dot">✓</span><span data-i18n="tr1">ללא שמירת היסטוריית גלישה בשרת</span></div>
+          <div class="trust-item"><span class="trust-dot">✓</span><span data-i18n="tr2">אכיפת SafeSearch וחסימת VPN/פרוקסי</span></div>
+          <div class="trust-item"><span class="trust-dot">✓</span><span data-i18n="tr3">שחזור רשת אוטומטי ובטוח בכל יציאה או הסרה</span></div>
+        </div>
+      </div>
+
+      <div class="brand-foot">Shomer Desktop · v1.0</div>
+    </aside>
+
+    <div class="form-pane">
+      <div class="top-actions">
+        <button class="icon-btn" onclick="toggleTheme()" id="btnThemeLogin" title="Theme">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button class="icon-btn" onclick="toggleLang()" id="btnLangLogin">English</button>
+      </div>
+
+      <div class="form-wrap">
+        <h1 data-i18n="loginTitle">התחברות לחשבון</h1>
+        <p class="sub" data-i18n="loginDesc">חבר את המחשב לחשבון המשפחתי שלך כדי להפעיל הגנה.</p>
+
+        <div class="tabs">
+          <button id="tabEmail" class="active" onclick="setAuthTab('email')" data-i18n="tabEmail">אימייל וסיסמה</button>
+          <button id="tabCode" onclick="setAuthTab('code')" data-i18n="tabCode">קוד חיבור</button>
+        </div>
+
+        <div id="paneEmail">
+          <div class="field">
+            <label data-i18n="lblEmail">כתובת אימייל</label>
+            <input id="inpEmail" class="input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label data-i18n="lblPass">סיסמה</label>
+            <input id="inpPass" class="input ltr" type="password" placeholder="••••••••" autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div id="paneCode" class="hidden">
+          <div class="field">
+            <label data-i18n="lblCode">קוד צימוד מלוח הבקרה (SHMR-XXXX)</label>
+            <input id="inpCode" class="input ltr" type="text" placeholder="SHMR-4829" />
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btnLogin" onclick="submitLogin()" data-i18n="btnLogin">התחבר והפעל הגנה</button>
+        <div id="loginError" class="alert err"></div>
+
+        <button class="adv-toggle" onclick="toggleAdv()" data-i18n="advToggle">הגדרות מתקדמות ▾</button>
+        <div id="advBox" class="adv-box hidden">
+          <div class="field">
+            <label data-i18n="lblDevName">שם המחשב</label>
+            <input id="inpDevName" class="input" type="text" />
+          </div>
+          <div class="field">
+            <label data-i18n="lblServer">שרת סנכרון</label>
+            <input id="inpServer" class="input ltr" type="text" value="http://localhost:6001" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 2: ENTERPRISE DASHBOARD ==================== -->
+  <section id="viewDashboard" class="app-layout hidden">
+    <aside class="sidebar">
+      <div>
+        <div class="logo-row" style="padding:0 6px">
+          <div class="logo-mark" style="width:32px;height:32px;border-radius:9px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <span class="logo-name" style="font-size:15.5px">Shomer</span>
+        </div>
+
+        <nav class="nav-list">
+          <button class="nav-item active" id="navOverview" onclick="setDashTab('overview')" data-i18n="navOverview">סקירה והגנה</button>
+          <button class="nav-item" id="navLogs" onclick="setDashTab('logs')" data-i18n="navLogs">יומן פעילות</button>
+          <button class="nav-item" id="navSettings" onclick="setDashTab('settings')" data-i18n="navSettings">הגדרות והסרה</button>
+        </nav>
+      </div>
+
+      <div class="side-foot">
+        <button class="btn btn-secondary" style="height:34px;font-size:12.5px" onclick="sendNative('switch_account')" data-i18n="btnSwitchSidebar">החלף חשבון / קוד</button>
+        <button class="btn btn-secondary" style="height:34px;font-size:12.5px" onclick="sendNative('minimize_tray')" data-i18n="btnTray">מזער למגש</button>
+        <div class="side-controls">
+          <button class="icon-btn" onclick="toggleTheme()" title="Theme">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+          <button class="icon-btn" onclick="toggleLang()" id="btnLangDash">EN</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <!-- Tab: Overview -->
+      <div id="tabOverview" style="display:flex;flex-direction:column;gap:14px">
+        <div class="pane-head">
+          <h1 id="dashDeviceTitle">Windows PC</h1>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-secondary" style="height:34px;font-size:12.5px" onclick="sendNative('sync_now')" data-i18n="btnSync">סנכרן</button>
+            <button class="btn btn-primary" style="height:34px;font-size:12.5px" onclick="sendNative('open_web')" data-i18n="btnWeb">לוח הבקרה באתר</button>
+          </div>
+        </div>
+
+        <div class="hero-status" id="heroStatusCard">
+          <div style="display:flex;align-items:center;gap:14px">
+            <div class="shield-circle">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <div>
+              <strong style="font-size:15.5px;display:block" id="heroStatusTitle">ההגנה פעילה</strong>
+              <span style="font-size:12.5px;color:var(--fg-muted)" id="dashSubMeta"></span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-shrink:0">
+            <button class="btn btn-warn" style="height:35px;font-size:12.5px" id="btnPauseResume" onclick="togglePauseProtection()">השהה הגנה</button>
+            <button class="btn btn-secondary" style="height:35px;font-size:12.5px" onclick="testAndShowLogs()" data-i18n="btnCheck">בדוק הגנה</button>
+          </div>
+        </div>
+
+        <div id="overviewAlert" class="alert" style="margin-top:0"></div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><small data-i18n="stLevel">רמת הגנה</small><strong id="valLevel">—</strong></div>
+          <div class="kpi"><small data-i18n="stDns">מנוע DNS מקומי</small><strong id="valDns" style="direction:ltr;display:inline-block">—</strong></div>
+          <div class="kpi"><small data-i18n="stUninstall">הגנת הסרה</small><strong id="valLock">—</strong></div>
+        </div>
+
+        <div class="section-card">
+          <div>
+            <strong style="font-size:14px;display:block;margin-bottom:3px" data-i18n="sysLockT">נעילת מערכת מלאה (מנהל)</strong>
+            <span style="font-size:12.5px;color:var(--fg-muted)" data-i18n="sysLockD">מאמת שפורט 53 פעיל ותקין לפני נעילת DNS, מכבה DoH בדפדפנים וחוסם עקיפת 53/853.</span>
+          </div>
+          <button class="btn btn-primary" style="height:36px;font-size:12.5px;flex-shrink:0" id="btnSysLock" onclick="sendNative('enable_system_lock')" data-i18n="btnSysLock">הפעל כמנהל</button>
+        </div>
+
+        <div class="section-card danger-card">
+          <div>
+            <strong style="font-size:14px;display:block;margin-bottom:3px;color:var(--danger)" data-i18n="emergT">איפוס רשת חירום (שחזור מלא)</strong>
+            <span style="font-size:12.5px;color:var(--fg-muted)" data-i18n="emergD">משחזר מיידית DNS אוטומטי (DHCP) בכל המתאמים, מסיר כללי חומת אש ומדיניות דפדפנים.</span>
+          </div>
+          <button class="btn btn-danger" style="height:36px;font-size:12.5px;flex-shrink:0" onclick="confirmEmergencyReset()" data-i18n="btnEmerg">איפוס רשת חירום</button>
+        </div>
+      </div>
+
+      <!-- Tab: Activity Logs -->
+      <div id="tabLogs" class="hidden" style="display:flex;flex-direction:column;gap:12px;height:100%">
+        <div class="pane-head">
+          <h1 data-i18n="navLogs">יומן פעילות</h1>
+          <button class="btn btn-secondary" style="height:34px;font-size:12.5px" onclick="sendNative('run_live_check')" data-i18n="btnCheck">בדוק הגנה</button>
+        </div>
+        <div class="log-list" id="logBox"></div>
+      </div>
+
+      <!-- Tab: Settings / Uninstall -->
+      <div id="tabSettings" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+        <h1 data-i18n="navSettings">הגדרות והסרה</h1>
+        <div class="section-card" style="flex-direction:column;align-items:flex-start">
+          <strong style="font-size:15px" data-i18n="unTitle">הסרת שומר מהמחשב</strong>
+          <p style="font-size:13px;color:var(--fg-muted);line-height:1.5" id="unDesc"></p>
+          <div id="unAlert" class="alert" style="width:100%;margin-top:4px"></div>
+          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
+            <button class="btn btn-secondary" style="height:36px;font-size:12.5px" onclick="sendNative('switch_account')" data-i18n="btnSwitchSettings">התנתק / חבר עם קוד אחר</button>
+            <button class="btn btn-secondary" style="height:36px;font-size:12.5px" onclick="sendNative('check_uninstall')" data-i18n="btnRecheck">בדוק הרשאה</button>
+            <button class="btn btn-secondary" style="height:36px;font-size:12.5px" onclick="sendNative('open_web')" data-i18n="btnWeb">לוח הבקרה באתר</button>
+            <button class="btn btn-danger hidden" style="height:36px;font-size:12.5px" id="btnConfirmUninstall" onclick="sendNative('confirm_uninstall')" data-i18n="btnConfirmUn">אשר הסרה מלאה</button>
+          </div>
+        </div>
+
+        <div class="section-card danger-card">
+          <div>
+            <strong style="font-size:14px;display:block;margin-bottom:3px;color:var(--danger)" data-i18n="emergT">איפוס רשת חירום (שחזור מלא)</strong>
+            <span style="font-size:12.5px;color:var(--fg-muted)" data-i18n="emergD">משחזר מיידית DNS אוטומטי (DHCP) בכל המתאמים, מסיר כללי חומת אש ומדיניות דפדפנים.</span>
+          </div>
+          <button class="btn btn-danger" style="height:36px;font-size:12.5px;flex-shrink:0" onclick="confirmEmergencyReset()" data-i18n="btnEmerg">איפוס רשת חירום</button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== VIEW 3: STANDALONE UNINSTALL ==================== -->
+  <section id="viewUninstall" class="hidden" style="padding:48px;max-width:560px;margin:auto">
+    <h1 style="margin-bottom:8px" data-i18n="unTitle">הסרת שומר מהמחשב</h1>
+    <p style="font-size:14px;color:var(--fg-muted);line-height:1.6" id="unDescStandalone"></p>
+    <div id="unAlertStandalone" class="alert"></div>
+    <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap">
+      <button class="btn btn-secondary" onclick="sendNative('check_uninstall')" data-i18n="btnRecheck">בדוק הרשאה</button>
+      <button class="btn btn-danger hidden" id="btnConfirmUnStandalone" onclick="sendNative('confirm_uninstall')" data-i18n="btnConfirmUn">אשר הסרה מלאה</button>
+      <button class="btn btn-danger" onclick="confirmEmergencyReset()" data-i18n="btnEmerg">איפוס רשת חירום</button>
+    </div>
+  </section>
+
+  <script>
+    const I18N = {
+      he: {
+        heroHeadline: "הגנה שקטה, שליטה מלאה.",
+        heroSub: "סינון תכנים מקומי, מהיר ושקוף למחשב ולטלפונים של המשפחה — מנוהל ממקום אחד.",
+        tr1: "ללא שמירת היסטוריית גלישה בשרת",
+        tr2: "אכיפת SafeSearch וחסימת VPN/פרוקסי",
+        tr3: "שחזור רשת אוטומטי ובטוח בכל יציאה או הסרה",
+        loginTitle: "התחברות לחשבון",
+        loginDesc: "חבר את המחשב לחשבון המשפחתי שלך כדי להפעיל הגנה.",
+        tabEmail: "אימייל וסיסמה",
+        tabCode: "קוד חיבור",
+        lblEmail: "כתובת אימייל",
+        lblPass: "סיסמה",
+        lblCode: "קוד צימוד מלוח הבקרה (SHMR-XXXX)",
+        lblDevName: "שם המחשב",
+        lblServer: "שרת סנכרון",
+        btnLogin: "התחבר והפעל הגנה",
+        advToggle: "הגדרות מתקדמות ▾",
+        navOverview: "סקירה והגנה",
+        navLogs: "יומן פעילות",
+        navSettings: "הגדרות והסרה",
+        statusActiveSystem: "פעיל בנעילת מערכת (127.0.0.1:53)",
+        statusActiveLocal: "מצב בדיקה מקומי",
+        statusPaused: "ההגנה מושהית — DNS מקורי פעיל",
+        btnPause: "השהה הגנה",
+        btnResume: "הפעל מחדש",
+        btnCheck: "בדוק הגנה",
+        btnSync: "סנכרן",
+        btnWeb: "לוח הבקרה באתר",
+        stLevel: "רמת הגנה",
+        stDns: "מנוע DNS מקומי",
+        stUninstall: "הגנת הסרה",
+        sysLockT: "נעילת מערכת מלאה (מנהל)",
+        sysLockD: "מאמת שפורט 53 פעיל ותקין לפני נעילת DNS, מכבה DoH בדפדפנים וחוסם עקיפת 53/853.",
+        btnSysLock: "הפעל כמנהל",
+        emergT: "איפוס רשת חירום (שחזור מלא)",
+        emergD: "משחזר מיידית DNS אוטומטי (DHCP) בכל המתאמים, מסיר כללי חומת אש ומדיניות דפדפנים.",
+        btnEmerg: "איפוס רשת חירום",
+        emergConfirm: "האם לאפס את כל הגדרות הרשת, ה-DNS, חומת האש ומדיניות הדפדפנים לברירת המחדל של Windows?",
+        btnSwitchSidebar: "החלף חשבון / קוד",
+        btnSwitchSettings: "התנתק / חבר עם קוד אחר",
+        btnTray: "מזער למגש",
+        unTitle: "הסרת שומר מהמחשב",
+        unDescLocked: "ההסרה נעולה מרחוק ע\"י החשבון המשפחתי. פתח את לוח הבקרה ← בחר את המחשב ← לשונית 'נעילה, שיתוף והסרה' ואפשר הסרה מרחוק.",
+        unDescUnlocked: "הסרה מרחוק אושרה. לחיצה על האישור תסיר את שומר ותחזיר את הגדרות ה-DNS והרשת.",
+        btnRecheck: "בדוק הרשאה",
+        btnConfirmUn: "אשר הסרה מלאה",
+        lockLocked: "נעול מרחוק",
+        lockUnlocked: "פתוח להסרה",
+        sysActive: "פעיל כמנהל ✓",
+        dnsPaused: "מושהה (DHCP מקורי)"
+      },
+      en: {
+        heroHeadline: "Quiet protection. Full control.",
+        heroSub: "Fast, private on-device content filtering for your family's PCs and phones — managed from one place.",
+        tr1: "Zero browsing history stored on servers",
+        tr2: "SafeSearch enforcement & VPN/proxy blocking",
+        tr3: "Guaranteed network restore on exit, pause, or uninstall",
+        loginTitle: "Sign in to Shomer",
+        loginDesc: "Connect this PC to your Family Account to activate protection.",
+        tabEmail: "Email & Password",
+        tabCode: "Pairing Code",
+        lblEmail: "Email address",
+        lblPass: "Password",
+        lblCode: "Pairing code from Dashboard (SHMR-XXXX)",
+        lblDevName: "Computer name",
+        lblServer: "Sync server",
+        btnLogin: "Sign in & protect PC",
+        advToggle: "Advanced settings ▾",
+        navOverview: "Overview",
+        navLogs: "Activity Log",
+        navSettings: "Settings & Uninstall",
+        statusActiveSystem: "Active on 127.0.0.1:53 (System Lock)",
+        statusActiveLocal: "Local Test Mode",
+        statusPaused: "Protection Paused — Original DNS Active",
+        btnPause: "Pause Protection",
+        btnResume: "Resume Protection",
+        btnCheck: "Test filter",
+        btnSync: "Sync",
+        btnWeb: "Web Dashboard",
+        stLevel: "Protection Level",
+        stDns: "Local DNS Engine",
+        stUninstall: "Uninstall Lock",
+        sysLockT: "System-Wide OS Lock (Admin)",
+        sysLockD: "Verifies port 53 live before locking OS DNS, disables browser DoH, and blocks port 53/853 bypasses.",
+        btnSysLock: "Enable as Admin",
+        emergT: "Emergency Network Reset",
+        emergD: "Immediately restores automatic DHCP DNS on all adapters, removes Shomer firewall rules and browser DoH policies.",
+        btnEmerg: "Emergency Reset Network",
+        emergConfirm: "Reset all Windows network adapters to automatic DHCP DNS and remove all Shomer firewall & browser policies?",
+        btnSwitchSidebar: "Switch Account / Code",
+        btnSwitchSettings: "Sign out / Re-pair with code",
+        btnTray: "Minimize to tray",
+        unTitle: "Uninstall Shomer",
+        unDescLocked: "Uninstall is locked remotely by your Family Account. Open Dashboard -> select this PC -> 'Lock, Share & Uninstall' -> allow remote uninstall.",
+        unDescUnlocked: "Remote uninstall approved. Click confirm to remove Shomer and restore DNS & network settings.",
+        btnRecheck: "Check again",
+        btnConfirmUn: "Confirm uninstall",
+        lockLocked: "Locked",
+        lockUnlocked: "Unlocked",
+        sysActive: "Admin Active ✓",
+        dnsPaused: "Paused (Original DNS)"
+      }
+    };
+
+    let lang = "he", authTab = "email", appState = {};
+    function t(k) { return (I18N[lang] && I18N[lang][k]) || k; }
+
+    function applyI18n() {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+      document.getElementById("btnLangLogin").textContent = lang === "he" ? "English" : "עברית";
+      document.getElementById("btnLangDash").textContent = lang === "he" ? "EN" : "עב";
+      document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.getAttribute("data-i18n")));
+      renderDashboard();
+      renderUninstall();
+    }
+    function toggleLang() { lang = lang === "he" ? "en" : "he"; applyI18n(); sendNative("set_lang", { lang }); }
+    function toggleTheme() {
+      const dark = document.documentElement.classList.toggle("dark");
+      document.documentElement.classList.toggle("light", !dark);
+    }
+    function toggleAdv() { document.getElementById("advBox").classList.toggle("hidden"); }
+    function setAuthTab(tab) {
+      authTab = tab;
+      document.getElementById("tabEmail").classList.toggle("active", tab === "email");
+      document.getElementById("tabCode").classList.toggle("active", tab === "code");
+      document.getElementById("paneEmail").classList.toggle("hidden", tab !== "email");
+      document.getElementById("paneCode").classList.toggle("hidden", tab !== "code");
+    }
+    function setDashTab(tab) {
+      ["overview", "logs", "settings"].forEach(k => {
+        document.getElementById("tab" + k[0].toUpperCase() + k.slice(1)).classList.toggle("hidden", k !== tab);
+        document.getElementById("nav" + k[0].toUpperCase() + k.slice(1)).classList.toggle("active", k === tab);
+      });
+      if (tab === "settings") sendNative("check_uninstall");
+    }
+    function testAndShowLogs() {
+      setDashTab("logs");
+      sendNative("run_live_check");
+    }
+    function togglePauseProtection() {
+      if (appState.isPaused) {
+        sendNative("resume_protection");
+      } else {
+        sendNative("disable_protection");
+      }
+    }
+    function confirmEmergencyReset() {
+      if (window.confirm(t("emergConfirm"))) {
+        sendNative("emergency_reset");
+      }
+    }
+    function showOverviewAlert(kind, text) {
+      const el = document.getElementById("overviewAlert");
+      el.className = "alert show " + (kind === "ok" ? "ok" : "err");
+      el.textContent = text;
+    }
+    function showMode(mode) {
+      document.getElementById("viewLogin").classList.toggle("hidden", mode !== "login");
+      document.getElementById("viewDashboard").classList.toggle("hidden", mode !== "dashboard");
+      document.getElementById("viewUninstall").classList.toggle("hidden", mode !== "uninstall");
+    }
+    function submitLogin() {
+      document.getElementById("loginError").classList.remove("show");
+      document.getElementById("btnLogin").disabled = true;
+      sendNative("run_login", {
+        authTab,
+        email: document.getElementById("inpEmail").value.trim(),
+        password: document.getElementById("inpPass").value,
+        code: document.getElementById("inpCode").value.trim(),
+        deviceName: document.getElementById("inpDevName").value.trim(),
+        serverUrl: document.getElementById("inpServer").value.trim()
+      });
+    }
+    function renderDashboard() {
+      if (!appState.deviceName) return;
+      document.getElementById("dashDeviceTitle").textContent = appState.deviceName;
+      document.getElementById("dashSubMeta").textContent = (appState.familyName ? appState.familyName + " · " : "") + "Policy v" + (appState.policyVersion || 1);
+      document.getElementById("valLevel").textContent = (appState.level || "kosher").toUpperCase();
+      document.getElementById("valLock").textContent = appState.allowRemoteUninstall ? t("lockUnlocked") : t("lockLocked");
+
+      const paused = Boolean(appState.isPaused);
+      const sysLocked = Boolean(appState.systemLockActive) && !paused;
+      const heroCard = document.getElementById("heroStatusCard");
+      heroCard.classList.toggle("paused", paused);
+
+      const titleEl = document.getElementById("heroStatusTitle");
+      if (paused) {
+        titleEl.textContent = t("statusPaused");
+        document.getElementById("valDns").textContent = t("dnsPaused");
+      } else if (sysLocked) {
+        titleEl.textContent = t("statusActiveSystem");
+        document.getElementById("valDns").textContent = appState.dnsEndpoint || "127.0.0.1:53";
+      } else {
+        const ep = appState.dnsEndpoint || "127.0.0.1";
+        titleEl.textContent = t("statusActiveLocal") + " (" + ep + ")";
+        document.getElementById("valDns").textContent = ep;
+      }
+
+      const btnPause = document.getElementById("btnPauseResume");
+      btnPause.textContent = paused ? t("btnResume") : t("btnPause");
+      btnPause.className = "btn " + (paused ? "btn-primary" : "btn-warn");
+      btnPause.style.height = "35px";
+      btnPause.style.fontSize = "12.5px";
+
+      const btnLock = document.getElementById("btnSysLock");
+      btnLock.textContent = sysLocked ? t("sysActive") : t("btnSysLock");
+      btnLock.disabled = sysLocked;
+    }
+    function renderUninstall() {
+      const ok = Boolean(appState.allowRemoteUninstall);
+      const txt = ok ? t("unDescUnlocked") : t("unDescLocked");
+      document.getElementById("unDesc").textContent = txt;
+      document.getElementById("unDescStandalone").textContent = txt;
+      document.getElementById("btnConfirmUninstall").classList.toggle("hidden", !ok);
+      document.getElementById("btnConfirmUnStandalone").classList.toggle("hidden", !ok);
+    }
+    function sendNative(action, payload) {
+      if (window.chrome && window.chrome.webview)
+        window.chrome.webview.postMessage(JSON.stringify({ action, payload: payload || {} }));
+    }
+    window.onNativeMessage = function(msg) {
+      if (msg.type === "init") {
+        appState = msg.state || {};
+        if (msg.machineName) document.getElementById("inpDevName").value = msg.machineName;
+        if (appState.lang) lang = appState.lang;
+        applyI18n();
+        showMode(msg.mode || "login");
+      } else if (msg.type === "login_error") {
+        document.getElementById("btnLogin").disabled = false;
+        const e = document.getElementById("loginError");
+        e.textContent = msg.message;
+        e.classList.add("show");
+      } else if (msg.type === "login_success") {
+        document.getElementById("btnLogin").disabled = false;
+        appState = msg.state || appState;
+        showMode("dashboard");
+        setDashTab("overview");
+        renderDashboard();
+      } else if (msg.type === "state_update") {
+        appState = msg.state || appState;
+        renderDashboard();
+        renderUninstall();
+      } else if (msg.type === "system_lock_error") {
+        showOverviewAlert("err", msg.message);
+      } else if (msg.type === "emergency_reset_result") {
+        showOverviewAlert(msg.ok ? "ok" : "err", msg.message);
+      } else if (msg.type === "log") {
+        const box = document.getElementById("logBox");
+        const row = document.createElement("div");
+        row.className = "log-entry " + (msg.kind || "");
+        row.textContent = msg.text;
+        box.prepend(row);
+        while (box.children.length > 60) box.removeChild(box.lastChild);
+      } else if (msg.type === "uninstall_status") {
+        appState.allowRemoteUninstall = msg.allowed;
+        renderUninstall();
+        ["unAlert", "unAlertStandalone"].forEach(id => {
+          const al = document.getElementById(id);
+          al.className = "alert show " + (msg.allowed ? "ok" : "err");
+          al.textContent = msg.message;
+        });
+      }
+    };
+    window.addEventListener("DOMContentLoaded", () => { applyI18n(); sendNative("ready"); });
+  </script>
+</body>
+</html>

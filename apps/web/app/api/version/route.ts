@@ -1,0 +1,77 @@
+import { NextResponse } from "next/server";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+const VERSION = "1.0.0";
+const INSTALLER_URL = "/downloads/ShomerSetup.exe";
+const RESET_SCRIPT_URL = "/downloads/Reset-ShomerNetwork.ps1";
+
+interface CachedChecksum {
+  mtimeMs: number;
+  sizeBytes: number;
+  sha256: string;
+}
+
+let cachedInstaller: CachedChecksum | null = null;
+
+async function getInstallerMetadata(): Promise<{
+  sha256: string | null;
+  sizeBytes: number | null;
+}> {
+  const exePath = path.join(process.cwd(), "public", "downloads", "ShomerSetup.exe");
+
+  let stat: fs.Stats;
+  try {
+    stat = await fs.promises.stat(exePath);
+  } catch {
+    cachedInstaller = null;
+    return { sha256: null, sizeBytes: null };
+  }
+
+  if (
+    cachedInstaller &&
+    cachedInstaller.mtimeMs === stat.mtimeMs &&
+    cachedInstaller.sizeBytes === stat.size
+  ) {
+    return {
+      sha256: cachedInstaller.sha256,
+      sizeBytes: cachedInstaller.sizeBytes,
+    };
+  }
+
+  const sha256 = await new Promise<string>((resolve, reject) => {
+    const hash = crypto.createHash("sha256");
+    const stream = fs.createReadStream(exePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", () => resolve(hash.digest("hex")));
+  });
+
+  cachedInstaller = {
+    mtimeMs: stat.mtimeMs,
+    sizeBytes: stat.size,
+    sha256,
+  };
+
+  return { sha256, sizeBytes: stat.size };
+}
+
+export async function GET() {
+  const { sha256, sizeBytes } = await getInstallerMetadata();
+
+  return NextResponse.json(
+    {
+      version: VERSION,
+      installerUrl: INSTALLER_URL,
+      resetScriptUrl: RESET_SCRIPT_URL,
+      sha256,
+      sizeBytes,
+    },
+    {
+      headers: {
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+      },
+    }
+  );
+}

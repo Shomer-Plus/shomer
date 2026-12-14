@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import {
+  generateAndroidPolicyJson,
+  generateIosMobileConfig,
+} from "@/lib/ios-profile-builder";
+
+describe("profile-builder seam", () => {
+  const sampleOptions = {
+    selectedAppIds: ["whatsapp", "waze", "bit", "leumi"],
+    hideAppStore: true,
+    blockGoogleImagesAndYoutube: true,
+    blockWhatsAppChannels: true,
+    lockProfileRemoval: true,
+    guardianPin: "482910",
+  };
+
+  it("compiles a valid Apple Supervised .mobileconfig XML with Israeli business apps & locks", () => {
+    const xml = generateIosMobileConfig(sampleOptions);
+
+    expect(xml).toContain('<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"');
+    expect(xml).toContain("<key>allowAppInstallation</key>\n      <false/>");
+    expect(xml).toContain("<key>allowSafari</key>\n      <false/>");
+    expect(xml).toContain("<string>net.whatsapp.WhatsApp</string>");
+    expect(xml).toContain("<string>com.waze.iphone</string>");
+    expect(xml).toContain("<string>com.hapoalim.bit</string>");
+    expect(xml).toContain("<string>il.co.leumi.Leumi</string>");
+    expect(xml).toContain("<string>https://encrypted-tbn0.gstatic.com</string>");
+    expect(xml).toContain("<key>PayloadRemovalDisallowed</key>\n  <true/>");
+    expect(xml).toContain("<string>482910</string>");
+
+    // Every PayloadUUID must be a valid RFC 4122 v4 hex UUID
+    const uuidMatches = Array.from(
+      xml.matchAll(/<key>PayloadUUID<\/key>\s*<string>([^<]+)<\/string>/g)
+    ).map((m) => m[1]);
+    expect(uuidMatches.length).toBe(5);
+    const rfc4122V4 = /^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i;
+    for (const uuid of uuidMatches) {
+      expect(uuid).toMatch(rfc4122V4);
+    }
+  });
+
+  it("never emits PayloadRemovalDisallowed=true when guardianPin is empty", () => {
+    const xml = generateIosMobileConfig({
+      ...sampleOptions,
+      lockProfileRemoval: true,
+      guardianPin: "",
+    });
+    expect(xml).toContain("<key>PayloadRemovalDisallowed</key>\n  <false/>");
+    expect(xml).not.toContain("com.apple.profileRemovalPassword");
+  });
+
+  it("compiles an Android Device Owner policy JSON with allowed packages & WhatsApp channel block", () => {
+    const raw = generateAndroidPolicyJson(sampleOptions);
+    const parsed = JSON.parse(raw) as {
+      mode: string;
+      lock_play_store: boolean;
+      block_whatsapp_channels: boolean;
+      allowed_packages: string[];
+    };
+
+    expect(parsed.mode).toBe("device_owner_kosher");
+    expect(parsed.lock_play_store).toBe(true);
+    expect(parsed.block_whatsapp_channels).toBe(true);
+    expect(parsed.allowed_packages).toEqual([
+      "com.whatsapp",
+      "com.waze",
+      "com.bnhp.payments.paymentsapp",
+      "com.leumi.leumiwallet",
+    ]);
+  });
+});

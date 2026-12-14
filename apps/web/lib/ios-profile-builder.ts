@@ -1,159 +1,5 @@
-export interface EssentialApp {
-  id: string;
-  nameHe: string;
-  nameEn: string;
-  group: "comm" | "nav" | "bank" | "essential";
-  iosBundleId: string;
-  androidPackage: string;
-  defaultBusiness: boolean;
-}
-
-export const ESSENTIAL_APPS: EssentialApp[] = [
-  {
-    id: "whatsapp",
-    nameHe: "WhatsApp",
-    nameEn: "WhatsApp",
-    group: "comm",
-    iosBundleId: "net.whatsapp.WhatsApp",
-    androidPackage: "com.whatsapp",
-    defaultBusiness: true,
-  },
-  {
-    id: "whatsapp_biz",
-    nameHe: "WhatsApp Business",
-    nameEn: "WhatsApp Business",
-    group: "comm",
-    iosBundleId: "net.whatsapp.WhatsAppSMB",
-    androidPackage: "com.whatsapp.w4b",
-    defaultBusiness: false,
-  },
-  {
-    id: "gmail",
-    nameHe: "Gmail",
-    nameEn: "Gmail",
-    group: "comm",
-    iosBundleId: "com.google.Gmail",
-    androidPackage: "com.google.android.gm",
-    defaultBusiness: true,
-  },
-  {
-    id: "zoom",
-    nameHe: "Zoom",
-    nameEn: "Zoom",
-    group: "comm",
-    iosBundleId: "us.zoom.videomeetings",
-    androidPackage: "us.zoom.videomeetings",
-    defaultBusiness: false,
-  },
-  {
-    id: "waze",
-    nameHe: "Waze",
-    nameEn: "Waze",
-    group: "nav",
-    iosBundleId: "com.waze.iphone",
-    androidPackage: "com.waze",
-    defaultBusiness: true,
-  },
-  {
-    id: "moovit",
-    nameHe: "Moovit",
-    nameEn: "Moovit",
-    group: "nav",
-    iosBundleId: "com.tranzmate.moovit",
-    androidPackage: "com.tranzmate",
-    defaultBusiness: true,
-  },
-  {
-    id: "pango",
-    nameHe: "Pango (פנגו)",
-    nameEn: "Pango Parking",
-    group: "nav",
-    iosBundleId: "com.pango.pango",
-    androidPackage: "com.unicell.pangoandroid",
-    defaultBusiness: false,
-  },
-  {
-    id: "gett",
-    nameHe: "Gett",
-    nameEn: "Gett Taxi",
-    group: "nav",
-    iosBundleId: "com.gettaxi.iphone",
-    androidPackage: "com.gettaxi.android",
-    defaultBusiness: false,
-  },
-  {
-    id: "bit",
-    nameHe: "bit (ביט)",
-    nameEn: "bit Payments",
-    group: "bank",
-    iosBundleId: "com.hapoalim.bit",
-    androidPackage: "com.bnhp.payments.paymentsapp",
-    defaultBusiness: true,
-  },
-  {
-    id: "paybox",
-    nameHe: "PayBox (פייבוקס)",
-    nameEn: "PayBox",
-    group: "bank",
-    iosBundleId: "com.paybox.app",
-    androidPackage: "com.payboxapp",
-    defaultBusiness: true,
-  },
-  {
-    id: "poalim",
-    nameHe: "בנק הפועלים",
-    nameEn: "Bank Hapoalim",
-    group: "bank",
-    iosBundleId: "il.co.bankhapoalim.Hapoalim",
-    androidPackage: "com.ideomobile.hapoalim",
-    defaultBusiness: true,
-  },
-  {
-    id: "leumi",
-    nameHe: "בנק לאומי",
-    nameEn: "Bank Leumi",
-    group: "bank",
-    iosBundleId: "il.co.leumi.Leumi",
-    androidPackage: "com.leumi.leumiwallet",
-    defaultBusiness: false,
-  },
-  {
-    id: "discount",
-    nameHe: "בנק דיסקונט",
-    nameEn: "Discount Bank",
-    group: "bank",
-    iosBundleId: "il.co.discountbank.Discount",
-    androidPackage: "com.ideomobile.discount",
-    defaultBusiness: false,
-  },
-  {
-    id: "mizrahi",
-    nameHe: "מזרחי-טפחות",
-    nameEn: "Mizrahi-Tefahot",
-    group: "bank",
-    iosBundleId: "il.co.mizrahi-tefahot.Mizrahi",
-    androidPackage: "com.mizrahi.mizrahi",
-    defaultBusiness: false,
-  },
-  {
-    id: "maccabi",
-    nameHe: "מכבי / כללית",
-    nameEn: "Health (Maccabi)",
-    group: "essential",
-    iosBundleId: "il.co.maccabi4u.Maccabi",
-    androidPackage: "com.maccabi.maccabi4u",
-    defaultBusiness: false,
-  },
-  {
-    id: "safari",
-    nameHe: "Safari (דפדפן מסונן)",
-    nameEn: "Safari (Filtered)",
-    group: "essential",
-    iosBundleId: "com.apple.mobilesafari",
-    androidPackage: "com.android.chrome",
-    defaultBusiness: true,
-  },
-];
+import { ESSENTIAL_APPS, type EssentialApp } from "./app-catalog";
+export { ESSENTIAL_APPS, type EssentialApp };
 
 const CORE_IOS_SYSTEM_BUNDLES = [
   "com.apple.Preferences",
@@ -223,9 +69,10 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
     .map((url) => `        <string>${escapeXml(url)}</string>`)
     .join("\n");
 
-  const removalPasswordBlock =
-    opts.lockProfileRemoval && opts.guardianPin.trim().length >= 4
-      ? `    <dict>
+  const trimmedPin = opts.guardianPin.trim();
+  const hasRemovalPassword = opts.lockProfileRemoval && trimmedPin.length >= 4;
+  const removalPasswordBlock = hasRemovalPassword
+    ? `    <dict>
       <key>PayloadDisplayName</key>
       <string>Shomer Guardian Lock</string>
       <key>PayloadIdentifier</key>
@@ -233,13 +80,13 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
       <key>PayloadType</key>
       <string>com.apple.profileRemovalPassword</string>
       <key>PayloadUUID</key>
-      <string>D4E5F601-7A8B-4C9D-8E1F-2026SHOMER04</string>
+      <string>D4E5F601-7A8B-4C9D-8E1F-202654000004</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>RemovalPassword</key>
-      <string>${escapeXml(opts.guardianPin.trim())}</string>
+      <string>${escapeXml(trimmedPin)}</string>
     </dict>`
-      : "";
+    : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -264,7 +111,7 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
       <key>PayloadType</key>
       <string>com.apple.dnsSettings.managed</string>
       <key>PayloadUUID</key>
-      <string>7F3B5D90-6C2B-4E91-9A21-2026SHOMER01</string>
+      <string>7F3B5D90-6C2B-4E91-9A21-202654000001</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
     </dict>
@@ -276,7 +123,7 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
       <key>PayloadType</key>
       <string>com.apple.applicationaccess</string>
       <key>PayloadUUID</key>
-      <string>B2C3D4E5-F6A7-4901-BCDE-2026SHOMER02</string>
+      <string>B2C3D4E5-F6A7-4901-BCDE-202654000002</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>allowAppInstallation</key>
@@ -298,7 +145,7 @@ ${bundleXml}
       <key>PayloadType</key>
       <string>com.apple.WebContentFilter</string>
       <key>PayloadUUID</key>
-      <string>C3D4E5F6-A7B8-4012-CDEF-2026SHOMER03</string>
+      <string>C3D4E5F6-A7B8-4012-ADEF-202654000003</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>FilterType</key>
@@ -321,11 +168,11 @@ ${removalPasswordBlock}
   <key>PayloadOrganization</key>
   <string>Shomer Community</string>
   <key>PayloadRemovalDisallowed</key>
-  <${opts.lockProfileRemoval ? "true" : "false"}/>
+  <${hasRemovalPassword ? "true" : "false"}/>
   <key>PayloadType</key>
   <string>Configuration</string>
   <key>PayloadUUID</key>
-  <string>9A4E2F10-4D3A-4B88-8C12-2026SHOMER00</string>
+  <string>9A4E2F10-4D3A-4B88-8C12-202654000000</string>
   <key>PayloadVersion</key>
   <integer>1</integer>
 </dict>

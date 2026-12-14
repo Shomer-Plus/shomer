@@ -1,0 +1,380 @@
+import crypto from "node:crypto";
+import { ESSENTIAL_APPS } from "@/lib/ios-profile-builder";
+import {
+  ServiceError,
+  VALID_LOCK_MODES,
+  VALID_POLICY_LEVELS,
+  type DevicePolicy,
+  type FamilyAccountRecord,
+  type FamilyDevice,
+  type LockMode,
+  type PolicyLevel,
+  type PolicyPatch,
+  type PublicDevice,
+  type PublicFamily,
+} from "./household-types";
+
+export function hashSecret(value: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(value, salt, 32).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+export function verifySecret(value: string, stored: string): boolean {
+  const [salt, expected] = stored.split(":");
+  if (!salt || !expected) return false;
+  const actual = crypto.scryptSync(value, salt, 32);
+  const expBuf = Buffer.from(expected, "hex");
+  if (actual.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(actual, expBuf);
+}
+
+export function sha256(value: string): string {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+export function randomPairingCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(4);
+  let suffix = "";
+  for (let i = 0; i < 4; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `SHMR-${suffix}`;
+}
+
+export function defaultPolicy(): DevicePolicy {
+  return {
+    level: "kosher",
+    allowedAppIds: ESSENTIAL_APPS.filter((a) => a.defaultBusiness).map((a) => a.id),
+    hideAppStore: true,
+    blockGoogleImages: true,
+    blockWhatsAppChannels: true,
+    enforceSafeSearch: true,
+    allowRemoteUninstall: false,
+    lockMode: "unlocked",
+    delayHours: 48,
+    guardianPinHash: null,
+    enabledCategories: ["adult", "gambling", "malware", "phishing"],
+    customBlocklist: [],
+    customAllowlist: [],
+    unlockAvailableAt: null,
+  };
+}
+
+export function toPublicFamily(f: FamilyAccountRecord): PublicFamily {
+  return {
+    id: f.id,
+    email: f.email,
+    name: f.name,
+    accountType: f.accountType === "personal" ? "personal" : "family",
+    createdAt: f.createdAt,
+  };
+}
+
+export function toPublicDevice(d: FamilyDevice): PublicDevice {
+  const { guardianPinHash, ...restPolicy } = d.policy;
+  return {
+    id: d.id,
+    familyId: d.familyId,
+    name: d.name,
+    platform: d.platform,
+    policyVersion: d.policyVersion,
+    policy: {
+      ...restPolicy,
+      enabledCategories: restPolicy.enabledCategories ?? [],
+      customBlocklist: restPolicy.customBlocklist ?? [],
+      customAllowlist: restPolicy.customAllowlist ?? [],
+      unlockAvailableAt: restPolicy.unlockAvailableAt ?? null,
+      hasGuardianPin: Boolean(guardianPinHash),
+    },
+    createdAt: d.createdAt,
+    lastSyncedAt: d.lastSyncedAt,
+  };
+}
+
+export function isDemoAccountEnabled(): boolean {
+  if (process.env.ENABLE_DEMO_ACCOUNT === "true") return true;
+  if (process.env.ENABLE_DEMO_ACCOUNT === "false") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
+function validateStringArray(value: unknown, fieldName: string, maxItems = 500): string[] {
+  if (!Array.isArray(value)) {
+    throw new ServiceError(`${fieldName} must be an array of strings.`, "INVALID_POLICY_PATCH", 400);
+  }
+  if (value.length > maxItems) {
+    throw new ServiceError(
+      `${fieldName} cannot exceed ${maxItems} entries.`,
+      "INVALID_POLICY_PATCH",
+      400
+    );
+  }
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || item.trim().length === 0 || item.length > 253) {
+      throw new ServiceError(
+        `${fieldName} contains an invalid entry.`,
+        "INVALID_POLICY_PATCH",
+        400
+      );
+    }
+    result.push(item.trim());
+  }
+  return result;
+}
+
+export function validatePolicyPatch(raw: unknown): PolicyPatch {
+  if (raw === null || raw === undefined || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ServiceError("Policy patch must be a JSON object.", "INVALID_POLICY_PATCH", 400);
+  }
+
+  const input = raw as Record<string, unknown>;
+  const patch: PolicyPatch = {};
+
+  if (input.level !== undefined) {
+    if (typeof input.level !== "string" || !VALID_POLICY_LEVELS.has(input.level)) {
+      throw new ServiceError("Invalid policy level.", "INVALID_POLICY_PATCH", 400);
+    }
+    patch.level = input.level as PolicyLevel;
+  }
+
+  if (input.lockMode !== undefined) {
+    if (typeof input.lockMode !== "string" || !VALID_LOCK_MODES.has(input.lockMode)) {
+      throw new ServiceError("Invalid lock mode.", "INVALID_POLICY_PATCH", 400);
+    }
+    patch.lockMode = input.lockMode as LockMode;
+  }
+
+  if (input.delayHours !== undefined) {
+    if (
+      typeof input.delayHours !== "number" ||
+      !Number.isFinite(input.delayHours) ||
+      input.delayHours < 1 ||
+      input.delayHours > 720
+    ) {
+      throw new ServiceError(
+        "delayHours must be a number between 1 and 720.",
+        "INVALID_POLICY_PATCH",
+        400
+      );
+    }
+    patch.delayHours = Math.round(input.delayHours);
+  }
+
+  if (input.newGuardianPin !== undefined) {
+    if (typeof input.newGuardianPin !== "string") {
+      throw new ServiceError("newGuardianPin must be a string.", "INVALID_POLICY_PATCH", 400);
+    }
+    const trimmed = input.newGuardianPin.trim();
+    if (trimmed.length > 0 && (trimmed.length < 4 || trimmed.length > 32)) {
+      throw new ServiceError(
+        "Guardian PIN must be between 4 and 32 characters.",
+        "INVALID_POLICY_PATCH",
+        400
+      );
+    }
+    if (trimmed.length > 0) {
+      patch.newGuardianPin = trimmed;
+    }
+  }
+
+  const boolFields = [
+    "hideAppStore",
+    "blockGoogleImages",
+    "blockWhatsAppChannels",
+    "enforceSafeSearch",
+    "allowRemoteUninstall",
+  ] as const;
+
+  for (const field of boolFields) {
+    if (input[field] !== undefined) {
+      if (typeof input[field] !== "boolean") {
+        throw new ServiceError(`${field} must be a boolean.`, "INVALID_POLICY_PATCH", 400);
+      }
+      patch[field] = input[field] as boolean;
+    }
+  }
+
+  if (input.allowedAppIds !== undefined) {
+    patch.allowedAppIds = validateStringArray(input.allowedAppIds, "allowedAppIds");
+  }
+  if (input.enabledCategories !== undefined) {
+    patch.enabledCategories = validateStringArray(input.enabledCategories, "enabledCategories");
+  }
+  if (input.customBlocklist !== undefined) {
+    patch.customBlocklist = validateStringArray(input.customBlocklist, "customBlocklist");
+  }
+  if (input.customAllowlist !== undefined) {
+    patch.customAllowlist = validateStringArray(input.customAllowlist, "customAllowlist");
+  }
+
+  return patch;
+}
+
+const LEVEL_STRICTNESS: Record<PolicyLevel, number> = {
+  basic: 1,
+  family: 2,
+  custom: 2,
+  strict: 3,
+  kosher: 4,
+};
+
+export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): boolean {
+  if (patch.lockMode === "unlocked" && current.lockMode !== "unlocked") {
+    return true;
+  }
+  if (patch.level !== undefined && patch.level !== current.level) {
+    if (LEVEL_STRICTNESS[patch.level] < LEVEL_STRICTNESS[current.level]) {
+      return true;
+    }
+    if (patch.level === "custom" && LEVEL_STRICTNESS[current.level] >= 3) {
+      return true;
+    }
+  }
+  if (patch.hideAppStore === false && current.hideAppStore) return true;
+  if (patch.blockGoogleImages === false && current.blockGoogleImages) return true;
+  if (patch.blockWhatsAppChannels === false && current.blockWhatsAppChannels) return true;
+  if (patch.enforceSafeSearch === false && current.enforceSafeSearch) return true;
+  if (patch.allowRemoteUninstall === true && !current.allowRemoteUninstall) return true;
+  if (patch.delayHours !== undefined && patch.delayHours < current.delayHours) return true;
+
+  if (patch.allowedAppIds !== undefined) {
+    const currentSet = new Set(current.allowedAppIds);
+    if (patch.allowedAppIds.some((id) => !currentSet.has(id))) return true;
+  }
+  if (patch.customAllowlist !== undefined) {
+    const currentSet = new Set(current.customAllowlist ?? []);
+    if (patch.customAllowlist.some((d) => !currentSet.has(d))) return true;
+  }
+  if (patch.enabledCategories !== undefined) {
+    const nextSet = new Set(patch.enabledCategories);
+    if ((current.enabledCategories ?? []).some((c) => !nextSet.has(c))) return true;
+  }
+  if (patch.customBlocklist !== undefined) {
+    const nextSet = new Set(patch.customBlocklist);
+    if ((current.customBlocklist ?? []).some((d) => !nextSet.has(d))) return true;
+  }
+
+  return false;
+}
+
+export function assertGuardianPinIfLocked(
+  policy: DevicePolicy,
+  guardianPin: string | undefined,
+  actionDescription: string
+): void {
+  if (policy.lockMode === "guardian_pin" && policy.guardianPinHash) {
+    if (!guardianPin || !verifySecret(guardianPin, policy.guardianPinHash)) {
+      throw new ServiceError(
+        `Valid Guardian PIN is required to ${actionDescription}.`,
+        "GUARDIAN_PIN_REQUIRED",
+        403
+      );
+    }
+  }
+}
+
+export type PolicyUpdateOutcome =
+  | {
+      kind: "cooldown";
+      unlockAvailableAt: string;
+      startedNow: boolean;
+      error: ServiceError;
+    }
+  | {
+      kind: "apply";
+      nextPolicy: DevicePolicy;
+      unlockAvailableAt: string | null;
+    };
+
+export function evaluatePolicyUpdate(
+  current: DevicePolicy,
+  rawPatch: PolicyPatch,
+  guardianPin?: string,
+  nowMs: number = Date.now()
+): PolicyUpdateOutcome {
+  const patch = validatePolicyPatch(rawPatch);
+
+  assertGuardianPinIfLocked(current, guardianPin, "modify this locked device");
+
+  // Enforce server-side time_delay cooldown on policy loosening/unlock
+  if (current.lockMode === "time_delay" && isPolicyLoosening(current, patch)) {
+    const existingUnlock = current.unlockAvailableAt ?? null;
+    if (!existingUnlock) {
+      const delayHours = Math.max(1, current.delayHours || 24);
+      const unlockAt = new Date(nowMs + delayHours * 60 * 60 * 1000).toISOString();
+      return {
+        kind: "cooldown",
+        unlockAvailableAt: unlockAt,
+        startedNow: true,
+        error: new ServiceError(
+          `Time-delay cooldown started. Policy changes will unlock at ${unlockAt}.`,
+          "TIME_DELAY_COOLDOWN",
+          403,
+          { unlockAvailableAt: unlockAt }
+        ),
+      };
+    }
+
+    const unlockMs = Date.parse(existingUnlock);
+    if (Number.isFinite(unlockMs) && unlockMs > nowMs) {
+      return {
+        kind: "cooldown",
+        unlockAvailableAt: existingUnlock,
+        startedNow: false,
+        error: new ServiceError(
+          `Time-delay cooldown is active until ${existingUnlock}.`,
+          "TIME_DELAY_COOLDOWN",
+          403,
+          { unlockAvailableAt: existingUnlock }
+        ),
+      };
+    }
+    // Cooldown has expired — proceed and clear unlockAvailableAt below
+  }
+
+  const nextLockMode = patch.lockMode ?? current.lockMode;
+  const nextPinHash = patch.newGuardianPin
+    ? hashSecret(patch.newGuardianPin)
+    : nextLockMode === "unlocked"
+      ? null
+      : current.guardianPinHash;
+
+  if (nextLockMode === "guardian_pin" && !nextPinHash) {
+    throw new ServiceError(
+      "A Guardian PIN (4+ digits) is required to enable Guardian PIN lock.",
+      "GUARDIAN_PIN_REQUIRED",
+      400
+    );
+  }
+
+  const nextUnlockAvailableAt =
+    nextLockMode !== "time_delay" || (current.lockMode === "time_delay" && isPolicyLoosening(current, patch))
+      ? null
+      : (current.unlockAvailableAt ?? null);
+
+  const nextPolicy: DevicePolicy = {
+    ...current,
+    level: patch.level ?? current.level,
+    allowedAppIds: patch.allowedAppIds ?? current.allowedAppIds,
+    hideAppStore: patch.hideAppStore ?? current.hideAppStore,
+    blockGoogleImages: patch.blockGoogleImages ?? current.blockGoogleImages,
+    blockWhatsAppChannels: patch.blockWhatsAppChannels ?? current.blockWhatsAppChannels,
+    enforceSafeSearch: patch.enforceSafeSearch ?? current.enforceSafeSearch,
+    allowRemoteUninstall: patch.allowRemoteUninstall ?? current.allowRemoteUninstall ?? false,
+    lockMode: nextLockMode,
+    delayHours: patch.delayHours ?? current.delayHours,
+    guardianPinHash: nextPinHash,
+    enabledCategories: patch.enabledCategories ?? current.enabledCategories ?? [],
+    customBlocklist: patch.customBlocklist ?? current.customBlocklist ?? [],
+    customAllowlist: patch.customAllowlist ?? current.customAllowlist ?? [],
+    unlockAvailableAt: nextUnlockAvailableAt,
+  };
+
+  return {
+    kind: "apply",
+    nextPolicy,
+    unlockAvailableAt: nextUnlockAvailableAt,
+  };
+}

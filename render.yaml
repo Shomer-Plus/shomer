@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: shomer-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: ./apps/web
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: ENABLE_DEMO_ACCOUNT
+        value: "false"
+      - key: SHOMER_SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: shomer-db
+          property: connectionString
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+
+databases:
+  - name: shomer-db
+    plan: free
+    databaseName: shomer
+    user: shomer

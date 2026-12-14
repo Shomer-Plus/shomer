@@ -23,59 +23,59 @@ interface ScenarioItem {
 const SCENARIOS: ScenarioItem[] = [
   {
     id: "business",
-    titleHe: "טלפון עסקי וכשר — רק מה שצריך באמת",
-    titleEn: "Clean business phone — only what you actually need",
+    titleHe: "טלפון עסקי ונקי — רק מה שצריך לעבודה",
+    titleEn: "Clean work phone — only what you need",
     subtitleHe:
-      "WhatsApp לשיחות ועבודה (בלי ערוצים), Waze, בנקים וביט — בלי YouTube, בלי TikTok ובלי אפליקציות מסיחות דעת.",
+      "WhatsApp לשיחות ועבודה (בלי ערוצים), Waze, בנקים וביט — בלי YouTube, בלי TikTok ובלי הסחות דעת.",
     subtitleEn:
-      "WhatsApp for work (without Channels), Waze, and banking — without YouTube, TikTok, or distracting feeds.",
+      "Keep WhatsApp for work (without Channels), Waze, and banking — without YouTube, TikTok, or endless feeds.",
     bulletsHe: [
-      "עובד על iPhone ו-Android באותה פשטות",
-      "חוסם התקנת אפליקציות חדשות ללא אישור",
-      "מושלם לבעלי עסקים, הורים וילדים",
+      "עובד בפשטות גם ב-iPhone וגם ב-Android",
+      "מונע התקנת אפליקציות חדשות בלי אישור",
+      "מתאים לבעלי עסקים, להורים ולילדים",
     ],
     bulletsEn: [
-      "Works seamlessly on both iPhone and Android",
-      "Prevents unauthorized app installs",
-      "Built for business owners, parents, and kids",
+      "Works cleanly on both iPhone and Android",
+      "Blocks unauthorized app installs",
+      "Great for business owners, parents, and kids",
     ],
   },
   {
     id: "family",
     titleHe: "חשבון משפחתי אחד לכל המכשירים בבית",
-    titleEn: "One family account for every device at home",
+    titleEn: "One family account for every device",
     subtitleHe:
-      "אותה האפליקציה מותקנת אצל כולם. מחברים את הטלפונים והמחשבים לחשבון אחד, ושולטים ברמת ההגנה בלחיצה — בלי שהיסטוריית הגלישה תעלה לענן.",
+      "מתקינים אצל כולם, מחברים לחשבון אחד ומעדכנים רמת הגנה מכל מקום — בזמן שהיסטוריית הגלישה נשארת רק על המכשיר.",
     subtitleEn:
-      "Everyone installs the exact same app. Link phones and computers to one family account and adjust levels anytime — while browsing history never leaves the device.",
+      "Install on every phone and laptop, connect to one account, and adjust rules anytime — while browsing history never leaves the device.",
     bulletsHe: [
-      "סנכרון חכם של ההגדרות בלבד — 0% מעקב",
-      "מטמון מקומי על המכשיר שממשיך להגן גם בלי אינטרנט",
-      "עדכון רמת הגנה מרחוק כמו רימון — אבל בחינם",
+      "מסנכרן רק הגדרות — היסטוריית הגלישה נשארת רק אצלכם",
+      "שומר הגדרות מקומית וממשיך להגן גם בלי קליטה",
+      "שינוי רמת הגנה מרחוק בלחיצה — לגמרי בחינם",
     ],
     bulletsEn: [
-      "Syncs only policy rules — zero browsing logs in the cloud",
-      "Local on-device cache with automatic retries works even offline",
-      "Change protection levels anytime — completely free",
+      "Syncs policy rules only — zero cloud browsing logs",
+      "Cached locally so protection stays active even offline",
+      "Adjust protection levels from anywhere — completely free",
     ],
   },
   {
     id: "focus",
     titleHe: "חיפוש נקי ושקט נפשי בכל רגע",
-    titleEn: "Clean search and calm focus every day",
+    titleEn: "Clean search and calm focus",
     subtitleHe:
-      "גוגל מינימלי ונקי בלי תמונות לא רצויות ובלי פופאפים. הסינון קורה ישירות על המכשיר בשבריר שנייה, בלי להאט את האינטרנט.",
+      "חיפוש גוגל נקי בלי תמונות לא רצויות ובלי פופאפים. הסינון קורה ישירות על המכשיר, בלי להאט את האינטרנט.",
     subtitleEn:
-      "Minimal, clean Google search without unwanted images or popups. Filtering happens directly on your device in milliseconds without slowing down your connection.",
+      "Clean Google search without unwanted images or popups. Filtering runs locally on your device without slowing you down.",
     bulletsHe: [
-      "אכיפת חיפוש בטוח וחסימת תמונות לא רצויות",
-      "ללא שרת פרוקסי שמאט את הגלישה",
-      "פועל בשקט ברקע על כל המכשיר",
+      "חיפוש בטוח כפוי וחסימת תמונות לא רצויות",
+      "בלי שרת פרוקסי שמאט את האינטרנט",
+      "עובד בשקט ברקע על כל המכשיר",
     ],
     bulletsEn: [
-      "Enforces clean search and blocks unwanted image feeds",
-      "No slow remote proxy bottlenecking your connection",
-      "Runs silently in the background across the whole device",
+      "Enforces SafeSearch and filters unwanted image feeds",
+      "No remote proxy slowing down your connection",
+      "Runs quietly in the background system-wide",
     ],
   },
 ];
@@ -113,15 +113,15 @@ export function ScenariosShowcase() {
           >
             {isHe
               ? "הגנה שמתאימה לחיים האמיתיים."
-              : "Protection built for real-life moments."}
+              : "Protection built for real life."}
           </h2>
           <p
             style={{ color: "var(--fg-muted)" }}
             className="mt-4 text-[17px] leading-[1.55]"
           >
             {isHe
-              ? "לא צריך להבין בהגדרות מסובכות. מורידים את שומר, מחברים לחשבון המשפחתי ובוחרים את הסגנון שמתאים לכם."
-              : "No technical setup required. Download Shomer, connect your family account, and pick the mode that fits your day."}
+              ? "בלי הגדרות מסובכות. מורידים את שומר, מחברים לחשבון המשפחתי ובוחרים את הרמה שמתאימה לכם."
+              : "No technical hurdles. Install Shomer, sign in to your family account, and pick the mode that fits your day."}
           </p>
         </div>
 

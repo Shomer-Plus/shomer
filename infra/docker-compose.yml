@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shomer
+      POSTGRES_PASSWORD: shomer_dev_password
+      POSTGRES_DB: shomer
+    ports:
+      - "5439:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shomer -d shomer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  shomer-web:
+    image: node:22-alpine
+    working_dir: /app/apps/web
+    ports:
+      - "6001:3000"
+    environment:
+      - NODE_ENV=production
+      - SHOMER_SESSION_SECRET=${SHOMER_SESSION_SECRET:-change-me-in-production-32chars}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://shomer:shomer_dev_password@postgres:5432/shomer}
+    volumes:
+      - ..:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "corepack enable && pnpm install --frozen-lockfile && pnpm build && pnpm start"
+    restart: unless-stopped
+
+  nanomdm:
+    image: ghcr.io/micromdm/nanomdm:latest
+    ports:
+      - "9000:9000"
+    environment:
+      - NANOMDM_API_KEY=${NANOMDM_API_KEY:-change-me-nanomdm-key}
+    volumes:
+      - nanomdm_data:/var/nanomdm
+    command:
+      - -api
+      - ${NANOMDM_API_KEY:-change-me-nanomdm-key}
+      - -storage
+      - file
+      - -storage-dsn
+      - /var/nanomdm
+      - -listen
+      - ":9000"
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  nanomdm_data:

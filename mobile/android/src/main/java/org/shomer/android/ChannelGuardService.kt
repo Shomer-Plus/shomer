@@ -3,6 +3,7 @@ package org.shomer.android
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import org.shomer.protection.ShomerPrefs
 
 class ChannelGuardService : AccessibilityService() {
     private val blockedLabels = setOf(
@@ -17,6 +18,10 @@ class ChannelGuardService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg != "com.whatsapp" && pkg != "com.whatsapp.w4b") return
+
+        // Respect live synced policy from Shomer Control Plane (defaults to true)
+        val prefs = ShomerPrefs(this)
+        if (!prefs.blockWhatsAppChannels) return
 
         val root = rootInActiveWindow ?: return
         if (containsBlockedTab(root)) {

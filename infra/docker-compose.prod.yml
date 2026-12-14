@@ -1,0 +1,63 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SHOMER_DOMAIN: ${SHOMER_DOMAIN:-shomer.app}
+      SHOMER_MDM_DOMAIN: ${SHOMER_MDM_DOMAIN:-mdm.shomer.app}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - shomer-web
+      - nanomdm
+
+  shomer-web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SHOMER_SESSION_SECRET: ${SHOMER_SESSION_SECRET:?Set a strong 32+ char secret}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://shomer:${POSTGRES_PASSWORD:-change_me}@postgres:5432/shomer}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shomer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: shomer
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shomer -d shomer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nanomdm:
+    # Routed externally via Caddy on ${SHOMER_MDM_DOMAIN:-mdm.shomer.app} -> nanomdm:9000
+    # and accessible internally on the Compose network at http://nanomdm:9000
+    image: ghcr.io/micromdm/nanomdm:v0.7.0
+    restart: unless-stopped
+    expose:
+      - "9000"
+    command: ["-listen", ":9000", "-api", "${NANOMDM_API_KEY:?Set a strong NanoMDM API key}", "-storage", "file", "-storage-dsn", "/mdm-data"]
+    volumes:
+      - mdm_data:/mdm-data
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_data:
+  mdm_data:

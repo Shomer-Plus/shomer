@@ -1,20 +1,42 @@
-use crate::config::ShomerConfig;
+use crate::config::{ProtectionLevel, ShomerConfig};
+use serde::Deserialize;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemotePolicyResponse {
+    policy_version: u64,
+    policy: RemotePolicyBody,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemotePolicyBody {
+    level: ProtectionLevel,
+    block_google_images: bool,
+    enforce_safe_search: bool,
+}
 
 pub struct PolicySyncClient {
     pub sync_endpoint: String,
     pub device_token: String,
     pub cache_path: PathBuf,
+    http: reqwest::Client,
 }
 
 impl PolicySyncClient {
     pub fn new(sync_endpoint: String, device_token: String, cache_path: PathBuf) -> Self {
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
             sync_endpoint,
             device_token,
             cache_path,
+            http,
         }
     }
 
@@ -39,13 +61,17 @@ impl PolicySyncClient {
     {
         let mut backoff_secs = 5u64;
         let max_backoff_secs = 300u64;
+        let mut last_version = 0u64;
 
         loop {
             match self.fetch_remote_policy().await {
-                Ok(Some(new_cfg)) => {
+                Ok(Some((version, new_cfg))) => {
                     backoff_secs = 5;
-                    if self.write_cached_policy(&new_cfg).is_ok() {
-                        on_policy_updated(new_cfg);
+                    if version > last_version {
+                        last_version = version;
+                        if self.write_cached_policy(&new_cfg).is_ok() {
+                            on_policy_updated(new_cfg);
+                        }
                     }
                     tokio::time::sleep(Duration::from_secs(60)).await;
                 }
@@ -61,10 +87,29 @@ impl PolicySyncClient {
         }
     }
 
-    async fn fetch_remote_policy(&self) -> Result<Option<ShomerConfig>, String> {
-        let _endpoint = &self.sync_endpoint;
-        let _token = &self.device_token;
-        let _cache: &Path = &self.cache_path;
-        Ok(None)
+    async fn fetch_remote_policy(&self) -> Result<Option<(u64, ShomerConfig)>, String> {
+        let url = format!(
+            "{}/api/sync/policy",
+            self.sync_endpoint.trim_end_matches('/')
+        );
+        let resp = self
+            .http
+            .get(&url)
+            .bearer_auth(&self.device_token)
+            .send()
+            .await
+            .map_err(|e| format!("Sync HTTP error: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("Sync status: {}", resp.status()));
+        }
+        let remote = resp
+            .json::<RemotePolicyResponse>()
+            .await
+            .map_err(|e| format!("Sync parse error: {e}"))?;
+
+        let mut cfg = ShomerConfig::for_level(remote.policy.level);
+        cfg.block_google_images = remote.policy.block_google_images;
+        cfg.enforce_safe_search = remote.policy.enforce_safe_search;
+        Ok(Some((remote.policy_version, cfg)))
     }
 }

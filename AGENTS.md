@@ -1,0 +1,14 @@
+# Shomer (`content-protection`) — Engineering & Safety Rules
+
+## Critical Host-Safety Policy
+1. **NEVER test system-level DNS, firewall, registry, or installer changes on the host OS.**
+   - Do not run `ShomerSetup.exe` or `Shomer.exe` system-lock mode on the developer machine.
+   - All E2E, database, and network-isolation tests MUST run inside Docker containers and clean up after themselves.
+2. **Anti-Lockout Network Contract (Windows Client):**
+   - **Bind-Before-Lock:** Verify port 53 is bound and responding to a live DNS self-query BEFORE changing any OS DNS or firewall setting.
+   - **UDP Resilience:** Disable `SIO_UDP_CONNRESET` (`-1744830452`) on Windows UDP sockets; never exit the receive loop on transient socket errors; implement multi-upstream failover.
+   - **Guaranteed Teardown:** Restore DHCP DNS on ALL adapters (IPv4 & IPv6), remove all `Shomer-*` firewall rules, remove HKLM browser DoH policies, and flush DNS on Disable, Exit, Sign Out, Crash, and Uninstall (`[UninstallRun]` in `ShomerSetup.iss`).
+   - **Emergency Reset:** Maintain a 1-click **Emergency Network Reset** in the UI, Tray, Start Menu (`--emergency-reset`), and standalone `Reset-ShomerNetwork.ps1`.
+3. **Database Portability:**
+   - All persistent backend state lives in PostgreSQL via a single `DATABASE_URL` environment variable.
+   - Local development runs `postgres:16-alpine` via `docker-compose.yml`. Switching to remote Postgres is a single-line `DATABASE_URL` change.

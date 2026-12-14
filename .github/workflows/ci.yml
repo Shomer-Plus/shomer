@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  web-ci:
+    name: Web Control Plane (Typecheck, Lint, Test, Build)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shomer
+          POSTGRES_PASSWORD: shomer_ci_password
+          POSTGRES_DB: shomer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shomer -d shomer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://shomer:shomer_ci_password@localhost:5432/shomer
+      SHOMER_SESSION_SECRET: ci-test-session-secret-at-least-32-chars-long
+      ENABLE_DEMO_ACCOUNT: "true"
+
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: ESLint
+        run: pnpm exec eslint
+
+      - name: Run unit & PostgreSQL integration tests
+        run: pnpm test
+
+      - name: Production build
+        run: pnpm build

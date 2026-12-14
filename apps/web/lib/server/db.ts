@@ -1,0 +1,126 @@
+import { Pool } from "pg";
+
+declare global {
+  var __shomerPgPools: Map<string, Pool> | undefined;
+}
+
+const schemaPromises = new WeakMap<Pool, Promise<void>>();
+
+export function createPool(connectionString: string): Pool {
+  return new Pool({
+    connectionString,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  });
+}
+
+export function getDbPool(connectionString: string = process.env.DATABASE_URL ?? ""): Pool {
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is not configured.");
+  }
+  if (!globalThis.__shomerPgPools) {
+    globalThis.__shomerPgPools = new Map<string, Pool>();
+  }
+  let pool = globalThis.__shomerPgPools.get(connectionString);
+  if (!pool) {
+    pool = createPool(connectionString);
+    globalThis.__shomerPgPools.set(connectionString, pool);
+  }
+  return pool;
+}
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS families (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  account_type TEXT NOT NULL DEFAULT 'family',
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE families ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'family';
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  device_token_hash TEXT UNIQUE NOT NULL,
+  policy_version INT NOT NULL DEFAULT 1,
+  policy JSONB NOT NULL,
+  unlock_available_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_synced_at TIMESTAMPTZ NULL
+);
+
+CREATE TABLE IF NOT EXISTS pairing_codes (
+  code TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  device_name TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  target_device_id TEXT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guardian_requests (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  device_name TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_family_id ON sessions(family_id);
+CREATE INDEX IF NOT EXISTS idx_devices_family_id ON devices(family_id);
+CREATE INDEX IF NOT EXISTS idx_pairing_codes_family_id ON pairing_codes(family_id);
+CREATE INDEX IF NOT EXISTS idx_guardian_requests_family_device ON guardian_requests(family_id, device_id);
+`;
+
+export function ensureSchema(pool: Pool): Promise<void> {
+  const existing = schemaPromises.get(pool);
+  if (existing) return existing;
+
+  const init = pool
+    .query(SCHEMA_SQL)
+    .then(() => undefined)
+    .catch((err) => {
+      schemaPromises.delete(pool);
+      throw err;
+    });
+
+  schemaPromises.set(pool, init);
+  return init;
+}
+
+export async function checkPostgresHealth(
+  connectionString: string = process.env.DATABASE_URL ?? ""
+): Promise<{ connected: boolean; latencyMs?: number; error?: string }> {
+  if (!connectionString) {
+    return { connected: false, error: "DATABASE_URL not set" };
+  }
+  const start = Date.now();
+  try {
+    const pool = getDbPool(connectionString);
+    await ensureSchema(pool);
+    await pool.query("SELECT 1");
+    return { connected: true, latencyMs: Date.now() - start };
+  } catch (err) {
+    return {
+      connected: false,
+      latencyMs: Date.now() - start,
+      error: err instanceof Error ? err.message : "Database connection failed",
+    };
+  }
+}

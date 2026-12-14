@@ -1,9 +1,32 @@
+# Dependencies & Node / Next.js
 node_modules/
 .next/
 dist/
 build/
 target/
+lists/builder/dist/
+
+# Environment & Secrets
 .env
 .env.local
+
+# Logs & OS Artifacts
 *.log
 .DS_Store
+
+# Media & Demo Recordings
+*.mp4
+
+# Legacy / Local Data
+apps/web/data/
+
+# Windows Desktop & Agent Build Artifacts
+apps/web/public/downloads/*.exe
+core/agent/sea-prep.blob
+core/windows-desktop/bin/
+core/windows-desktop/obj/
+core/windows-desktop/publish*/
+
+# Android / Gradle Build Artifacts
+.gradle/
+mobile/android/build/

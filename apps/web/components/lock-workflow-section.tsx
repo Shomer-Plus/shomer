@@ -11,17 +11,17 @@ export function LockWorkflowSection() {
   const lockedItems = [
     {
       name: "WhatsApp Channels & Discover",
-      meta: isHe ? "הודעות וקבוצות נשארים פתוחים" : "Chats & groups stay open",
+      meta: isHe ? "הודעות, שיחות וקבוצות נשארים פתוחים" : "Chats, calls & groups stay open",
       tag: isHe ? "חסום" : "Blocked",
     },
     {
-      name: "Google Search (SafeSearch VIP)",
-      meta: isHe ? "תוצאות נקיות וכשרות בלבד" : "Clean results only",
-      tag: isHe ? "כפוי" : "Enforced",
+      name: "Google SafeSearch",
+      meta: isHe ? "תוצאות חיפוש נקיות בלבד" : "Clean search results only",
+      tag: isHe ? "פעיל" : "Enforced",
     },
     {
       name: "Play Store / App Store",
-      meta: isHe ? "התקנת אפליקציה באישור שותף" : "Guardian approval required",
+      meta: isHe ? "התקנת אפליקציות רק באישור שותף" : "Guardian approval required",
       tag: isHe ? "נעול" : "Locked",
     },
   ];
@@ -29,14 +29,14 @@ export function LockWorkflowSection() {
   const checklist = isHe
     ? [
         "חסימת ערוצים ב-WhatsApp תוך שמירה על הודעות, שיחות וקבוצות",
-        "חיפוש Google ו-YouTube נעולים למצב בטוח בלי פענוח SSL פולשני",
-        "נעילת התקנת אפליקציות והסרת שומר דרך Android Device Owner ו-iOS MDM",
-        "נעילת שותף (Guardian PIN) או השהיית זמן (24–72 שעות) נגד עקיפה רגעית",
+        "חיפוש בטוח ב-Google ו-YouTube — בלי לפתוח או לפענח תעבורה מוצפנת",
+        "נעילת התקנת אפליקציות ומניעת הסרה דרך Android Device Owner ו-iOS Supervised",
+        "קוד שותף (Guardian PIN) או השהיית זמן (24–72 שעות) שמונעים ביטול רגעי",
       ]
     : [
-        "Block WhatsApp Channels while keeping chats, calls, and groups working",
-        "Lock Google & YouTube to strict SafeSearch without intrusive SSL MITM",
-        "Lock App Store installs and uninstall via Android Device Owner & iOS MDM",
+        "Blocks WhatsApp Channels while keeping chats, calls, and groups working",
+        "Locks Google & YouTube to SafeSearch without intrusive traffic inspection",
+        "Locks app installs and uninstall via Android Device Owner & iOS Supervised",
         "Guardian PIN or 24–72h Time-Delay lock to prevent impulsive bypasses",
       ];
 
@@ -54,14 +54,14 @@ export function LockWorkflowSection() {
               <div className="flex items-center gap-2 text-[14px] font-medium">
                 <ShieldCheck className="h-4 w-4" style={{ color: "var(--ok)" }} />
                 <span>
-                  {isHe ? "פרופיל הגנה מלא (כשר / משפחתי)" : "Full Protection Profile"}
+                  {isHe ? "פרופיל הגנה מלא" : "Full Protection Profile"}
                 </span>
               </div>
               <span
                 style={{ color: "var(--ok)" }}
                 className="font-mono text-[12px] font-medium"
               >
-                {isHe ? "פעיל" : "Ready"}
+                {isHe ? "פעיל" : "Active"}
               </span>
             </div>
 
@@ -70,7 +70,7 @@ export function LockWorkflowSection() {
               style={{ color: "var(--fg-dim)" }}
               className="mt-2 font-mono text-[12px]"
             >
-              device-owner → locked · 420k domains · 0 cloud
+              local DNS · Guardian PIN · 0 cloud logs
             </div>
 
             {/* Inner hairline-divided list */}
@@ -106,16 +106,10 @@ export function LockWorkflowSection() {
 
             <div className="mt-4 flex items-center gap-2">
               <a
-                href="#simulator"
+                href="/dashboard"
                 className="t3-btn-ghost px-3 py-1.5 text-[12px]"
               >
-                {isHe ? "התאם קטגוריות" : "Edit policy"}
-              </a>
-              <a
-                href="#open-source"
-                className="t3-btn-ghost px-3 py-1.5 text-[12px]"
-              >
-                {isHe ? "בדוק קוד נעילה" : "Audit lock code"}
+                {isHe ? "ניהול בחשבון המשפחתי" : "Manage in Dashboard"}
               </a>
             </div>
           </div>
@@ -139,7 +133,7 @@ export function LockWorkflowSection() {
             >
               <Lock className="h-4 w-4" />
               <span>
-                {isHe ? "נעול עם Guardian PIN" : "Locked with Guardian PIN"}
+                {isHe ? "נעילת Guardian PIN" : "Locked with Guardian PIN"}
               </span>
               <span
                 dir="ltr"
@@ -163,8 +157,8 @@ export function LockWorkflowSection() {
             className="font-semibold"
           >
             {isHe
-              ? "נעילה אחת. אפס עקיפות ברגע של חולשה."
-              : "One lock. Zero impulse bypasses."}
+              ? "נעילה חכמה — שלא נפרצת ברגע של חולשה."
+              : "Opt-in locks that hold when willpower fades."}
           </h2>
 
           <p
@@ -172,8 +166,8 @@ export function LockWorkflowSection() {
             className="mt-4 text-[17px] leading-[1.55]"
           >
             {isHe
-              ? "התחושה המוגנת של סינון מלא לטלפון ולמחשב — בלי דלתות אחוריות סודיות ובלי מנוי חודשי. אתה בוחר מי מחזיק את מפתח השינוי."
-              : "The peace of mind of a fully managed phone and desktop filter — with transparent, opt-in locks and zero monthly bills."}
+              ? "השקט של מכשיר מוגן באמת — בלי מנוי חודשי ובלי הפתעות. אתם בוחרים מי מחזיק את הקוד, או מגדירים השהיית זמן לפני כל שינוי."
+              : "The peace of mind of a truly protected phone and computer — with transparent, opt-in locks and zero monthly bills. You choose who holds the PIN."}
           </p>
 
           <ul className="mt-7 space-y-3">

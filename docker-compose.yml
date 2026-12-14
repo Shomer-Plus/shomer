@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: shomer-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shomer
+      POSTGRES_PASSWORD: shomer_dev_password
+      POSTGRES_DB: shomer
+    ports:
+      - "5439:5432"
+    volumes:
+      - shomer_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shomer -d shomer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  shomer_pgdata:

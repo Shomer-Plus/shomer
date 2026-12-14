@@ -1,9 +1,6 @@
 name: Build & Release Shomer Binaries
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 jobs:
