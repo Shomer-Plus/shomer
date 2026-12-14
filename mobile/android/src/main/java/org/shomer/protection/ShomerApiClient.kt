@@ -53,7 +53,7 @@ class ShomerApiException(
 ) : Exception(message)
 
 /**
- * Lightweight HTTP client for the Shomer Control Plane (`/api/sync/*`).
+ * Lightweight HTTP client for the Shomer Control Plane (`/api/sync` endpoints).
  * Uses standard `java.net.HttpURLConnection` + `org.json.JSONObject` with zero extra dependencies.
  */
 object ShomerApiClient {
