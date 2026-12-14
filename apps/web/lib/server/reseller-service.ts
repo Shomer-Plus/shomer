@@ -1,7 +1,22 @@
 import crypto from "node:crypto";
 import type { Pool } from "pg";
 import {
+  applyProtectionProfileToPatch,
+  isValidProtectionProfileId,
+  type ProtectionProfileId,
+} from "@/lib/domain/protection-profiles";
+import {
+  defaultEnforcementModeForPlatform,
+  devicePlatformForProvisioning,
+  evaluateProvisioningTokenState,
+  isValidProvisioningPlatform,
+  type EnforcementMode,
+  type ProvisioningPlatform,
+  type ProvisioningStatus,
+} from "@/lib/domain/provisioning";
+import {
   canAllocateSeat,
+  canManageHousehold,
   canViewReseller,
   normalizeResellerSlug,
   type OperatorPrincipal,
@@ -13,9 +28,12 @@ import {
   ServiceError,
   VALID_ACCOUNT_TYPES,
   type AccountType,
+  type DevicePlatform,
+  type DevicePolicy,
+  type PublicDevice,
   type PublicFamily,
 } from "./household-types";
-import { hashSecret, verifySecret } from "./policy-utils";
+import { defaultPolicy, hashSecret, sha256, toPublicDevice, verifySecret } from "./policy-utils";
 
 export interface ResellerRecord {
   id: string;
@@ -55,6 +73,28 @@ export interface CreateManagedHouseholdInput {
   accountType?: AccountType;
 }
 
+export interface ProvisioningSessionRecord {
+  id: string;
+  resellerId: string;
+  householdId: string;
+  deviceName: string;
+  platform: ProvisioningPlatform;
+  enforcementMode: EnforcementMode;
+  profilePreset: ProtectionProfileId;
+  status: ProvisioningStatus;
+  enrolledDeviceId: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface CreateProvisioningSessionInput {
+  householdId: string;
+  platform: ProvisioningPlatform;
+  profilePreset?: ProtectionProfileId;
+  deviceName?: string;
+  ttlMinutes?: number;
+}
+
 export interface ResellerService {
   registerReseller(
     input: RegisterResellerInput
@@ -69,6 +109,18 @@ export interface ResellerService {
     operator: OperatorPrincipal,
     input: CreateManagedHouseholdInput
   ): Promise<ManagedHouseholdSummary>;
+  createProvisioningSession(
+    operator: OperatorPrincipal,
+    input: CreateProvisioningSessionInput
+  ): Promise<{ session: ProvisioningSessionRecord; rawToken: string }>;
+  listProvisioningSessions(
+    operator: OperatorPrincipal,
+    householdId?: string
+  ): Promise<ProvisioningSessionRecord[]>;
+  enrollWithProvisioningToken(
+    rawToken: string
+  ): Promise<{ device: PublicDevice; deviceToken: string; session: ProvisioningSessionRecord }>;
+  detachHouseholdFromReseller(householdId: string): Promise<boolean>;
 }
 
 interface ResellerRow {
@@ -99,6 +151,37 @@ interface ManagedFamilyRow {
   reseller_id: string | null;
   created_at: Date | string;
   device_count: string | number;
+}
+
+interface ProvisioningSessionRow {
+  id: string;
+  reseller_id: string;
+  household_id: string;
+  device_name: string;
+  platform: ProvisioningPlatform;
+  enforcement_mode: EnforcementMode;
+  profile_preset: ProtectionProfileId;
+  token_hash: string;
+  status: ProvisioningStatus;
+  enrolled_device_id: string | null;
+  expires_at: Date | string;
+  created_at: Date | string;
+}
+
+function rowToProvisioningSession(row: ProvisioningSessionRow): ProvisioningSessionRecord {
+  return {
+    id: row.id,
+    resellerId: row.reseller_id,
+    householdId: row.household_id,
+    deviceName: row.device_name,
+    platform: row.platform,
+    enforcementMode: row.enforcement_mode,
+    profilePreset: row.profile_preset,
+    status: row.status,
+    enrolledDeviceId: row.enrolled_device_id,
+    expiresAt: toIso(row.expires_at),
+    createdAt: toIso(row.created_at),
+  };
 }
 
 function toIso(value: Date | string): string {
@@ -368,6 +451,203 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
       } finally {
         client.release();
       }
+    },
+
+    async createProvisioningSession(operator, input) {
+      await ready();
+      if (!isValidProvisioningPlatform(input.platform)) {
+        throw new ServiceError("Invalid provisioning platform.", "INVALID_PLATFORM", 400);
+      }
+      const profilePreset: ProtectionProfileId = input.profilePreset ?? "kosher_business";
+      if (!isValidProtectionProfileId(profilePreset)) {
+        throw new ServiceError("Invalid protection profile preset.", "INVALID_PROFILE", 400);
+      }
+
+      const famRes = await pool.query<{ id: string; reseller_id: string | null }>(
+        `SELECT id, reseller_id FROM families WHERE id = $1`,
+        [input.householdId]
+      );
+      const fam = famRes.rows[0];
+      if (!fam) {
+        throw new ServiceError("Household not found.", "HOUSEHOLD_NOT_FOUND", 404);
+      }
+      if (!canManageHousehold(operator, { id: fam.id, resellerId: fam.reseller_id }) || !fam.reseller_id) {
+        throw new ServiceError(
+          "You do not have permission to provision devices for this household.",
+          "FORBIDDEN_TENANT",
+          403
+        );
+      }
+
+      const id = `prov_${crypto.randomBytes(6).toString("hex")}`;
+      const rawToken = `shmr_prov_${crypto.randomBytes(18).toString("hex")}`;
+      const enforcementMode = defaultEnforcementModeForPlatform(input.platform);
+      const ttlMinutes = typeof input.ttlMinutes === "number" ? input.ttlMinutes : 30;
+      const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString();
+      const deviceName = input.deviceName?.trim() || `${input.platform.toUpperCase()} Device`;
+
+      const inserted = await pool.query<ProvisioningSessionRow>(
+        `INSERT INTO provisioning_sessions
+           (id, reseller_id, household_id, device_name, platform, enforcement_mode, profile_preset, token_hash, status, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9)
+         RETURNING id, reseller_id, household_id, device_name, platform, enforcement_mode, profile_preset, token_hash, status, enrolled_device_id, expires_at, created_at`,
+        [
+          id,
+          fam.reseller_id,
+          fam.id,
+          deviceName,
+          input.platform,
+          enforcementMode,
+          profilePreset,
+          sha256(rawToken),
+          expiresAt,
+        ]
+      );
+
+      return {
+        session: rowToProvisioningSession(inserted.rows[0]),
+        rawToken,
+      };
+    },
+
+    async listProvisioningSessions(operator, householdId) {
+      await ready();
+      if (operator.role !== "reseller_admin" || !operator.resellerId) {
+        throw new ServiceError("Reseller authentication required.", "FORBIDDEN_TENANT", 403);
+      }
+      const res = householdId
+        ? await pool.query<ProvisioningSessionRow>(
+            `SELECT id, reseller_id, household_id, device_name, platform, enforcement_mode, profile_preset, token_hash, status, enrolled_device_id, expires_at, created_at
+             FROM provisioning_sessions
+             WHERE reseller_id = $1 AND household_id = $2
+             ORDER BY created_at DESC
+             LIMIT 50`,
+            [operator.resellerId, householdId]
+          )
+        : await pool.query<ProvisioningSessionRow>(
+            `SELECT id, reseller_id, household_id, device_name, platform, enforcement_mode, profile_preset, token_hash, status, enrolled_device_id, expires_at, created_at
+             FROM provisioning_sessions
+             WHERE reseller_id = $1
+             ORDER BY created_at DESC
+             LIMIT 50`,
+            [operator.resellerId]
+          );
+      return res.rows.map(rowToProvisioningSession);
+    },
+
+    async enrollWithProvisioningToken(rawToken) {
+      await ready();
+      const trimmed = rawToken.trim();
+      if (!trimmed) {
+        throw new ServiceError("Provisioning token is required.", "INVALID_PROVISIONING_TOKEN", 400);
+      }
+      const tokenHash = sha256(trimmed);
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const found = await client.query<ProvisioningSessionRow>(
+          `SELECT id, reseller_id, household_id, device_name, platform, enforcement_mode, profile_preset, token_hash, status, enrolled_device_id, expires_at, created_at
+           FROM provisioning_sessions
+           WHERE token_hash = $1
+           FOR UPDATE`,
+          [tokenHash]
+        );
+        const row = found.rows[0];
+        if (!row) {
+          throw new ServiceError("Invalid provisioning token.", "INVALID_PROVISIONING_TOKEN", 400);
+        }
+
+        const tokenState = evaluateProvisioningTokenState({
+          status: row.status,
+          expiresAt: toIso(row.expires_at),
+        });
+        if (tokenState === "already_used") {
+          throw new ServiceError(
+            "This provisioning token has already been used.",
+            "PROVISIONING_ALREADY_USED",
+            409
+          );
+        }
+        if (tokenState === "expired") {
+          await client.query(`UPDATE provisioning_sessions SET status = 'expired' WHERE id = $1`, [
+            row.id,
+          ]);
+          await client.query("COMMIT");
+          throw new ServiceError(
+            "This provisioning session has expired.",
+            "PROVISIONING_EXPIRED",
+            410
+          );
+        }
+
+        const deviceId = `dev_${crypto.randomBytes(6).toString("hex")}`;
+        const deviceToken = `shmr_tok_${crypto.randomBytes(20).toString("hex")}`;
+        const devicePlatform: DevicePlatform = devicePlatformForProvisioning(row.platform);
+        const presetPatch = applyProtectionProfileToPatch(row.profile_preset);
+        const policy: DevicePolicy = {
+          ...defaultPolicy(),
+          ...presetPatch,
+        };
+        const nowIso = new Date().toISOString();
+
+        await client.query(
+          `INSERT INTO devices
+             (id, family_id, name, platform, device_token_hash, policy_version, policy, enforcement_mode, last_synced_at)
+           VALUES ($1, $2, $3, $4, $5, 1, $6::jsonb, $7, $8)`,
+          [
+            deviceId,
+            row.household_id,
+            row.device_name,
+            devicePlatform,
+            sha256(deviceToken),
+            JSON.stringify(policy),
+            row.enforcement_mode,
+            nowIso,
+          ]
+        );
+
+        const updatedSession = await client.query<ProvisioningSessionRow>(
+          `UPDATE provisioning_sessions
+           SET status = 'enrolled', enrolled_device_id = $1
+           WHERE id = $2
+           RETURNING id, reseller_id, household_id, device_name, platform, enforcement_mode, profile_preset, token_hash, status, enrolled_device_id, expires_at, created_at`,
+          [deviceId, row.id]
+        );
+        await client.query("COMMIT");
+
+        const device = toPublicDevice({
+          id: deviceId,
+          familyId: row.household_id,
+          name: row.device_name,
+          platform: devicePlatform,
+          deviceTokenHash: sha256(deviceToken),
+          policyVersion: 1,
+          policy,
+          createdAt: nowIso,
+          lastSyncedAt: nowIso,
+        });
+
+        return {
+          device,
+          deviceToken,
+          session: rowToProvisioningSession(updatedSession.rows[0]),
+        };
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async detachHouseholdFromReseller(householdId) {
+      await ready();
+      const res = await pool.query(
+        `UPDATE families SET reseller_id = NULL WHERE id = $1 AND reseller_id IS NOT NULL`,
+        [householdId]
+      );
+      return (res.rowCount ?? 0) > 0;
     },
   };
 }

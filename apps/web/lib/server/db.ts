@@ -79,9 +79,27 @@ CREATE TABLE IF NOT EXISTS devices (
   device_token_hash TEXT UNIQUE NOT NULL,
   policy_version INT NOT NULL DEFAULT 1,
   policy JSONB NOT NULL,
+  enforcement_mode TEXT NOT NULL DEFAULT 'dns_only',
   unlock_available_at TIMESTAMPTZ NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_synced_at TIMESTAMPTZ NULL
+);
+
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS enforcement_mode TEXT NOT NULL DEFAULT 'dns_only';
+
+CREATE TABLE IF NOT EXISTS provisioning_sessions (
+  id TEXT PRIMARY KEY,
+  reseller_id TEXT NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+  household_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  device_name TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  enforcement_mode TEXT NOT NULL,
+  profile_preset TEXT NOT NULL DEFAULT 'kosher_business',
+  token_hash TEXT UNIQUE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  enrolled_device_id TEXT NULL REFERENCES devices(id) ON DELETE SET NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS pairing_codes (
@@ -110,6 +128,7 @@ CREATE INDEX IF NOT EXISTS idx_pairing_codes_family_id ON pairing_codes(family_i
 CREATE INDEX IF NOT EXISTS idx_guardian_requests_family_device ON guardian_requests(family_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_families_reseller_id ON families(reseller_id);
 CREATE INDEX IF NOT EXISTS idx_operators_reseller_id ON operators(reseller_id);
+CREATE INDEX IF NOT EXISTS idx_provisioning_sessions_reseller ON provisioning_sessions(reseller_id, created_at DESC);
 `;
 
 export function ensureSchema(pool: Pool): Promise<void> {
