@@ -26,6 +26,16 @@ class ShomerPrefs(context: Context) {
         private const val KEY_LAST_SYNCED_AT = "last_synced_at"
         private const val KEY_LATEST_REQUEST_STATUS = "latest_request_status"
         private const val KEY_LATEST_REQUEST_REASON = "latest_request_reason"
+        private const val KEY_CHANNEL_GUARD_LABELS = "channel_guard_labels"
+
+        val DEFAULT_CHANNEL_GUARD_LABELS: Set<String> = setOf(
+            "Channels",
+            "Find channels",
+            "Updates",
+            "ערוצים",
+            "חיפוש ערוצים",
+            "עדכונים",
+        )
     }
 
     var serverUrl: String
@@ -101,6 +111,17 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putString(KEY_LATEST_REQUEST_REASON, value).apply()
         }
 
+    var channelGuardLabels: Set<String>
+        get() {
+            val stored = prefs.getStringSet(KEY_CHANNEL_GUARD_LABELS, null)
+            return if (stored.isNullOrEmpty()) DEFAULT_CHANNEL_GUARD_LABELS else stored.toSet()
+        }
+        set(value) {
+            if (value.isNotEmpty()) {
+                prefs.edit().putStringSet(KEY_CHANNEL_GUARD_LABELS, value.toSet()).apply()
+            }
+        }
+
     val isPaired: Boolean
         get() = deviceToken.isNotBlank()
 
@@ -128,6 +149,9 @@ class ShomerPrefs(context: Context) {
             .putInt(KEY_POLICY_VERSION, result.policyVersion)
             .putString(KEY_POLICY_LEVEL, result.policy.level)
             .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
+        if (result.channelGuardLabels.isNotEmpty()) {
+            editor.putStringSet(KEY_CHANNEL_GUARD_LABELS, result.channelGuardLabels.toSet())
+        }
             .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putLong(KEY_LAST_SYNCED_AT, now)

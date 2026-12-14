@@ -44,6 +44,7 @@ data class PolicySyncResult(
     val policyVersion: Int,
     val policy: ShomerPolicy,
     val latestRequest: UnlockRequestSummary?,
+    val channelGuardLabels: List<String> = emptyList(),
 )
 
 class ShomerApiException(
@@ -141,11 +142,14 @@ object ShomerApiClient {
         val policyVersion = response.optInt("policyVersion", 1)
         val policy = parsePolicy(response.optJSONObject("policy"))
         val latestRequest = parseUnlockRequest(response.optJSONObject("latestRequest"))
+        val selectorsObj = response.optJSONObject("channelGuardSelectors")
+        val channelGuardLabels = parseStringArray(selectorsObj?.optJSONArray("blockedLabels"))
         return PolicySyncResult(
             deviceId = deviceId,
             policyVersion = policyVersion,
             policy = policy,
             latestRequest = latestRequest,
+            channelGuardLabels = channelGuardLabels,
         )
     }
 
