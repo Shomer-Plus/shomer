@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DEFAULT_WHATSAPP_CHANNEL_SELECTORS } from "@/lib/domain/android-provisioning";
 import { getHouseholdService } from "@/lib/server/household-service";
 
 export async function GET(req: Request) {
@@ -17,5 +18,10 @@ export async function GET(req: Request) {
       { status: 404 }
     );
   }
-  return NextResponse.json(synced);
+  const res = NextResponse.json({
+    ...synced,
+    channelGuardSelectors: DEFAULT_WHATSAPP_CHANNEL_SELECTORS,
+  });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }
