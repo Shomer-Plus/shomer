@@ -162,15 +162,10 @@ export function HeroSection() {
         </motion.p>
       </div>
 
-      {/* Edge-to-Edge 60fps Generative Light-Wave Ribbon */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.85, delay: 0.18, ease: EASE_OUT }}
-        className="relative z-10 w-full"
-      >
+      {/* Edge-to-Edge 60fps Generative Light-Wave Ribbon (always immediately visible, never trapped at opacity 0) */}
+      <div className="relative z-10 w-full">
         <HeroWaveCanvas isRtl={isHe} />
-      </motion.div>
+      </div>
     </section>
   );
 }

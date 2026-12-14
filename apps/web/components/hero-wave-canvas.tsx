@@ -148,17 +148,20 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
+      const parentRect = canvas.parentElement?.getBoundingClientRect();
+      const measuredW = rect.width > 1 ? rect.width : parentRect?.width || window.innerWidth;
+      const measuredH = rect.height > 1 ? rect.height : parentRect?.height || 360;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      width = Math.max(1, measuredW);
+      height = Math.max(1, measuredH);
+      const nextW = Math.round(width * dpr);
+      const nextH = Math.round(height * dpr);
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
 
     const onPointerMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -185,7 +188,8 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
       const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      const elapsed = prefersReduced ? 1.8 : (now - startTime) * 0.00052;
+      const speedScale = prefersReduced ? 0.25 : 1.0;
+      const elapsed = (now - startTime) * 0.00052 * speedScale;
       const isDark = theme === "dark";
       const isMobile = width < 640;
 
@@ -406,14 +410,11 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
       // 4. Travelling light photons gliding along filaments into the focal filter node
       for (let i = 0; i < incomingPhotons.length; i++) {
         const photon = incomingPhotons[i];
-        if (!prefersReduced) {
-          photon.t += photon.speed * dtSec;
-          if (photon.t >= 1) {
-            photon.t = photon.t - 1;
-            // Reassign smoothly to another foreground or back strand on wrap
-            photon.strandIndex =
-              (photon.strandIndex + 7) % STRANDS;
-          }
+        photon.t += photon.speed * dtSec * speedScale;
+        if (photon.t >= 1) {
+          photon.t = photon.t - 1;
+          // Reassign smoothly to another foreground or back strand on wrap
+          photon.strandIndex = (photon.strandIndex + 7) % STRANDS;
         }
 
         const strand = strands[photon.strandIndex];
@@ -519,10 +520,8 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
       const beamSpanX = beamEndX - focalX;
       for (let i = 0; i < outgoingPhotons.length; i++) {
         const op = outgoingPhotons[i];
-        if (!prefersReduced) {
-          op.t += op.speed * dtSec;
-          if (op.t >= 1) op.t -= 1;
-        }
+        op.t += op.speed * dtSec * speedScale;
+        if (op.t >= 1) op.t -= 1;
         const ox = focalX + beamSpanX * op.t;
         const oy = focalY;
         const fade = Math.sin(op.t * Math.PI);
@@ -657,16 +656,24 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
 
       ctx.restore();
 
-      if (!prefersReduced) {
-        rafId = window.requestAnimationFrame(draw);
-      }
+      rafId = window.requestAnimationFrame(draw);
     };
 
-    rafId = window.requestAnimationFrame(draw);
+    const handleResize = () => {
+      window.cancelAnimationFrame(rafId);
+      resize();
+      draw(performance.now());
+    };
+
+    handleResize();
+    const ro = new ResizeObserver(handleResize);
+    ro.observe(canvas);
+    window.addEventListener("resize", handleResize, { passive: true });
 
     return () => {
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      window.removeEventListener("resize", handleResize);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
     };
