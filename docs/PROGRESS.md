@@ -58,12 +58,13 @@
 ---
 
 ### Part 4 — Slice-by-Slice Execution & Verification
-**Status:** `Ready to Start`
+**Status:** `In Progress`
 
-- [ ] Execute `#1` (Fix Android APK CI build)
-- [ ] Execute `#2` (Slice 1: Kosher Business Protection Profiles — Red → Green TDD)
-- [ ] Execute `#3` (Slice 2: Multi-Tenant B2B/B2C Hierarchy & Reseller Portal — Red → Green TDD)
-- [ ] Execute `#4` (Slice 3: Guided Provisioning Sessions & Customer Handoff — Red → Green TDD)
-- [ ] Execute `#5` (Slice 4: Android Device Owner Mode, QR Provisioner & ChannelGuardService)
-- [ ] Execute `#7` (Slice 5: iOS Supervised Mode & NanoMDM Bridge)
-- [ ] Execute `#6` (Slice 6: Seat Billing & Never-Drop-Protection Invariant)
+- [x] Foundation PR ([#8](https://github.com/Shomer-Plus/shomer/pull/8)) — ADRs, Spec, Glossary, Strict ESLint Domain Boundaries (CI GREEN)
+- [x] Execute `#1` — Fix Android APK CI build ([#9](https://github.com/Shomer-Plus/shomer/pull/9))
+- [x] Execute `#2` — Slice 1: Kosher Business Protection Profiles (Red → Green TDD, Pure `lib/domain/protection-profiles.ts`, Postgres persistence, Dashboard 1-click UI)
+- [ ] Execute `#3` — Slice 2: Multi-Tenant B2B/B2C Hierarchy & Reseller Portal (Red → Green TDD)
+- [ ] Execute `#4` — Slice 3: Guided Provisioning Sessions & Customer Handoff (Red → Green TDD)
+- [ ] Execute `#5` — Slice 4: Android Device Owner Mode, QR Provisioner & ChannelGuardService
+- [ ] Execute `#7` — Slice 5: iOS Supervised Mode & NanoMDM Bridge
+- [ ] Execute `#6` — Slice 6: Seat Billing & Never-Drop-Protection Invariant
