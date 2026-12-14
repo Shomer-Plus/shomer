@@ -31,16 +31,38 @@ export function getDbPool(connectionString: string = process.env.DATABASE_URL ??
 }
 
 const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS resellers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT UNIQUE NOT NULL,
+  contact_email TEXT NOT NULL,
+  seat_quota INT NOT NULL DEFAULT 10,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS families (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   account_type TEXT NOT NULL DEFAULT 'family',
+  reseller_id TEXT NULL REFERENCES resellers(id) ON DELETE SET NULL,
   password_hash TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE families ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'family';
+ALTER TABLE families ADD COLUMN IF NOT EXISTS reseller_id TEXT NULL REFERENCES resellers(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS operators (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL,
+  reseller_id TEXT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+  household_id TEXT NULL REFERENCES families(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
@@ -86,6 +108,8 @@ CREATE INDEX IF NOT EXISTS idx_sessions_family_id ON sessions(family_id);
 CREATE INDEX IF NOT EXISTS idx_devices_family_id ON devices(family_id);
 CREATE INDEX IF NOT EXISTS idx_pairing_codes_family_id ON pairing_codes(family_id);
 CREATE INDEX IF NOT EXISTS idx_guardian_requests_family_device ON guardian_requests(family_id, device_id);
+CREATE INDEX IF NOT EXISTS idx_families_reseller_id ON families(reseller_id);
+CREATE INDEX IF NOT EXISTS idx_operators_reseller_id ON operators(reseller_id);
 `;
 
 export function ensureSchema(pool: Pool): Promise<void> {
