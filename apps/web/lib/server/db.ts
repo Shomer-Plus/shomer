@@ -154,7 +154,25 @@ export function ensureSchema(pool: Pool): Promise<void> {
     const client = await pool.connect();
     try {
       await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_ADVISORY_LOCK_ID]);
-      await client.query(SCHEMA_SQL);
+      // Fast-path: skip DDL completely when all latest tables/columns already exist,
+      // preventing ACCESS EXCLUSIVE locks from racing with concurrent DML workers.
+      const check = await client.query<{ ready: boolean }>(`
+        SELECT (
+          to_regclass('public.subscriptions') IS NOT NULL
+          AND to_regclass('public.provisioning_sessions') IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'families' AND column_name = 'reseller_id'
+          )
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'devices' AND column_name = 'enforcement_mode'
+          )
+        ) AS ready
+      `);
+      if (!check.rows[0]?.ready) {
+        await client.query(SCHEMA_SQL);
+      }
     } finally {
       await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_ADVISORY_LOCK_ID]).catch(() => undefined);
       client.release();
