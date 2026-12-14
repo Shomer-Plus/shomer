@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { getDbPool } from "./db";
+import { checkPostgresHealth, getDbPool } from "./db";
 import { createFileStorage } from "./file-storage";
 import {
   ServiceError,
@@ -563,4 +563,18 @@ export function getHouseholdService(): HouseholdService {
     cachedKey = key;
   }
   return cachedService;
+}
+
+export async function checkStorageHealth(): Promise<{
+  database: "postgres" | "file";
+  connected: boolean;
+  latencyMs?: number;
+  error?: string;
+}> {
+  const usesPostgres = Boolean(process.env.DATABASE_URL?.trim());
+  if (!usesPostgres) {
+    return { database: "file", connected: true };
+  }
+  const health = await checkPostgresHealth();
+  return { database: "postgres", ...health };
 }
