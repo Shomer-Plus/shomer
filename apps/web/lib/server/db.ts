@@ -122,6 +122,19 @@ CREATE TABLE IF NOT EXISTS guardian_requests (
   resolved_at TIMESTAMPTZ NULL
 );
 
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  owner_type TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  plan_code TEXT NOT NULL DEFAULT 'community_free',
+  seat_limit INT NOT NULL DEFAULT 3,
+  status TEXT NOT NULL DEFAULT 'free',
+  grace_until TIMESTAMPTZ NULL,
+  provider_ref TEXT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (owner_type, owner_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_family_id ON sessions(family_id);
 CREATE INDEX IF NOT EXISTS idx_devices_family_id ON devices(family_id);
 CREATE INDEX IF NOT EXISTS idx_pairing_codes_family_id ON pairing_codes(family_id);
