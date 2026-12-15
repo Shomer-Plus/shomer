@@ -97,26 +97,8 @@ export function Navbar() {
           ))}
         </nav>
 
-        {/* End: GitHub Star Pill + Dashboard Pill + Language & Dark/Light Toggle + Mobile Menu Button */}
-        <div className="flex shrink-0 items-center justify-end gap-1.5 text-[13px] sm:gap-2.5">
-          <a
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              borderColor: "var(--border)",
-              color: "var(--fg)",
-              backgroundColor: "var(--bg-card)",
-            }}
-            className="hidden h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors hover:bg-[var(--bg-subtle)] lg:inline-flex"
-            aria-label={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
-            title={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
-          >
-            <GitHubSvgIcon className="h-3.5 w-3.5 shrink-0" />
-            <Star className="h-3 w-3 shrink-0" style={{ color: "var(--brand-plus)" }} />
-            <span>{isHe ? "כוכב ב-GitHub" : "Star"}</span>
-          </a>
-
+        {/* End: Dashboard Pill + GitHub Star + Language & Dark/Light Toggle + Mobile Menu Button */}
+        <div className="flex shrink-0 items-center justify-end gap-1.5 text-[13px] sm:gap-2">
           {!inWorkspace && (
             <Link
               href="/dashboard"
@@ -125,7 +107,7 @@ export function Navbar() {
                 backgroundColor: "var(--inv-bg)",
                 color: "var(--inv-fg)",
               }}
-              className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-90"
+              className="inline-flex h-9 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-90"
             >
               <span className="sm:hidden">{isHe ? "דשבורד" : "Dashboard"}</span>
               <span className="hidden sm:inline">
@@ -133,6 +115,23 @@ export function Navbar() {
               </span>
             </Link>
           )}
+
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              borderColor: "var(--border)",
+              color: "var(--fg-muted)",
+            }}
+            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] lg:inline-flex"
+            aria-label={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
+            title={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
+          >
+            <GitHubSvgIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>GitHub</span>
+            <Star className="h-3 w-3 shrink-0" style={{ color: "var(--brand)" }} />
+          </a>
 
           <button
             type="button"
