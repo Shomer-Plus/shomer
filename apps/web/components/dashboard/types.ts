@@ -28,6 +28,7 @@ export interface DevicePolicyDto {
   delayHours: number;
   hasGuardianPin: boolean;
   enabledCategories?: string[];
+  blockedServices?: string[];
   customBlocklist?: string[];
   customAllowlist?: string[];
   schedules?: ScheduleRule[];

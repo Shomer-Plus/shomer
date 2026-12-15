@@ -4,7 +4,8 @@ import {
   isValidProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
 import { enforceShomerCriticalAllowlist } from "@/lib/domain/emergency-allowlist";
-import { validateScheduleRules } from "@/lib/domain/schedules";
+import { validateScheduleRules, type ScheduleMode } from "@/lib/domain/schedules";
+import { isValidServiceId } from "@/lib/domain/services-catalog";
 import { ESSENTIAL_APPS } from "@/lib/ios-profile-builder";
 import {
   ServiceError,
@@ -62,6 +63,7 @@ export function defaultPolicy(): DevicePolicy {
     delayHours: 48,
     guardianPinHash: null,
     enabledCategories: ["adult", "gambling", "malware", "phishing"],
+    blockedServices: [],
     customBlocklist: [],
     customAllowlist: [],
     unlockAvailableAt: null,
@@ -89,6 +91,7 @@ export function toPublicDevice(d: FamilyDevice): PublicDevice {
     policy: {
       ...restPolicy,
       enabledCategories: restPolicy.enabledCategories ?? [],
+      blockedServices: restPolicy.blockedServices ?? [],
       customBlocklist: restPolicy.customBlocklist ?? [],
       customAllowlist: restPolicy.customAllowlist ?? [],
       schedules: restPolicy.schedules ?? [],
@@ -223,6 +226,24 @@ export function validatePolicyPatch(raw: unknown): PolicyPatch {
   if (input.enabledCategories !== undefined) {
     patch.enabledCategories = validateStringArray(input.enabledCategories, "enabledCategories");
   }
+  if (input.blockedServices !== undefined) {
+    const rawServices = validateStringArray(input.blockedServices, "blockedServices", 64);
+    const deduped: string[] = [];
+    for (const svc of rawServices) {
+      const normalized = svc.toLowerCase();
+      if (!isValidServiceId(normalized)) {
+        throw new ServiceError(
+          `blockedServices contains an unknown service id: ${svc}`,
+          "INVALID_POLICY_PATCH",
+          400
+        );
+      }
+      if (!deduped.includes(normalized)) {
+        deduped.push(normalized);
+      }
+    }
+    patch.blockedServices = deduped;
+  }
   if (input.customBlocklist !== undefined) {
     patch.customBlocklist = validateStringArray(input.customBlocklist, "customBlocklist");
   }
@@ -251,6 +272,24 @@ const LEVEL_STRICTNESS: Record<PolicyLevel, number> = {
   strict: 3,
   kosher: 4,
 };
+
+const SCHEDULE_MODE_STRICTNESS: Record<ScheduleMode, number> = {
+  block_social: 1,
+  strict_focus: 2,
+  full_lock: 3,
+};
+
+function parseHhMmToMinutes(value: string): number {
+  const [h, m] = value.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function scheduleDurationMinutes(startTime: string, endTime: string): number {
+  const start = parseHhMmToMinutes(startTime);
+  const end = parseHhMmToMinutes(endTime);
+  if (start === end) return 24 * 60;
+  return end > start ? end - start : 24 * 60 - start + end;
+}
 
 export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): boolean {
   if (patch.lockMode === "unlocked" && current.lockMode !== "unlocked") {
@@ -284,6 +323,23 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
       if (!cur.enabled) continue;
       const next = nextById.get(cur.id);
       if (!next || !next.enabled) return true;
+      // Weakening mode (e.g. full_lock -> strict_focus -> block_social)
+      if (SCHEDULE_MODE_STRICTNESS[next.mode] < SCHEDULE_MODE_STRICTNESS[cur.mode]) {
+        return true;
+      }
+      // Removing any active day
+      const nextDays = new Set(next.days);
+      if (cur.days.some((d) => !nextDays.has(d))) {
+        return true;
+      }
+      // Narrowing the active time window
+      if (
+        (next.startTime !== cur.startTime || next.endTime !== cur.endTime) &&
+        scheduleDurationMinutes(next.startTime, next.endTime) <
+          scheduleDurationMinutes(cur.startTime, cur.endTime)
+      ) {
+        return true;
+      }
     }
   }
 
@@ -298,6 +354,10 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
   if (patch.enabledCategories !== undefined) {
     const nextSet = new Set(patch.enabledCategories);
     if ((current.enabledCategories ?? []).some((c) => !nextSet.has(c))) return true;
+  }
+  if (patch.blockedServices !== undefined) {
+    const nextSet = new Set(patch.blockedServices);
+    if ((current.blockedServices ?? []).some((s) => !nextSet.has(s))) return true;
   }
   if (patch.customBlocklist !== undefined) {
     const nextSet = new Set(patch.customBlocklist);
@@ -462,6 +522,7 @@ export function evaluatePolicyUpdate(
     delayHours: patch.delayHours ?? current.delayHours,
     guardianPinHash: nextPinHash,
     enabledCategories: patch.enabledCategories ?? current.enabledCategories ?? [],
+    blockedServices: patch.blockedServices ?? current.blockedServices ?? [],
     customBlocklist: safeLists.customBlocklist,
     customAllowlist: rawAllowlist,
     schedules: patch.schedules ?? current.schedules ?? [],
@@ -473,4 +534,49 @@ export function evaluatePolicyUpdate(
     nextPolicy,
     unlockAvailableAt: nextUnlockAvailableAt,
   };
+}
+
+export const FORBIDDEN_DEVICE_SELF_PATCH_FIELDS: readonly string[] = [
+  "lockMode",
+  "delayHours",
+  "newGuardianPin",
+  "allowRemoteUninstall",
+  "hideAppStore",
+  "schedules",
+] as const;
+
+/**
+ * Validates that a device-initiated 2-way policy update (PATCH /api/sync/policy)
+ * never mutates security/lock fields and is strictly rejected when the device is locked.
+ */
+export function evaluateDeviceSelfPolicyPatch(
+  current: DevicePolicy,
+  rawInput: unknown
+): DevicePolicy {
+  if (rawInput === null || rawInput === undefined || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+    throw new ServiceError("Policy patch must be a JSON object.", "INVALID_POLICY_PATCH", 400);
+  }
+  const obj = rawInput as Record<string, unknown>;
+  for (const forbidden of FORBIDDEN_DEVICE_SELF_PATCH_FIELDS) {
+    if (obj[forbidden] !== undefined) {
+      throw new ServiceError(
+        `Field '${forbidden}' cannot be modified directly from the device.`,
+        "FORBIDDEN_DEVICE_FIELD",
+        403
+      );
+    }
+  }
+  if (current.lockMode !== "unlocked") {
+    throw new ServiceError(
+      "This device is locked. Policy changes must be made from the web dashboard.",
+      "DEVICE_LOCKED",
+      403
+    );
+  }
+  const validated = validatePolicyPatch(rawInput);
+  const outcome = evaluatePolicyUpdate(current, validated);
+  if (outcome.kind === "cooldown") {
+    throw outcome.error;
+  }
+  return outcome.nextPolicy;
 }

@@ -58,12 +58,13 @@ export function parseDnsQueryWire(buf: Uint8Array): ParsedDnsWireQuery | null {
     const len = buf[pos];
     if (len === 0) {
       pos += 1;
-      const qtype = pos + 2 <= buf.length ? (buf[pos] << 8) | buf[pos + 1] : DNS_QTYPE_A;
-      const questionEndOffset = pos + 4 <= buf.length ? pos + 4 : pos;
+      // Require full 4-byte QTYPE + QCLASS after root label (reject truncated packets)
+      if (pos + 4 > buf.length) return null;
+      const qtype = (buf[pos] << 8) | buf[pos + 1];
       return {
         qname: labels.join(".").toLowerCase(),
         qtype,
-        questionEndOffset,
+        questionEndOffset: pos + 4,
       };
     }
     if ((len & 0xc0) !== 0) return null;

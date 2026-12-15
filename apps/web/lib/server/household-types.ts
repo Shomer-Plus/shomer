@@ -22,6 +22,7 @@ export interface DevicePolicy {
   delayHours: number;
   guardianPinHash: string | null;
   enabledCategories?: string[];
+  blockedServices?: string[];
   customBlocklist?: string[];
   customAllowlist?: string[];
   schedules?: ScheduleRule[];
@@ -117,6 +118,7 @@ export interface PolicyPatch {
   delayHours?: number;
   newGuardianPin?: string;
   enabledCategories?: string[];
+  blockedServices?: string[];
   customBlocklist?: string[];
   customAllowlist?: string[];
   schedules?: ScheduleRule[];
