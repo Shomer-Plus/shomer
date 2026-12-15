@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Download, ArrowUpRight } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { useDetectedOsName } from "@/lib/detect-os";
+import { ANDROID_STANDARD_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { HeroWaveCanvas } from "./hero-wave-canvas";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
@@ -102,29 +103,53 @@ export function HeroSection() {
           transition={{ duration: 0.55, delay: 0.15, ease: EASE_OUT }}
           className="mx-auto mt-8 flex max-w-[360px] flex-col items-stretch justify-center gap-3 sm:mt-9 sm:max-w-none sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
         >
-          <a
-            href="/dashboard"
-            style={{
-              backgroundColor: "var(--inv-bg)",
-              color: "var(--inv-fg)",
-              borderRadius: "var(--radius-btn)",
-            }}
-            className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold tracking-tight shadow-[0_0_28px_rgba(163,230,53,0.18),0_1px_2px_rgba(0,0,0,0.2)] ring-1 ring-[#a3e635]/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_42px_rgba(163,230,53,0.34),0_4px_16px_rgba(16,185,129,0.16)] sm:w-auto"
-          >
-            <Download className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
-            <span>
-              {isHe
-                ? `התחל בחינם ל-${osName}`
-                : `Start Free for ${osName}`}
-            </span>
-          </a>
+          {osName === "Android" || osName === "Windows" ? (
+            <a
+              href={osName === "Android" ? ANDROID_STANDARD_APK_URL : WINDOWS_INSTALLER_URL}
+              download
+              style={{
+                backgroundColor: "var(--inv-bg)",
+                color: "var(--inv-fg)",
+                borderRadius: "var(--radius-btn)",
+              }}
+              className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold tracking-tight shadow-[0_0_28px_rgba(163,230,53,0.18),0_1px_2px_rgba(0,0,0,0.2)] ring-1 ring-[#a3e635]/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_42px_rgba(163,230,53,0.34),0_4px_16px_rgba(16,185,129,0.16)] sm:w-auto"
+            >
+              <Download className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
+              <span>
+                {osName === "Android"
+                  ? isHe
+                    ? "הורדה חינם ל-Android (.apk)"
+                    : "Download for Android (.apk)"
+                  : isHe
+                    ? "הורדה חינם ל-Windows (.exe)"
+                    : "Download for Windows (.exe)"}
+              </span>
+            </a>
+          ) : (
+            <a
+              href="/dashboard"
+              style={{
+                backgroundColor: "var(--inv-bg)",
+                color: "var(--inv-fg)",
+                borderRadius: "var(--radius-btn)",
+              }}
+              className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold tracking-tight shadow-[0_0_28px_rgba(163,230,53,0.18),0_1px_2px_rgba(0,0,0,0.2)] ring-1 ring-[#a3e635]/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_42px_rgba(163,230,53,0.34),0_4px_16px_rgba(16,185,129,0.16)] sm:w-auto"
+            >
+              <Download className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
+              <span>
+                {isHe
+                  ? `התחל בחינם ל-${osName}`
+                  : `Start Free for ${osName}`}
+              </span>
+            </a>
+          )}
 
           <a
-            href="#platforms"
+            href="/dashboard"
             className="t3-btn-ghost astra-glass inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-6 py-3.5 text-[15px] font-medium sm:w-auto"
           >
             <span>
-              {isHe ? "כל המכשירים הנתמכים" : "All Platforms"}
+              {isHe ? "פתיחת חשבון / דשבורד" : "Create Account / Dashboard"}
             </span>
             <ArrowUpRight className="h-4 w-4 shrink-0" />
           </a>

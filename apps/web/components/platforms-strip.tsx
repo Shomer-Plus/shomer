@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Download } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
+import { ANDROID_STANDARD_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { PlatformBrandIcon } from "./brand-icons";
 
 type OsKey = "ios" | "android" | "windows" | "macos" | "linux";
@@ -35,8 +36,8 @@ const PLATFORMS: Array<{
     subEn: "Android App (.apk)",
     descHe: "אפליקציית שומר+ המלאה לאנדרואיד (APK) עם חסימת ערוצי WhatsApp, Private DNS אוטומטי ב-Device Owner וגוגל ללא תמונות — פותחים חשבון חינם ומורידים ישירות למכשיר.",
     descEn: "Full Shomer+ Android app (.apk) with WhatsApp Channel Guard, 0-click Device Owner Private DNS, and Google No-Images — sign in to your free account to download & pair.",
-    btnHe: "פתח חשבון והורד ל-Android (.apk)",
-    btnEn: "Sign Up & Download Android (.apk)",
+    btnHe: "הורד ל-Android (.apk)",
+    btnEn: "Download Android (.apk)",
   },
   {
     id: "windows",
@@ -207,13 +208,24 @@ export function PlatformsStrip() {
                 </span>
               </a>
             )}
-            <Link
-              href="/dashboard"
-              className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px]"
-            >
-              <ArrowUpRight className="h-4 w-4" />
-              <span>{isHe ? active.btnHe : active.btnEn}</span>
-            </Link>
+            {active.id === "android" || active.id === "windows" ? (
+              <a
+                href={active.id === "android" ? ANDROID_STANDARD_APK_URL : WINDOWS_INSTALLER_URL}
+                download
+                className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px]"
+              >
+                <Download className="h-4 w-4" />
+                <span>{isHe ? active.btnHe : active.btnEn}</span>
+              </a>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px]"
+              >
+                <ArrowUpRight className="h-4 w-4" />
+                <span>{isHe ? active.btnHe : active.btnEn}</span>
+              </Link>
+            )}
           </div>
         </div>
 

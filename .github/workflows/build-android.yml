@@ -19,9 +19,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Build Debug & Release APK
+      - name: Decode Release Keystore (if configured)
+        env:
+          SHOMER_KEYSTORE_B64: ${{ secrets.SHOMER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SHOMER_KEYSTORE_B64" ]; then
+            echo "$SHOMER_KEYSTORE_B64" | base64 -d > /tmp/shomer-release.jks
+            echo "SHOMER_KEYSTORE_PATH=/tmp/shomer-release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build Signed Standard & Enterprise Release APKs
         working-directory: mobile/android
-        run: gradle assembleDebug assembleRelease
+        env:
+          SHOMER_KEYSTORE_PASSWORD: ${{ secrets.SHOMER_KEYSTORE_PASSWORD }}
+          SHOMER_KEY_ALIAS: ${{ secrets.SHOMER_KEY_ALIAS }}
+          SHOMER_KEY_PASSWORD: ${{ secrets.SHOMER_KEY_PASSWORD }}
+        run: gradle assembleStandardRelease assembleEnterpriseRelease
       - uses: actions/upload-artifact@v4
         with:
           name: Shomer-Android-APK
