@@ -1,16 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { Check, Download } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowUpRight, Check, Download } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
-import {
-  downloadIosProfile,
-  downloadShomerConfig,
-  triggerFileDownload,
-} from "@/lib/config-export";
-import { generateMacOsMobileConfig } from "@/lib/macos-profile-builder";
-import { generateLinuxSetupScript } from "@/lib/linux-script-builder";
-import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { PlatformBrandIcon } from "./brand-icons";
 
 type OsKey = "ios" | "android" | "windows" | "macos" | "linux";
@@ -38,12 +31,12 @@ const PLATFORMS: Array<{
   {
     id: "android",
     name: "Android",
-    subHe: "Private DNS ומדיניות",
-    subEn: "Private DNS & Policy",
-    descHe: "מגדירים Private DNS לכתובת family.cloudflare-dns.com לסינון מיידי, ומורידים קובץ מדיניות JSON. לנעילת Play Store ומניעת הסרה נדרש מצב Android Device Owner.",
-    descEn: "Set Private DNS to family.cloudflare-dns.com for instant filtering and export your JSON policy. Locking the Play Store and blocking uninstall requires Android Device Owner.",
-    btnHe: "הורדת הגדרות Android (.json)",
-    btnEn: "Download Android Policy (.json)",
+    subHe: "אפליקציית Android (.apk)",
+    subEn: "Android App (.apk)",
+    descHe: "אפליקציית שומר+ המלאה לאנדרואיד (APK) עם חסימת ערוצי WhatsApp, Private DNS אוטומטי ב-Device Owner וגוגל ללא תמונות — פותחים חשבון חינם ומורידים ישירות למכשיר.",
+    descEn: "Full Shomer+ Android app (.apk) with WhatsApp Channel Guard, 0-click Device Owner Private DNS, and Google No-Images — sign in to your free account to download & pair.",
+    btnHe: "פתח חשבון והורד ל-Android (.apk)",
+    btnEn: "Sign Up & Download Android (.apk)",
   },
   {
     id: "windows",
@@ -80,56 +73,26 @@ const PLATFORMS: Array<{
 export function PlatformsStrip() {
   const { locale } = useLocale();
   const isHe = locale === "he";
-  const [selected, setSelected] = useState<OsKey>("ios");
-  const [downloaded, setDownloaded] = useState(false);
+  const [selected, setSelected] = useState<OsKey>("android");
+
+  useEffect(() => {
+    const ua = navigator.userAgent || "";
+    const detected: OsKey = /android/i.test(ua)
+      ? "android"
+      : /iphone|ipad|ipod/i.test(ua)
+        ? "ios"
+        : /win/i.test(ua)
+          ? "windows"
+          : /mac/i.test(ua)
+            ? "macos"
+            : /linux/i.test(ua)
+              ? "linux"
+              : "android";
+    const id = window.requestAnimationFrame(() => setSelected(detected));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
 
   const active = PLATFORMS.find((p) => p.id === selected) ?? PLATFORMS[0];
-
-  const handleDownload = () => {
-    if (active.id === "ios") {
-      downloadIosProfile("kosher");
-    } else if (active.id === "windows") {
-      const a = document.createElement("a");
-      a.href = WINDOWS_INSTALLER_URL;
-      a.target = "_blank";
-      a.rel = "noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } else if (active.id === "macos") {
-      const xml = generateMacOsMobileConfig({
-        deviceName: "Mac",
-        level: "family",
-        blockGoogleImages: false,
-      });
-      triggerFileDownload(
-        "shomer-macos-family.mobileconfig",
-        xml,
-        "application/x-apple-aspen-config"
-      );
-    } else if (active.id === "linux") {
-      const script = generateLinuxSetupScript({
-        deviceName: "Linux",
-        level: "family",
-      });
-      triggerFileDownload(
-        "shomer-linux-setup.sh",
-        script,
-        "text/x-shellscript"
-      );
-    } else {
-      downloadShomerConfig("kosher", [
-        "adult",
-        "gambling",
-        "malware",
-        "violence",
-        "vpn_bypass",
-        "social",
-      ]);
-    }
-    setDownloaded(true);
-    setTimeout(() => setDownloaded(false), 2000);
-  };
 
   const specs = isHe
     ? [
@@ -244,23 +207,13 @@ export function PlatformsStrip() {
                 </span>
               </a>
             )}
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px] cursor-pointer"
+            <Link
+              href="/dashboard"
+              className="t3-btn-primary inline-flex shrink-0 items-center gap-2 px-5 py-2.5 text-[14px]"
             >
-              {downloaded ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>{isHe ? "ההורדה החלה!" : "Download started!"}</span>
-                </>
-              ) : (
-                <>
-                  <Download className="h-4 w-4" />
-                  <span>{isHe ? active.btnHe : active.btnEn}</span>
-                </>
-              )}
-            </button>
+              <ArrowUpRight className="h-4 w-4" />
+              <span>{isHe ? active.btnHe : active.btnEn}</span>
+            </Link>
           </div>
         </div>
 
