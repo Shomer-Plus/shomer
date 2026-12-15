@@ -80,3 +80,14 @@
 | ADR-0008 / [#35](https://github.com/Shomer-Plus/shomer/issues/35) | Quiet Hours, Study Focus & Shabbat Schedules (`lib/domain/schedules.ts`) | `Done (PR #39)` |
 | ADR-0009 / [#36](https://github.com/Shomer-Plus/shomer/issues/36) | Hermetic Android Device Owner Hardening & 0-Click Private DNS (`DeviceOwnerHardening.kt`) | `Done (PR #40)` |
 | ADR-0010 / [#37](https://github.com/Shomer-Plus/shomer/issues/37) | Privacy-Preserving Aggregate Block Stats (`lib/domain/block-stats.ts`) | `Done (PR #41)` |
+
+---
+
+### Part 6 — Bilingual SEO, Open-Source Governance & Organic Growth (`v0.2.0` Track)
+**Status:** `In Progress (Issues #42 & #43)`
+
+| ADR / Issue | Capability | Status |
+|---|---|---|
+| ADR-0011 / [#42](https://github.com/Shomer-Plus/shomer/issues/42) | Bilingual (Hebrew & English) SEO, Structured Data (`lib/domain/seo.ts`), Dynamic OpenGraph Card, Sitemap & `/guide` FAQ | `In Progress` |
+| ADR-0012 / [#43](https://github.com/Shomer-Plus/shomer/issues/43) | Open-Source Community Governance (`CONTRIBUTING.md`, `SECURITY.md`), Issue/Site-Report Templates & Growth/SEO Playbook (`docs/GROWTH-AND-SEO-PLAYBOOK.md`) | `Done` |
+
