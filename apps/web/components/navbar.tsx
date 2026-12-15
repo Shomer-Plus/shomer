@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Globe, Moon, Sun } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
@@ -9,10 +10,12 @@ import { useTheme } from "@/lib/theme/context";
 import { ShomerLogo } from "./shomer-logo";
 
 export function Navbar() {
+  const pathname = usePathname();
   const { locale, toggleLocale } = useLocale();
   const { theme, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const isHe = locale === "he";
+  const inWorkspace = pathname?.startsWith("/dashboard") || pathname?.startsWith("/reseller");
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -86,21 +89,23 @@ export function Navbar() {
           </Link>
         </nav>
 
-        {/* End: Dashboard Pill + Language & Dark/Light Toggle */}
+        {/* End: Dashboard Pill (hidden inside workspaces) + Language & Dark/Light Toggle */}
         <div className="flex shrink-0 items-center justify-end gap-2 text-[13px] sm:gap-3">
-          <Link
-            href="/dashboard"
-            style={{
-              backgroundColor: "var(--inv-bg)",
-              color: "var(--inv-fg)",
-            }}
-            className="whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-90 sm:px-3.5 sm:text-[12.5px]"
-          >
-            <span className="sm:hidden">{isHe ? "דשבורד" : "Dashboard"}</span>
-            <span className="hidden sm:inline">
-              {isHe ? "כניסה לחשבון" : "Dashboard"}
-            </span>
-          </Link>
+          {!inWorkspace && (
+            <Link
+              href="/dashboard"
+              style={{
+                backgroundColor: "var(--inv-bg)",
+                color: "var(--inv-fg)",
+              }}
+              className="whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-90 sm:px-3.5 sm:text-[12.5px]"
+            >
+              <span className="sm:hidden">{isHe ? "דשבורד" : "Dashboard"}</span>
+              <span className="hidden sm:inline">
+                {isHe ? "כניסה לחשבון" : "Dashboard"}
+              </span>
+            </Link>
+          )}
 
           <button
             type="button"
