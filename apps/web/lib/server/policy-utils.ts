@@ -234,8 +234,8 @@ export function validatePolicyPatch(raw: unknown): PolicyPatch {
       patch.schedules = validateScheduleRules(input.schedules);
     } catch (err) {
       throw new ServiceError(
-        "INVALID_SCHEDULES",
         err instanceof Error ? err.message : "Invalid schedules payload",
+        "INVALID_SCHEDULES",
         400
       );
     }
@@ -276,7 +276,16 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
   if (patch.blockWhatsAppChannels === false && current.blockWhatsAppChannels) return true;
   if (patch.enforceSafeSearch === false && current.enforceSafeSearch) return true;
   if (patch.allowRemoteUninstall === true && !current.allowRemoteUninstall) return true;
+  if (patch.allowKosherTube === true && !current.allowKosherTube) return true;
   if (patch.delayHours !== undefined && patch.delayHours < current.delayHours) return true;
+  if (patch.schedules !== undefined && (current.schedules?.length ?? 0) > 0) {
+    const nextById = new Map(patch.schedules.map((s) => [s.id, s]));
+    for (const cur of current.schedules ?? []) {
+      if (!cur.enabled) continue;
+      const next = nextById.get(cur.id);
+      if (!next || !next.enabled) return true;
+    }
+  }
 
   if (patch.allowedAppIds !== undefined) {
     const currentSet = new Set(current.allowedAppIds);

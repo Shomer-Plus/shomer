@@ -27,13 +27,13 @@ jobs:
             echo "$SHOMER_KEYSTORE_B64" | base64 -d > /tmp/shomer-release.jks
             echo "SHOMER_KEYSTORE_PATH=/tmp/shomer-release.jks" >> "$GITHUB_ENV"
           fi
-      - name: Build Signed Standard & Enterprise Release APKs
+      - name: Run Android DNS Packet Unit Tests & Build Signed APKs
         working-directory: mobile/android
         env:
           SHOMER_KEYSTORE_PASSWORD: ${{ secrets.SHOMER_KEYSTORE_PASSWORD }}
           SHOMER_KEY_ALIAS: ${{ secrets.SHOMER_KEY_ALIAS }}
           SHOMER_KEY_PASSWORD: ${{ secrets.SHOMER_KEY_PASSWORD }}
-        run: gradle assembleStandardRelease assembleEnterpriseRelease
+        run: gradle testStandardReleaseUnitTest assembleStandardRelease assembleEnterpriseRelease
       - uses: actions/upload-artifact@v4
         with:
           name: Shomer-Android-APK
