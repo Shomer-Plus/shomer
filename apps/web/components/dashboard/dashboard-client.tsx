@@ -1,13 +1,26 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertCircle, ArrowLeftRight, Bell, Check, Copy, LogOut, Plus, User, Users, X } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeftRight,
+  Bell,
+  BookOpen,
+  Check,
+  Copy,
+  LogOut,
+  Plus,
+  User,
+  Users,
+  X,
+} from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { PlatformBrandIcon } from "@/components/brand-icons";
 import { Modal } from "@/components/ui/modal";
 import { CustomSelect, type SelectOption } from "@/components/ui/select";
 import { AuthGate } from "./auth-gate";
 import { DeviceEditor } from "./device-editor";
+import { OnboardingGuide } from "./onboarding-guide";
 import type {
   AccountType,
   DevicePlatform,
@@ -33,6 +46,7 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [family, setFamily] = useState<PublicFamily | null>(null);
   const [devices, setDevices] = useState<PublicDevice[]>([]);
+  const [showOnboarding, setShowOnboarding] = useState(true);
   const [requests, setRequests] = useState<GuardianRequestDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -396,6 +410,21 @@ export function DashboardClient() {
                         : "Switch to Personal"}
                 </span>
               </button>
+
+              {!showOnboarding && (
+                <button
+                  type="button"
+                  onClick={() => setShowOnboarding(true)}
+                  style={{
+                    color: "var(--fg-muted)",
+                    borderColor: "var(--border)",
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+                >
+                  <BookOpen className="h-3 w-3 shrink-0" />
+                  <span>{isHe ? "מדריך מהיר" : "Quick Guide"}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -553,6 +582,20 @@ export function DashboardClient() {
 
         {/* Main Workspace */}
         <section className="min-w-0">
+          {showOnboarding && (
+            <OnboardingGuide
+              isHe={isHe}
+              isPersonal={isPersonal}
+              deviceCount={devices.length}
+              hasLockedDevice={devices.some((d) => d.policy.lockMode !== "unlocked")}
+              onAddDevice={() => {
+                setAddModalOpen(true);
+                setGeneratedCode(null);
+                setCreateError(null);
+              }}
+              onDismiss={() => setShowOnboarding(false)}
+            />
+          )}
           {selectedDevice ? (
             <DeviceEditor
               key={selectedDevice.id}
