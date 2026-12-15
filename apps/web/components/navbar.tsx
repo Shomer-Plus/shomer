@@ -62,7 +62,7 @@ export function Navbar() {
       }}
       className="sticky top-0 z-50 transition-all duration-300"
     >
-      <div className="mx-auto flex h-[64px] max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8">
+      <div className="relative mx-auto flex h-[64px] max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8">
         {/* Start: Brand Logo */}
         <Link
           href="/"
@@ -79,10 +79,10 @@ export function Navbar() {
           </span>
         </Link>
 
-        {/* Center: Crisp, Balanced Desktop Navigation Links */}
+        {/* Center: True Mathematical Center (aligns pixel-for-pixel above Hero) */}
         <nav
           aria-label={isHe ? "ניווט ראשי" : "Main navigation"}
-          className="hidden items-center gap-6 text-[13.5px] font-medium lg:flex"
+          className="hidden items-center gap-6 text-[13.5px] font-medium lg:absolute lg:left-1/2 lg:flex lg:-translate-x-1/2"
         >
           {navLinks.map((item) => (
             <Link
