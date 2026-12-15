@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -89,11 +90,17 @@ function isRecentlySynced(lastSyncedAt: string | null, nowMs: number): boolean {
 
 export type DashboardSection = "protection" | "apps" | "schedules" | "analytics" | "lock";
 
-interface DashboardClientProps {
-  activeSection?: DashboardSection;
+function sectionFromPathname(pathname: string): DashboardSection {
+  if (pathname.startsWith("/dashboard/apps")) return "apps";
+  if (pathname.startsWith("/dashboard/schedules")) return "schedules";
+  if (pathname.startsWith("/dashboard/analytics")) return "analytics";
+  if (pathname.startsWith("/dashboard/lock")) return "lock";
+  return "protection";
 }
 
-export function DashboardClient({ activeSection = "protection" }: DashboardClientProps) {
+export function DashboardClient() {
+  const pathname = usePathname() ?? "/dashboard";
+  const activeSection = sectionFromPathname(pathname);
   const { locale } = useLocale();
   const isHe = locale === "he";
   const dir = isHe ? "rtl" : "ltr";
