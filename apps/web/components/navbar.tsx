@@ -48,8 +48,7 @@ export function Navbar() {
     { href: "/#scenarios", label: isHe ? "איך זה עובד" : "How it works" },
     { href: "/#compare", label: isHe ? "השוואה" : "Compare" },
     { href: "/#platforms", label: isHe ? "הורדה" : "Download" },
-    { href: "/#pricing", label: isHe ? "שקיפות" : "Transparency" },
-    { href: "/reseller", label: isHe ? "משווקים (B2B)" : "Resellers" },
+    { href: "/reseller", label: isHe ? "משווקים" : "Resellers" },
     { href: "/support", label: isHe ? "תמיכה" : "Support" },
   ];
 
@@ -63,12 +62,12 @@ export function Navbar() {
       }}
       className="sticky top-0 z-50 transition-all duration-300"
     >
-      <div className="mx-auto flex h-[64px] max-w-[1240px] items-center justify-between gap-2 px-4 sm:px-8 md:grid md:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto flex h-[64px] max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8">
         {/* Start: Brand Logo */}
         <Link
           href="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="flex w-fit shrink-0 items-center gap-2 sm:gap-2.5"
+          className="flex shrink-0 items-center gap-2 sm:gap-2.5"
         >
           <ShomerLogo className="h-6 w-6 shrink-0" />
           <span
@@ -80,56 +79,35 @@ export function Navbar() {
           </span>
         </Link>
 
-        {/* Center: Crisp Desktop Navigation Links */}
+        {/* Center: Crisp, Balanced Desktop Navigation Links */}
         <nav
           aria-label={isHe ? "ניווט ראשי" : "Main navigation"}
-          className="hidden items-center gap-7 text-[13px] md:flex"
+          className="hidden items-center gap-6 text-[13.5px] font-medium lg:flex"
         >
           {navLinks.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               style={{ color: pathname === item.href ? "var(--fg)" : "var(--fg-muted)" }}
-              className="transition-colors hover:text-[var(--fg)]"
+              className="whitespace-nowrap transition-colors hover:text-[var(--fg)]"
             >
               {item.label}
             </Link>
           ))}
         </nav>
 
-        {/* End: Dashboard Pill + GitHub Star + Language & Dark/Light Toggle + Mobile Menu Button */}
-        <div className="flex shrink-0 items-center justify-end gap-1.5 text-[13px] sm:gap-2">
-          {!inWorkspace && (
-            <Link
-              href="/dashboard"
-              onClick={() => setMobileMenuOpen(false)}
-              style={{
-                backgroundColor: "var(--inv-bg)",
-                color: "var(--inv-fg)",
-              }}
-              className="inline-flex h-9 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-90"
-            >
-              <span className="sm:hidden">{isHe ? "דשבורד" : "Dashboard"}</span>
-              <span className="hidden sm:inline">
-                {isHe ? "כניסה לחשבון" : "Dashboard"}
-              </span>
-            </Link>
-          )}
-
+        {/* End: Utility Controls (GitHub, Lang, Theme) + Divider + Primary CTA */}
+        <div className="flex shrink-0 items-center gap-1 text-[13px] sm:gap-1.5">
           <a
             href={GITHUB_REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            style={{
-              borderColor: "var(--border)",
-              color: "var(--fg-muted)",
-            }}
-            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] lg:inline-flex"
+            style={{ color: "var(--fg-muted)" }}
+            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] md:inline-flex"
             aria-label={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
             title={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
           >
-            <GitHubSvgIcon className="h-3.5 w-3.5 shrink-0" />
-            <span>GitHub</span>
+            <GitHubSvgIcon className="h-4 w-4 shrink-0" />
             <Star className="h-3 w-3 shrink-0" style={{ color: "var(--brand)" }} />
           </a>
 
@@ -137,18 +115,18 @@ export function Navbar() {
             type="button"
             onClick={toggleLocale}
             style={{ color: "var(--fg-muted)" }}
-            className="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
             aria-label="Toggle Language"
           >
             <Globe className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">{isHe ? "English" : "עברית"}</span>
+            <span className="hidden sm:inline">{isHe ? "EN" : "עב"}</span>
           </button>
 
           <button
             type="button"
             onClick={(e) => toggleTheme(e)}
             style={{ color: "var(--fg-muted)" }}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+            className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
             aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
             title={theme === "dark" ? "Light Mode" : "Dark Mode"}
           >
@@ -169,6 +147,30 @@ export function Navbar() {
               </motion.span>
             </AnimatePresence>
           </button>
+
+          {!inWorkspace && (
+            <>
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: "var(--border)" }}
+                className="mx-1 hidden h-4 w-px sm:inline-block"
+              />
+              <Link
+                href="/dashboard"
+                onClick={() => setMobileMenuOpen(false)}
+                style={{
+                  backgroundColor: "var(--inv-bg)",
+                  color: "var(--inv-fg)",
+                }}
+                className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-90"
+              >
+                <span className="sm:hidden">{isHe ? "דשבורד" : "Dashboard"}</span>
+                <span className="hidden sm:inline">
+                  {isHe ? "כניסה לחשבון" : "Dashboard"}
+                </span>
+              </Link>
+            </>
+          )}
 
           <button
             type="button"
