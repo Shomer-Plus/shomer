@@ -87,6 +87,13 @@ export function Navbar() {
           >
             {isHe ? "משווקים (B2B)" : "Resellers"}
           </Link>
+          <Link
+            href="/support"
+            style={{ color: "var(--fg-muted)" }}
+            className="transition-colors hover:text-[var(--fg)]"
+          >
+            {isHe ? "תמיכה" : "Support"}
+          </Link>
         </nav>
 
         {/* End: Dashboard Pill (hidden inside workspaces) + Language & Dark/Light Toggle */}

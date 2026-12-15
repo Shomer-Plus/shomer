@@ -995,8 +995,10 @@ export function DeviceEditor({
             isHe={isHe}
             activePreset={profilePreset}
             allowKosherTube={allowKosherTube}
+            blockAllImages={blockGoogleImages}
             onSelectPreset={handleSelectProfilePreset}
             onToggleKosherTube={handleToggleKosherTube}
+            onToggleBlockAllImages={setBlockGoogleImages}
           />
           <div className="grid gap-3.5 sm:grid-cols-2">
             {levels.map((item) => {

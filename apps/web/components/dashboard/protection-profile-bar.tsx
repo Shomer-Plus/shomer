@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Check, Sparkles, Tv } from "lucide-react";
+import { Check, Image as ImageIcon, ImageOff, Info, Shield, Tv } from "lucide-react";
 import {
   PROTECTION_PROFILES,
   type ProtectionProfileId,
@@ -11,34 +11,38 @@ interface ProtectionProfileBarProps {
   isHe: boolean;
   activePreset: ProtectionProfileId;
   allowKosherTube: boolean;
+  blockAllImages: boolean;
   onSelectPreset: (preset: ProtectionProfileId) => void;
   onToggleKosherTube: (next: boolean) => void;
+  onToggleBlockAllImages: (next: boolean) => void;
 }
 
 export function ProtectionProfileBar({
   isHe,
   activePreset,
   allowKosherTube,
+  blockAllImages,
   onSelectPreset,
   onToggleKosherTube,
+  onToggleBlockAllImages,
 }: ProtectionProfileBarProps) {
   const activeMeta = PROTECTION_PROFILES.find((p) => p.id === activePreset);
 
   return (
     <div
       data-tour="profile-bar"
-      className="space-y-4 pb-6"
+      className="space-y-5 pb-6"
       style={{ borderBottom: "1px solid var(--border)" }}
     >
-      {/* Header row */}
+      {/* Header row — clean Shield icon, zero AI sparkle stars */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4" style={{ color: "var(--brand)" }} />
+          <Shield className="h-4 w-4" style={{ color: "var(--brand)" }} />
           <span
             className="text-[13px] font-semibold tracking-tight"
             style={{ color: "var(--fg)" }}
           >
-            {isHe ? "פרופיל מהיר (בלחיצה אחת)" : "Quick Protection Profile"}
+            {isHe ? "פרופיל הגנה מהיר" : "Quick Protection Profile"}
           </span>
         </div>
         {activeMeta && (
@@ -48,7 +52,7 @@ export function ProtectionProfileBar({
         )}
       </div>
 
-      {/* Sleek Segmented Pill Strip — zero heavy double-boxes */}
+      {/* Sleek Segmented Pill Strip */}
       <div
         className="grid grid-cols-2 gap-1.5 rounded-xl p-1 sm:grid-cols-4"
         style={{ backgroundColor: "var(--bg-subtle)" }}
@@ -75,6 +79,93 @@ export function ProtectionProfileBar({
             </button>
           );
         })}
+      </div>
+
+      {/* Deterministic On-Device Image Policy + Honest Disclaimer */}
+      <div
+        className="space-y-3 rounded-xl border p-4"
+        style={{
+          backgroundColor: "var(--bg-card)",
+          borderColor: "var(--border)",
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold" style={{ color: "var(--fg)" }}>
+            {isHe ? "מדיניות הצגת תמונות באתרים" : "Website Image Display Policy"}
+          </span>
+          <span className="text-[11.5px]" style={{ color: "var(--fg-dim)" }}>
+            {isHe ? "פועל 100% מקומית — ללא AI בענן" : "100% on-device — zero cloud AI"}
+          </span>
+        </div>
+
+        <div
+          className="grid grid-cols-1 gap-1.5 rounded-xl p-1 sm:grid-cols-2"
+          style={{ backgroundColor: "var(--bg-subtle)" }}
+        >
+          <button
+            type="button"
+            onClick={() => onToggleBlockAllImages(true)}
+            className="flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-all cursor-pointer"
+            style={{
+              backgroundColor: blockAllImages ? "var(--bg-elev)" : "transparent",
+              color: blockAllImages ? "var(--fg)" : "var(--fg-muted)",
+              border: blockAllImages ? "1px solid var(--border-strong)" : "1px solid transparent",
+              boxShadow: blockAllImages ? "0 1px 3px rgba(0,0,0,0.14)" : "none",
+            }}
+          >
+            <ImageOff
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: blockAllImages ? "var(--brand)" : "var(--fg-dim)" }}
+            />
+            <span>{isHe ? "חסימת כל התמונות בכל האתרים" : "Block all images everywhere"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleBlockAllImages(false)}
+            className="flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-all cursor-pointer"
+            style={{
+              backgroundColor: !blockAllImages ? "var(--bg-elev)" : "transparent",
+              color: !blockAllImages ? "var(--fg)" : "var(--fg-muted)",
+              border: !blockAllImages ? "1px solid var(--border-strong)" : "1px solid transparent",
+              boxShadow: !blockAllImages ? "0 1px 3px rgba(0,0,0,0.14)" : "none",
+            }}
+          >
+            <ImageIcon
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: !blockAllImages ? "var(--brand)" : "var(--fg-dim)" }}
+            />
+            <span>{isHe ? "אפשר תמונות באתרים מאושרים" : "Allow images on allowed sites"}</span>
+          </button>
+        </div>
+
+        {/* Explicit, Honest Disclaimer */}
+        <div
+          className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-[12px] leading-relaxed"
+          style={{
+            backgroundColor: blockAllImages
+              ? "var(--brand-soft)"
+              : "rgba(245, 158, 11, 0.10)",
+            color: "var(--fg-muted)",
+            border: blockAllImages
+              ? "1px solid rgba(16, 185, 129, 0.25)"
+              : "1px solid rgba(245, 158, 11, 0.28)",
+          }}
+        >
+          <Info
+            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+            style={{ color: blockAllImages ? "var(--brand)" : "#f59e0b" }}
+          />
+          <span>
+            {blockAllImages
+              ? isHe
+                ? "הגנה מוחלטת: כל התמונות ייחסמו בכל האתרים (כולל באתרים מאושרים ובתוצאות חיפוש) — פועל מקומית על כל מכשיר בלי צורך ב-AI."
+                : "Strict mode: all images are blocked across every website (including allowed sites and search results) — runs locally on any device without AI."
+              : isHe
+                ? "הצהרת שקיפות: בחירה באפשרות זו תציג את כל התמונות בתוך האתרים המאושרים (ללא סינון תמונות פרטני בענן). אתרים חסומים וחיפוש לא בטוח נשארים חסומים לחלוטין."
+                : "Transparency notice: enabling this displays all images inside allowed websites (without cloud AI per-image filtering). Blocked sites and unsafe search remain strictly blocked."}
+          </span>
+        </div>
       </div>
 
       {/* Sleek Inline KosherTube Switch */}
