@@ -1,0 +1,9 @@
+Shomer+ is a 100% free, open-source, privacy-first content protection client for families and individuals.
+
+Features:
+- On-device dual-stack (IPv4 + IPv6) local DNS-only VPN filter with zero cloud tracking
+- Enforces SafeSearch on Google, Bing, and YouTube Restricted Mode locally
+- Blocks adult, gambling, social media, short-video, and custom domains per device profile
+- Quiet Hours, Study Focus, and continuous Shabbat scheduling
+- Automatic background policy sync and boot persistence
+- Zero ads, zero analytics, zero telemetry, MIT open-source license
