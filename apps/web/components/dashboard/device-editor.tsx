@@ -1750,13 +1750,13 @@ export function DeviceEditor({
         >
           <input
             type="password"
-            dir="ltr"
+            dir={isHe ? "rtl" : "ltr"}
             autoFocus
             required
             value={verifyPin}
             onChange={(e) => setVerifyPin(e.target.value)}
             placeholder={isHe ? "הזן קוד שותף..." : "Enter Guardian PIN..."}
-            className="shomer-input w-full px-4 py-3 text-[15px]"
+            className="shomer-input w-full px-4 py-3 text-start text-[15px]"
           />
           {pinModalError && (
             <p role="alert" className="text-[13px] text-red-400">
@@ -1882,13 +1882,13 @@ export function DeviceEditor({
           {isGuardianLocked && (
             <input
               type="password"
-              dir="ltr"
+              dir={isHe ? "rtl" : "ltr"}
               autoFocus
               required
               value={deletePin}
               onChange={(e) => setDeletePin(e.target.value)}
               placeholder={isHe ? "הזן קוד שותף..." : "Enter Guardian PIN..."}
-              className="shomer-input w-full px-4 py-3 text-[15px]"
+              className="shomer-input w-full px-4 py-3 text-start text-[15px]"
             />
           )}
 
