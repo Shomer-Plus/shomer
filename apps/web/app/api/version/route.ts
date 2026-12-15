@@ -1,10 +1,15 @@
-import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
+import {
+  ANDROID_APK_CHECKSUM_BASE64URL,
+  ANDROID_APK_SHA256_HEX,
+  ANDROID_APK_URL,
+  WINDOWS_INSTALLER_URL,
+} from "@/lib/downloads";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const VERSION = "1.0.0";
+const VERSION = "0.0.1";
 const INSTALLER_URL = WINDOWS_INSTALLER_URL;
 const RESET_SCRIPT_URL = "/downloads/Reset-ShomerNetwork.ps1";
 
@@ -68,6 +73,9 @@ export async function GET() {
       resetScriptUrl: RESET_SCRIPT_URL,
       sha256,
       sizeBytes,
+      androidApkUrl: ANDROID_APK_URL,
+      androidApkSha256: ANDROID_APK_SHA256_HEX,
+      androidApkChecksumBase64Url: ANDROID_APK_CHECKSUM_BASE64URL,
     },
     {
       headers: {

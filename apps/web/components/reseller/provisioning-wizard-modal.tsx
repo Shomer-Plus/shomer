@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { QrCodeCard } from "@/components/ui/qr-code";
+import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import type { ProvisioningSessionDto } from "./provisioning-panel";
 
 interface ProvisioningWizardModalProps {
@@ -232,7 +233,7 @@ export function ProvisioningWizardModal({
 
                 {isWindows && (
                   <a
-                    href="/downloads/ShomerSetup.exe"
+                    href={WINDOWS_INSTALLER_URL}
                     download
                     style={{
                       borderColor: "var(--border-strong)",
