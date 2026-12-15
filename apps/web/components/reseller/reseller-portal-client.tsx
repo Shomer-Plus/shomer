@@ -66,21 +66,21 @@ const RESELLER_TOUR_STEPS: SpotlightStep[] = [
   },
   {
     selector: '[data-tour="reseller-platforms"]',
-    titleHe: "3. בחירת פלטפורמה (Android / iPhone / Windows)",
+    titleHe: "3. בחירת סוג המכשיר של הלקוח",
     titleEn: "3. Pick Device Platform",
     bodyHe:
-      "בחר Android Device Owner (חוסם Play Store וערוצי וואטסאפ תוך שמירה על בנקים וביט), iPhone Supervised, או מחשב Windows.",
+      "בחר אנדרואיד כשר ועסקי (חוסם חנות אפליקציות וערוצי וואטסאפ תוך שמירה על בנקים וביט), אייפון מוגן או מחשב Windows.",
     bodyEn:
       "Select Android Device Owner (hides Play Store & WhatsApp Channels while keeping banking apps working), iPhone Supervised, or Windows.",
   },
   {
     selector: '[data-tour="reseller-create-session"]',
-    titleHe: "4. יצירת טוקן התקנה, QR ופקודת ADB",
-    titleEn: "4. Generate Token, QR & ADB Command",
+    titleHe: "4. קבלת קוד QR לסריקה מהירה",
+    titleEn: "4. Get Instant Scannable QR Code",
     bodyHe:
-      "תן שם למכשיר ולחץ 'צור סשן התקנה' כדי לקבל טוקן חד-פעמי מאובטח, קוד QR לסריקה ופקודת ADB מוכנה להעתקה.",
+      "תן שם למכשיר ולחץ 'צור סשן התקנה' כדי לקבל קוד QR ברור לסריקה מיידית עם הטלפון של הלקוח — בלי שום ידע טכני.",
     bodyEn:
-      "Label the device and click Create Provisioning Session to get a secure one-time token, QR payload, and copy-ready ADB command.",
+      "Label the device and click Create Provisioning Session to get a clear scannable QR code for the customer's phone — zero technical setup.",
   },
 ];
 
@@ -599,7 +599,7 @@ export function ResellerPortalClient() {
                 <span style={{ color: "var(--fg-muted)" }}>
                   {isHe ? "מכסת מושבים (Seats)" : "Seat Quota"}
                 </span>
-                <span style={{ color: "var(--fg)" }} className="font-semibold">
+                <span dir="ltr" style={{ color: "var(--fg)" }} className="font-semibold">
                   {summary.usedSeats} / {summary.reseller.seatQuota}
                 </span>
               </div>
