@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Compass, X } from "lucide-react";
 
 export interface SpotlightStep {
   /** CSS selector matching the real UI element to highlight, e.g. `[data-tour="add-device"]` */
@@ -192,7 +192,7 @@ export function SpotlightTour({ open, isHe, steps, onClose }: SpotlightTourProps
       >
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: "var(--brand)" }}>
-            <Sparkles className="h-3.5 w-3.5" />
+            <Compass className="h-3.5 w-3.5" />
             <span>
               {isHe
                 ? `שלב ${index + 1} מתוך ${steps.length}`
