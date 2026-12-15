@@ -17,6 +17,22 @@ import android.os.UserManager
  */
 object DeviceOwnerHardening {
 
+    private const val PLAY_STORE_PACKAGE = "com.android.vending"
+
+    private val SOCIAL_AND_VIDEO_PACKAGES: List<String> = listOf(
+        "com.zhiliaoapp.musically",   // TikTok Global
+        "com.ss.android.ugc.trill",   // TikTok Regional
+        "com.instagram.android",      // Instagram
+        "com.instagram.barcelona",    // Threads
+        "com.google.android.youtube", // YouTube
+        "com.facebook.katana",        // Facebook
+        "com.snapchat.android",       // Snapchat
+        "com.twitter.android",        // X / Twitter
+        "org.telegram.messenger",     // Telegram
+        "com.reddit.frontpage",       // Reddit
+        "com.discord",                // Discord
+    )
+
     private fun adminComponent(context: Context): ComponentName =
         ComponentName(context.applicationContext, ShomerAdminReceiver::class.java)
 
@@ -70,8 +86,42 @@ object DeviceOwnerHardening {
     }
 
     /**
-     * Guaranteed Anti-Lockout teardown: restores opportunistic Private DNS and
-     * clears all Shomer+ user restrictions on authorized Disconnect / Emergency Reset.
+     * Enforces native app-level hiding (Play Store, TikTok, Instagram, YouTube, etc.)
+     * when Shomer+ is the active Device Owner (ADR-0014). Safe no-op on non-DO devices.
+     */
+    fun applyAppPolicy(
+        context: Context,
+        level: String,
+        hideAppStore: Boolean,
+    ): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return false
+
+        val admin = adminComponent(context)
+        val normalizedLevel = level.lowercase()
+        val hideDistractionApps = normalizedLevel == "kosher" || normalizedLevel == "strict"
+
+        return try {
+            try {
+                dpm.setApplicationHidden(admin, PLAY_STORE_PACKAGE, hideAppStore)
+            } catch (_: Exception) {
+            }
+            for (pkg in SOCIAL_AND_VIDEO_PACKAGES) {
+                try {
+                    dpm.setApplicationHidden(admin, pkg, hideDistractionApps)
+                } catch (_: Exception) {
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Guaranteed Anti-Lockout teardown: restores opportunistic Private DNS,
+     * unhides all managed apps, and clears all Shomer+ user restrictions.
      */
     fun clearHardening(context: Context): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
@@ -80,6 +130,10 @@ object DeviceOwnerHardening {
 
         val admin = adminComponent(context)
         return try {
+            try { dpm.setApplicationHidden(admin, PLAY_STORE_PACKAGE, false) } catch (_: Exception) {}
+            for (pkg in SOCIAL_AND_VIDEO_PACKAGES) {
+                try { dpm.setApplicationHidden(admin, pkg, false) } catch (_: Exception) {}
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 dpm.setGlobalPrivateDnsModeOpportunistic(admin)

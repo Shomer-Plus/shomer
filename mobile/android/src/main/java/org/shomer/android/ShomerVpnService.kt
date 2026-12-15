@@ -248,6 +248,11 @@ class ShomerVpnService : VpnService() {
                     "Background sync applied policy v${synced.policyVersion} (${synced.policy.level}): " +
                         "${newBlocked.size} blocked, safeSearch=$newSafeSearch",
                 )
+                DeviceOwnerHardening.applyAppPolicy(
+                    context = this,
+                    level = synced.policy.level,
+                    hideAppStore = synced.policy.hideAppStore,
+                )
                 if (isVpnActive) {
                     restartLocalDnsVpn()
                 } else {
