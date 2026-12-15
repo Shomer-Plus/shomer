@@ -68,3 +68,15 @@
 - [x] Execute `#5` — Slice 4: Android Device Owner Mode, QR Provisioner & Remote ChannelGuardService ([#14](https://github.com/Shomer-Plus/shomer/pull/14)) — Merged to `main`
 - [x] Execute `#7` — Slice 5: iOS Supervised Mode & NanoMDM Bridge ([#15](https://github.com/Shomer-Plus/shomer/pull/15)) — Merged to `main`
 - [x] Execute `#6` — Slice 6: Seat Billing & Never-Drop-Protection Invariant (Red → Green TDD, `lib/domain/seat-billing.ts`, `subscriptions` table, `ManualInvoiceAdapter`)
+
+
+---
+
+### Part 5 — Competitive Parity & Full-Control Milestone (`v0.1.0` Track)
+**Status:** `In Progress`
+
+| ADR / Issue | Capability | Status |
+|---|---|---|
+| ADR-0008 / [#35](https://github.com/Shomer-Plus/shomer/issues/35) | Quiet Hours, Study Focus & Shabbat Schedules (`lib/domain/schedules.ts`) | `In Progress` |
+| ADR-0009 / [#36](https://github.com/Shomer-Plus/shomer/issues/36) | Hermetic Android Device Owner Hardening & 0-Click Private DNS (`DeviceOwnerHardening.kt`) | `Queued` |
+| ADR-0010 / [#37](https://github.com/Shomer-Plus/shomer/issues/37) | Privacy-Preserving Aggregate Block Stats (`lib/domain/block-stats.ts`) | `Queued` |
