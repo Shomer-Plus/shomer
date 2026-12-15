@@ -45,6 +45,9 @@ data class PolicySyncResult(
     val policy: ShomerPolicy,
     val latestRequest: UnlockRequestSummary?,
     val channelGuardLabels: List<String> = emptyList(),
+    val blockedDomains: List<String> = emptyList(),
+    val allowedDomains: List<String> = emptyList(),
+    val upstreamDns: List<String> = emptyList(),
 )
 
 class ShomerApiException(
@@ -144,12 +147,19 @@ object ShomerApiClient {
         val latestRequest = parseUnlockRequest(response.optJSONObject("latestRequest"))
         val selectorsObj = response.optJSONObject("channelGuardSelectors")
         val channelGuardLabels = parseStringArray(selectorsObj?.optJSONArray("blockedLabels"))
+        val dnsFilterObj = response.optJSONObject("effectiveDnsFilter")
+        val blockedDomains = parseStringArray(dnsFilterObj?.optJSONArray("blockedDomains"))
+        val allowedDomains = parseStringArray(dnsFilterObj?.optJSONArray("allowedDomains"))
+        val upstreamDns = parseStringArray(dnsFilterObj?.optJSONArray("upstreamDns"))
         return PolicySyncResult(
             deviceId = deviceId,
             policyVersion = policyVersion,
             policy = policy,
             latestRequest = latestRequest,
             channelGuardLabels = channelGuardLabels,
+            blockedDomains = blockedDomains,
+            allowedDomains = allowedDomains,
+            upstreamDns = upstreamDns,
         )
     }
 

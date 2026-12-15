@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Emerald-rimmed Shomer+ Shield -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M54,22 L78,31 L78,53 C78,68 67.5,80.5 54,86 C40.5,80.5 30,68 30,53 L30,31 Z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M54,27 L73,34.2 L73,52.5 C73,64.8 64.6,75.2 54,80 C43.4,75.2 35,64.8 35,52.5 L35,34.2 Z" />
+    <!-- Signature Shomer+ Lime Plus -->
+    <path
+        android:fillColor="#A3E635"
+        android:pathData="M51,41 L57,41 L57,50 L66,50 L66,56 L57,56 L57,65 L51,65 L51,56 L42,56 L42,50 L51,50 Z" />
+</vector>

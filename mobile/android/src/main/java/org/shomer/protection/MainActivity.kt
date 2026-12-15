@@ -1,6 +1,7 @@
 package org.shomer.protection
 
 import android.Manifest
+import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -11,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -46,6 +48,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_POST_NOTIFICATIONS = 2001
+        private const val REQ_VPN_PREPARE = 2002
         private const val SYNC_INTERVAL_MS = 60_000L
     }
 
@@ -217,10 +220,59 @@ class MainActivity : AppCompatActivity() {
 
     private fun startSafeProtectionService() {
         try {
-            val intent = Intent(this, ShomerVpnService::class.java)
+            val intent = Intent(this, ShomerVpnService::class.java).apply {
+                action = if (ShomerVpnService.isVpnActive) {
+                    ShomerVpnService.ACTION_RELOAD_POLICY
+                } else {
+                    ShomerVpnService.ACTION_START
+                }
+            }
             ContextCompat.startForegroundService(this, intent)
         } catch (_: Exception) {
             // Safe fallback if background start restrictions apply
+        }
+    }
+
+    private fun requestAndStartLocalDnsVpn() {
+        val prepareIntent = VpnService.prepare(this)
+        if (prepareIntent != null) {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(prepareIntent, REQ_VPN_PREPARE)
+            } catch (e: Exception) {
+                showBanner(
+                    t("לא ניתן לפתוח בקשת VPN: ${e.message ?: "שגיאה"}", "Could not request VPN permission"),
+                    isError = true,
+                )
+            }
+        } else {
+            val intent = Intent(this, ShomerVpnService::class.java).apply {
+                action = ShomerVpnService.ACTION_START
+            }
+            ContextCompat.startForegroundService(this, intent)
+            mainHandler.postDelayed({ renderScreen(t("הגנת שומר+ הופעלה בהצלחה!", "Shomer+ protection is now active!")) }, 450)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VPN_PREPARE) {
+            if (resultCode == Activity.RESULT_OK) {
+                val intent = Intent(this, ShomerVpnService::class.java).apply {
+                    action = ShomerVpnService.ACTION_START
+                }
+                ContextCompat.startForegroundService(this, intent)
+                mainHandler.postDelayed(
+                    { renderScreen(t("הגנת שומר+ פעילה! האתרים החסומים נאכפים כעת.", "Shomer+ VPN active! Blocked sites are now enforced.")) },
+                    500,
+                )
+            } else {
+                showBanner(
+                    t("נדרש אישור VPN מקומי כדי לחסום אתרים כמו טיקטוק ואינסטגרם.", "Local VPN permission is required to enforce site blocking."),
+                    isError = true,
+                )
+            }
         }
     }
 
@@ -598,17 +650,43 @@ class MainActivity : AppCompatActivity() {
         // Device Protections Card
         val guardCard = makeCard(p)
         guardCard.addView(sectionTitle(t("הגנות המכשיר", "Device Protections"), p))
+        val vpnLive = ShomerVpnService.isVpnActive
+        val blockedCount = prefs.blockedDomains.size
+        val blockedQueries = prefs.blockedCount
         guardCard.addView(
             TextView(this).apply {
-                text = t(
-                    "סינון DNS מוצפן ומובנה במערכת ללא פגיעה במהירות הגלישה, לצד חסימת ערוצי וואטסאפ.",
-                    "Encrypted on-device Private DNS filtering with zero speed loss plus WhatsApp Channel Guard.",
-                )
+                text = if (vpnLive) {
+                    t(
+                        "סינון DNS מקומי פעיל ✓ · אוכף $blockedCount דומיינים חסומים ($blockedQueries חסימות במכשיר).",
+                        "Local DNS filter active ✓ · Enforcing $blockedCount blocked domains ($blockedQueries local blocks).",
+                    )
+                } else {
+                    t(
+                        "כדי לחסום אתרים מהדשבורד (טיקטוק, אינסטגרם, יוטיוב ורשימות אישיות) יש להפעיל את סינון ה-VPN המקומי בלחיצה אחת.",
+                        "Activate the 1-tap local DNS VPN to enforce TikTok, Instagram, YouTube & custom dashboard blocks.",
+                    )
+                }
                 textSize = 13f
-                setTextColor(p.textMuted)
+                setTextColor(if (vpnLive) p.brand else p.textMuted)
                 setPadding(0, 0, 0, dp(14))
             },
         )
+
+        if (!vpnLive) {
+            guardCard.addView(
+                makePrimaryButton(t("הפעל סינון שומר+ עכשיו", "Activate Shomer+ Filter Now"), p) {
+                    requestAndStartLocalDnsVpn()
+                },
+                lpWithBottomMargin(10),
+            )
+        } else {
+            guardCard.addView(
+                makeSecondaryButton(t("סינון מקומי פעיל ✓ (רענן חוקים)", "Local Filter Active ✓ (Reload Rules)"), p) {
+                    syncPolicy(silent = false)
+                },
+                lpWithBottomMargin(10),
+            )
+        }
 
         val dnsBtnLabel = if (DeviceOwnerHardening.isDeviceOwner(this)) {
             t("Private DNS נעול אוטומטית ✓", "Private DNS Auto-Locked ✓")
@@ -682,6 +760,8 @@ class MainActivity : AppCompatActivity() {
                     )
                     startSafeProtectionService()
                     renderScreen(t("המכשיר חובר בהצלחה!", "Device paired successfully!"))
+                    syncPolicy(silent = true)
+                    requestAndStartLocalDnsVpn()
                     mainHandler.removeCallbacks(periodicSyncRunnable)
                     mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
                 }
@@ -715,6 +795,8 @@ class MainActivity : AppCompatActivity() {
                     )
                     startSafeProtectionService()
                     renderScreen(t("המכשיר חובר בהצלחה!", "Paired ${result.deviceName}"))
+                    syncPolicy(silent = true)
+                    requestAndStartLocalDnsVpn()
                     mainHandler.removeCallbacks(periodicSyncRunnable)
                     mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
                 }

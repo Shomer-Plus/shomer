@@ -17,3 +17,5 @@
    - Develop in vertical slices using Red → Green TDD at pre-agreed public seams (never mock internal collaborators or test private helpers).
    - Respect ESLint-enforced domain boundaries (`lib/domain/` pure, `app/api/` calls service seams only, `components/` never imports server runtime).
    - Every change must pass `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` with 0 errors.
+5. **Communication Language Policy (Mandatory):**
+   - ALWAYS respond to the user in **Hebrew only** (`עברית בלבד`), even when the user writes in English. Keep code identifiers, file paths, and technical terms accurate, while all explanations and responses are strictly in Hebrew.
