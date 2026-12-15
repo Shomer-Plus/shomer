@@ -1,0 +1,5 @@
+- Dual-stack IPv4 + IPv6 local DNS VPN filtering (eliminates IPv6 cellular leaks)
+- Local SafeSearch VIP rewriting (Google, Bing, YouTube Restricted) + 30s TTL clamping
+- Automatic 15-second background sync + BootReceiver persistence
+- Device Owner native app-hiding & hardened WhatsApp Channel Guard
+- Clean minimalist mobile dashboard UI
