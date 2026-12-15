@@ -1,4 +1,5 @@
 import type { PolicyLevel } from "./server/household-types";
+import { isShomerCriticalDomain } from "@/lib/domain/emergency-allowlist";
 
 export interface LinuxScriptOptions {
   deviceId?: string;
@@ -46,7 +47,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     new Set(
       (opts.customBlocklist ?? [])
         .map(sanitizeDomain)
-        .filter((d): d is string => d !== null)
+        .filter((d): d is string => d !== null && !isShomerCriticalDomain(d))
     )
   );
 

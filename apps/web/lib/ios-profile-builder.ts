@@ -1,4 +1,5 @@
 import { ESSENTIAL_APPS, type EssentialApp } from "./app-catalog";
+import { SHOMER_ALWAYS_ACCESSIBLE_DOMAINS } from "@/lib/domain/emergency-allowlist";
 export { ESSENTIAL_APPS, type EssentialApp };
 
 const CORE_IOS_SYSTEM_BUNDLES = [
@@ -90,7 +91,7 @@ export function generateIosMobileConfig(opts: MobileProfileOptions): string {
 
   const allowlistUrls = Array.from(
     new Set(
-      (opts.customAllowlist ?? [])
+      [...(opts.customAllowlist ?? []), ...SHOMER_ALWAYS_ACCESSIBLE_DOMAINS]
         .map(normalizeUrlEntry)
         .filter((u): u is string => u !== null)
     )

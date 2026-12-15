@@ -3,6 +3,7 @@ import {
   applyProtectionProfileToPatch,
   isValidProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
+import { enforceShomerCriticalAllowlist } from "@/lib/domain/emergency-allowlist";
 import { ESSENTIAL_APPS } from "@/lib/ios-profile-builder";
 import {
   ServiceError,
@@ -420,6 +421,10 @@ export function evaluatePolicyUpdate(
       ? null
       : (current.unlockAvailableAt ?? null);
 
+  const rawBlocklist = patch.customBlocklist ?? current.customBlocklist ?? [];
+  const rawAllowlist = patch.customAllowlist ?? current.customAllowlist ?? [];
+  const safeLists = enforceShomerCriticalAllowlist(rawBlocklist, rawAllowlist);
+
   const nextPolicy: DevicePolicy = {
     ...current,
     level: patch.level ?? current.level,
@@ -435,8 +440,8 @@ export function evaluatePolicyUpdate(
     delayHours: patch.delayHours ?? current.delayHours,
     guardianPinHash: nextPinHash,
     enabledCategories: patch.enabledCategories ?? current.enabledCategories ?? [],
-    customBlocklist: patch.customBlocklist ?? current.customBlocklist ?? [],
-    customAllowlist: patch.customAllowlist ?? current.customAllowlist ?? [],
+    customBlocklist: safeLists.customBlocklist,
+    customAllowlist: rawAllowlist,
     unlockAvailableAt: nextUnlockAvailableAt,
   };
 

@@ -1,4 +1,5 @@
 import type { PolicyLevel } from "./server/household-types";
+import { SHOMER_ALWAYS_ACCESSIBLE_DOMAINS } from "@/lib/domain/emergency-allowlist";
 
 export interface MacOsProfileOptions {
   deviceId?: string;
@@ -144,7 +145,7 @@ export function generateMacOsMobileConfig(opts: MacOsProfileOptions): string {
 
   const allowlistUrls = Array.from(
     new Set(
-      (opts.customAllowlist ?? [])
+      [...(opts.customAllowlist ?? []), ...SHOMER_ALWAYS_ACCESSIBLE_DOMAINS]
         .map(normalizeUrlEntry)
         .filter((u): u is string => u !== null)
     )
