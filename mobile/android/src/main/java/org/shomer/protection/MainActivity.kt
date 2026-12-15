@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private var isBusy: Boolean = false
     private var pairingTab: Int = 0 // 0 = Pairing Code, 1 = Account Sign In
     private var showAdvancedServer: Boolean = false
+    private var showMoreOptions: Boolean = false
 
     private val isHe: Boolean
         get() = prefs.isHebrew
@@ -543,205 +545,213 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderDashboard(p: Palette) {
-        // Hero Protection Status Card
-        val heroCard = makeCard(p)
+        val vpnLive = ShomerVpnService.isVpnActive
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
-        val pillRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = dir
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
+        // 1. Clean Centered Shield Hero Card
+        val heroCard = makeCard(p).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(28), dp(22), dp(24))
         }
 
-        val statusPill = TextView(this).apply {
-            text = t("● הגנה פעילה ומסונכרנת", "● Active & Synced")
-            textSize = 12f
-            textDirection = txtDir
+        val statusCircleBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (vpnLive) p.brandSoft else p.dangerBg)
+            setStroke(dp(2), if (vpnLive) p.brand else p.dangerBorder)
+        }
+        val statusIcon = TextView(this).apply {
+            text = if (vpnLive) "✓" else "!"
+            textSize = 32f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(p.brand)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            background = roundedRect(fillColor = p.brandSoft, strokeColor = p.brand, radiusDp = 20)
-        }
-        pillRow.addView(statusPill)
-
-        if (isDeviceOwnerActive()) {
-            val ownerPill = TextView(this).apply {
-                text = t("Device Owner פעיל ✓", "Device Owner Active ✓")
-                textSize = 11.5f
-                textDirection = txtDir
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(p.brand)
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                background = roundedRect(fillColor = p.cardSubtle, strokeColor = p.borderStrong, radiusDp = 20)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { marginStart = dp(8) }
+            setTextColor(if (vpnLive) p.brand else p.dangerText)
+            gravity = Gravity.CENTER
+            background = statusCircleBg
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
+                bottomMargin = dp(16)
             }
-            pillRow.addView(ownerPill)
         }
-        heroCard.addView(pillRow)
+        heroCard.addView(statusIcon)
 
         heroCard.addView(
             TextView(this).apply {
-                text = formatPolicyLevel(prefs.policyLevel)
+                text = if (vpnLive) {
+                    t("המכשיר מוגן", "Device Protected")
+                } else {
+                    t("ההגנה ממתינה להפעלה", "Protection Paused")
+                }
                 textSize = 24f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(p.textPrimary)
-            },
-        )
-        heroCard.addView(
-            TextView(this).apply {
-                text = prefs.deviceName.ifBlank { t("מכשיר אנדרואיד", "Android Device") }
-                textSize = 14f
-                setTextColor(p.textMuted)
-                setPadding(0, dp(2), 0, dp(16))
+                gravity = Gravity.CENTER
             },
         )
 
-        // Clean Horizontal Key-Value Rows with Hairline Dividers
-        heroCard.addView(divider(p))
-        heroCard.addView(keyValueRow(t("גרסת מדיניות", "Policy Version"), "v${prefs.policyVersion}", p))
-        heroCard.addView(divider(p))
-        heroCard.addView(keyValueRow(t("סנכרון אחרון", "Last Synced"), formatTimestamp(prefs.lastSyncedAt), p))
-        heroCard.addView(divider(p))
         heroCard.addView(
+            TextView(this).apply {
+                val devName = prefs.deviceName.ifBlank { t("מכשיר אנדרואיד", "Android Device") }
+                text = "${formatPolicyLevel(prefs.policyLevel)} · $devName"
+                textSize = 14f
+                setTextColor(p.textMuted)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(20))
+            },
+        )
+
+        if (!vpnLive) {
+            heroCard.addView(
+                makePrimaryButton(t("הפעל הגנה עכשיו", "Activate Protection"), p) {
+                    requestAndStartLocalDnsVpn()
+                },
+            )
+            heroCard.addView(
+                TextView(this).apply {
+                    text = t(
+                        "לחיצה אחת להפעלת הסינון. לאחר מכן הכל מתעדכן אוטומטית מהאתר.",
+                        "One tap to start filtering. After that, changes from the web apply automatically.",
+                    )
+                    textSize = 12.5f
+                    setTextColor(p.textDim)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(10), dp(8), 0)
+                },
+            )
+        } else {
+            heroCard.addView(
+                makePrimaryButton(t("שינוי הגדרות באתר", "Manage Rules on Web"), p) {
+                    openWebDashboard()
+                },
+            )
+        }
+        rootContainer.addView(heroCard, lpWithBottomMargin(14))
+
+        // 2. Simple, Quiet Summary Card (only 3 human-readable rows, zero technical clutter)
+        val summaryCard = makeCard(p)
+        summaryCard.addView(
             keyValueRow(
-                t("ערוצי WhatsApp", "WhatsApp Channels"),
-                buildChannelGuardSummary(),
+                t("רמת הגנה", "Protection Level"),
+                formatPolicyLevel(prefs.policyLevel),
                 p,
-                highlightValue = isChannelGuardServiceEnabled() || !prefs.blockWhatsAppChannels,
+                highlightValue = vpnLive,
             ),
         )
-        heroCard.addView(divider(p))
-        heroCard.addView(
+        summaryCard.addView(divider(p))
+
+        val syncRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            setPadding(0, dp(10), 0, dp(10))
+            setOnClickListener { syncPolicy(silent = false) }
+        }
+        syncRow.addView(
+            TextView(this).apply {
+                text = t("עדכון מהאתר", "Auto-Sync")
+                textSize = 13.5f
+                textDirection = txtDir
+                setTextColor(p.textMuted)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            },
+        )
+        syncRow.addView(
+            TextView(this).apply {
+                text = t("אוטומטי · ${formatTimestamp(prefs.lastSyncedAt)}", "Automatic · ${formatTimestamp(prefs.lastSyncedAt)}")
+                textSize = 13f
+                textDirection = txtDir
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.brand)
+            },
+        )
+        summaryCard.addView(syncRow)
+
+        summaryCard.addView(divider(p))
+        summaryCard.addView(
             keyValueRow(
-                t("חיפוש בטוח", "SafeSearch"),
-                if (prefs.enforceSafeSearch) t("פעיל ✓", "Active ✓") else t("כבוי", "Off"),
+                t("חסימות במכשיר", "Blocked on Device"),
+                prefs.blockedCount.toString(),
                 p,
-                highlightValue = prefs.enforceSafeSearch,
             ),
         )
 
         if (prefs.latestRequestStatus.isNotBlank()) {
-            heroCard.addView(divider(p))
-            heroCard.addView(
+            summaryCard.addView(divider(p))
+            summaryCard.addView(
                 keyValueRow(
-                    t("בקשה אחרונה", "Latest Request"),
+                    t("בקשת פתיחה אחרונה", "Latest Request"),
                     formatRequestStatus(prefs.latestRequestStatus),
                     p,
                 ),
             )
         }
+        rootContainer.addView(summaryCard, lpWithBottomMargin(14))
 
-        heroCard.addView(
-            makePrimaryButton(t("סנכרן מדיניות עכשיו", "Sync Policy Now"), p) {
-                syncPolicy(silent = false)
-            },
-            lpWithTopMargin(18),
-        )
-        rootContainer.addView(heroCard, lpWithBottomMargin(16))
+        // 3. Collapsed "More Options" Drawer (hidden by default for clean consumer UX)
+        val moreToggle = TextView(this).apply {
+            text = if (showMoreOptions) {
+                t("▲ הסתר אפשרויות נוספות", "▲ Hide More Options")
+            } else {
+                t("▼ אפשרויות נוספות וחירום", "▼ More Options & Emergency")
+            }
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textDim)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener {
+                showMoreOptions = !showMoreOptions
+                renderScreen()
+            }
+        }
+        rootContainer.addView(moreToggle, lpWithBottomMargin(8))
 
-        // Device Protections Card
-        val guardCard = makeCard(p)
-        guardCard.addView(sectionTitle(t("הגנות המכשיר", "Device Protections"), p))
-        val vpnLive = ShomerVpnService.isVpnActive
-        val blockedCount = prefs.blockedDomains.size
-        val blockedQueries = prefs.blockedCount
-        guardCard.addView(
-            TextView(this).apply {
-                text = if (vpnLive) {
-                    t(
-                        "סינון DNS מקומי פעיל ✓ · אוכף $blockedCount דומיינים חסומים ($blockedQueries חסימות במכשיר).",
-                        "Local DNS filter active ✓ · Enforcing $blockedCount blocked domains ($blockedQueries local blocks).",
-                    )
+        if (showMoreOptions) {
+            val moreCard = makeCard(p)
+
+            if (BuildConfig.HAS_CHANNEL_GUARD) {
+                val channelGuardActive = isChannelGuardServiceEnabled()
+                val channelBtnLabel = if (channelGuardActive) {
+                    t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
                 } else {
-                    t(
-                        "כדי לחסום אתרים מהדשבורד (טיקטוק, אינסטגרם, יוטיוב ורשימות אישיות) יש להפעיל את סינון ה-VPN המקומי בלחיצה אחת.",
-                        "Activate the 1-tap local DNS VPN to enforce TikTok, Instagram, YouTube & custom dashboard blocks.",
-                    )
+                    t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
                 }
-                textSize = 13f
-                setTextColor(if (vpnLive) p.brand else p.textMuted)
-                setPadding(0, 0, 0, dp(14))
-            },
-        )
+                moreCard.addView(
+                    makeSecondaryButton(channelBtnLabel, p) {
+                        openAccessibilitySettings()
+                    },
+                    lpWithBottomMargin(10),
+                )
+            }
 
-        if (!vpnLive) {
-            guardCard.addView(
-                makePrimaryButton(t("הפעל סינון שומר+ עכשיו", "Activate Shomer+ Filter Now"), p) {
-                    requestAndStartLocalDnsVpn()
+            moreCard.addView(
+                makeSecondaryButton(t("שליחת בקשת פתיחה למנהל", "Request Unlock from Guardian"), p) {
+                    showUnlockRequestDialog()
                 },
                 lpWithBottomMargin(10),
             )
-        } else {
-            guardCard.addView(
-                makeSecondaryButton(t("סינון מקומי פעיל ✓ (רענן חוקים)", "Local Filter Active ✓ (Reload Rules)"), p) {
+
+            moreCard.addView(
+                makeSecondaryButton(t("רענן הגדרות מהאתר עכשיו", "Refresh Rules Now"), p) {
                     syncPolicy(silent = false)
                 },
                 lpWithBottomMargin(10),
             )
-        }
 
-        val dnsBtnLabel = if (DeviceOwnerHardening.isDeviceOwner(this)) {
-            t("Private DNS נעול אוטומטית ✓", "Private DNS Auto-Locked ✓")
-        } else {
-            t("הגדרת Private DNS במכשיר", "Configure Private DNS")
-        }
-        guardCard.addView(
-            makeSecondaryButton(dnsBtnLabel, p) {
-                openPrivateDnsSettings()
-            },
-            lpWithBottomMargin(10),
-        )
-
-        if (BuildConfig.HAS_CHANNEL_GUARD) {
-            val channelGuardActive = isChannelGuardServiceEnabled()
-            val channelBtnLabel = if (channelGuardActive) {
-                t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
-            } else {
-                t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
-            }
-            guardCard.addView(
-                makeSecondaryButton(channelBtnLabel, p) {
-                    openAccessibilitySettings()
+            moreCard.addView(
+                makeDangerButton(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), p) {
+                    confirmDisconnectAndReset()
                 },
-                lpWithBottomMargin(10),
             )
+            rootContainer.addView(moreCard)
         }
+    }
 
-        guardCard.addView(
-            makeSecondaryButton(t("שליחת בקשת פתיחה למנהל", "Request Unlock from Guardian"), p) {
-                showUnlockRequestDialog()
-            },
-        )
-        rootContainer.addView(guardCard, lpWithBottomMargin(16))
-
-        // Quiet Emergency Reset Section
-        val resetCard = makeCard(p)
-        resetCard.addView(sectionTitle(t("חירום וניתוק", "Emergency & Disconnect"), p))
-        resetCard.addView(
-            TextView(this).apply {
-                text = t(
-                    "במקרה חירום ניתן לנתק את המכשיר ולאפס את ההגנה המקומית בלחיצה אחת.",
-                    "In an emergency, disconnect this device and reset local protection in one tap.",
-                )
-                textSize = 12.5f
-                setTextColor(p.textDim)
-                setPadding(0, 0, 0, dp(12))
-            },
-        )
-        resetCard.addView(
-            makeDangerButton(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), p) {
-                confirmDisconnectAndReset()
-            },
-        )
-        rootContainer.addView(resetCard)
+    private fun openWebDashboard() {
+        try {
+            val url = "${ShomerApiClient.normalizeBaseUrl(prefs.serverUrl)}/dashboard"
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            showBanner(t("לא ניתן לפתוח את הדפדפן", "Could not open browser"), isError = true)
+        }
     }
 
     private fun performPairWithCode(serverUrl: String, code: String) {

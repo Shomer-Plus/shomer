@@ -116,6 +116,9 @@ export function DeviceEditor({
   const [customAllowlist, setCustomAllowlist] = useState<string[]>(
     device.policy.customAllowlist ?? []
   );
+  const [enabledCategories, setEnabledCategories] = useState<string[]>(
+    device.policy.enabledCategories ?? []
+  );
   const [schedules, setSchedules] = useState<ScheduleRule[]>(
     device.policy.schedules ?? []
   );
@@ -322,6 +325,7 @@ export function DeviceEditor({
     if (nextPreset === "custom") return;
     const resolved = applyProtectionProfileToPatch(nextPreset, { allowKosherTube });
     setLevel(resolved.level);
+    setEnabledCategories(resolved.enabledCategories);
     setAllowedAppIds(resolved.allowedAppIds);
     setHideAppStore(resolved.hideAppStore);
     setBlockGoogleImages(resolved.blockGoogleImages);
@@ -329,6 +333,31 @@ export function DeviceEditor({
     setEnforceSafeSearch(resolved.enforceSafeSearch);
     setCustomBlocklist(resolved.customBlocklist);
     setCustomAllowlist(resolved.customAllowlist);
+  };
+
+  const handleSelectLevel = (nextLevel: PolicyLevel) => {
+    setLevel(nextLevel);
+    if (nextLevel === "kosher") {
+      handleSelectProfilePreset("kosher_business");
+      return;
+    }
+    if (nextLevel === "strict") {
+      handleSelectProfilePreset("strict_kids");
+      return;
+    }
+    if (nextLevel === "family") {
+      handleSelectProfilePreset("family_safe");
+      return;
+    }
+    // basic or custom: clear stale preset so server does not override chosen level
+    setProfilePreset("custom");
+    if (nextLevel === "basic") {
+      setEnabledCategories(["adult", "malware", "phishing"]);
+      setHideAppStore(false);
+      setBlockGoogleImages(false);
+      setBlockWhatsAppChannels(false);
+      setCustomBlocklist([]);
+    }
   };
 
   const handleToggleKosherTube = (next: boolean) => {
@@ -360,9 +389,15 @@ export function DeviceEditor({
         body: JSON.stringify({
           guardianPin: pin || undefined,
           patch: {
-            profilePreset,
+            profilePreset:
+              (profilePreset === "kosher_business" && level === "kosher") ||
+              (profilePreset === "strict_kids" && level === "strict") ||
+              (profilePreset === "family_safe" && level === "family")
+                ? profilePreset
+                : "custom",
             allowKosherTube,
             level,
+            enabledCategories,
             allowedAppIds,
             hideAppStore,
             blockGoogleImages,
@@ -1027,7 +1062,7 @@ export function DeviceEditor({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setLevel(item.id)}
+                  onClick={() => handleSelectLevel(item.id)}
                   style={{
                     backgroundColor: active
                       ? "var(--brand-soft)"

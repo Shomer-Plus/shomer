@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import org.shomer.protection.MainActivity
+import org.shomer.protection.ShomerApiClient
 import org.shomer.protection.ShomerPrefs
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -19,21 +20,23 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Shomer+ On-Device Local DNS-Only VPN Filter Service.
+ * Shomer+ On-Device Local DNS-Only VPN Filter Service with 15-Second Background Auto-Sync.
  *
  * ANTI-LOCKOUT ARCHITECTURE:
  * 1. Routes ONLY the single virtual DNS IP (`10.215.173.2/32`) through the TUN interface.
  *    All regular web/app traffic (HTTP/HTTPS/WhatsApp/Waze) bypasses the TUN at native speed.
- * 2. Calls `addDisallowedApplication(packageName)` so Shomer+'s own sync and upstream DNS
- *    sockets never loop back into the VPN.
- * 3. Every allowed DNS query is forwarded via a `protect()`ed UDP socket with automatic
- *    multi-upstream failover (`1.1.1.3` -> `1.0.0.3` -> `9.9.9.9`) so the device never
- *    loses internet access.
- * 4. Every blocked domain (TikTok, Instagram, YouTube, custom blocklist, etc.) receives an
- *    instant local `NXDOMAIN` response in < 1 ms.
+ * 2. Calls `addDisallowedApplication(packageName)` so Shomer+'s own background sync and
+ *    upstream DNS sockets never loop back into the VPN.
+ * 3. Runs a lightweight background policy sync every 15 seconds (even when the app UI is
+ *    closed!). Whenever policyVersion or blockedDomains changes, it immediately reloads
+ *    rules and refreshes the TUN interface so Android flushes stale DNS caches.
+ * 4. Every allowed DNS query is forwarded via a `protect()`ed UDP socket with automatic
+ *    multi-upstream failover (`1.1.1.3` -> `1.0.0.3` -> `9.9.9.9`).
  */
 class ShomerVpnService : VpnService() {
 
@@ -44,6 +47,7 @@ class ShomerVpnService : VpnService() {
         private const val VIRTUAL_VPN_ADDRESS = "10.215.173.1"
         private const val VIRTUAL_DNS_SERVER = "10.215.173.2"
         private const val UPSTREAM_TIMEOUT_MS = 1800
+        private const val BACKGROUND_SYNC_INTERVAL_SEC = 15L
 
         const val ACTION_START = "org.shomer.android.ACTION_START_PROTECTION"
         const val ACTION_STOP = "org.shomer.android.ACTION_STOP_PROTECTION"
@@ -57,11 +61,13 @@ class ShomerVpnService : VpnService() {
 
     private val running = AtomicBoolean(false)
     private val tunWriteLock = Any()
+    private val vpnLifecycleLock = Any()
 
     @Volatile
     private var vpnInterface: ParcelFileDescriptor? = null
     private var readerThread: Thread? = null
     private var workerPool: ExecutorService? = null
+    private var syncScheduler: ScheduledExecutorService? = null
 
     @Volatile
     private var blockedDomains: Set<String> = emptySet()
@@ -72,6 +78,9 @@ class ShomerVpnService : VpnService() {
     @Volatile
     private var upstreamServers: List<String> = ShomerPrefs.DEFAULT_UPSTREAM_DNS
 
+    @Volatile
+    private var lastAppliedPolicyVersion: Int = -1
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
@@ -79,19 +88,24 @@ class ShomerVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_RELOAD_POLICY -> {
-                reloadPolicyFromPrefs()
+                val changed = reloadPolicyFromPrefs()
                 if (isVpnActive) {
-                    updateForegroundNotification()
+                    if (changed) {
+                        restartLocalDnsVpn()
+                    } else {
+                        updateForegroundNotification()
+                    }
                 }
+                ensureBackgroundSyncScheduler()
                 return START_STICKY
             }
         }
 
         reloadPolicyFromPrefs()
         ensureNotificationChannel()
-        startForegroundCompat(buildNotification(vpnLive = false))
+        startForegroundCompat(buildNotification(vpnLive = isVpnActive))
+        ensureBackgroundSyncScheduler()
 
-        // Only establish TUN if user has already granted VpnService consent
         if (prepare(this) == null) {
             startLocalDnsVpn()
         } else {
@@ -110,33 +124,128 @@ class ShomerVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        stopBackgroundSyncScheduler()
         teardownVpn()
         super.onDestroy()
     }
 
-    private fun reloadPolicyFromPrefs() {
+    private fun ensureBackgroundSyncScheduler() {
+        synchronized(vpnLifecycleLock) {
+            if (syncScheduler != null && !syncScheduler!!.isShutdown) return
+            val scheduler = Executors.newSingleThreadScheduledExecutor()
+            scheduler.scheduleWithFixedDelay(
+                { syncPolicyInBackground() },
+                3L,
+                BACKGROUND_SYNC_INTERVAL_SEC,
+                TimeUnit.SECONDS,
+            )
+            syncScheduler = scheduler
+        }
+    }
+
+    private fun stopBackgroundSyncScheduler() {
+        synchronized(vpnLifecycleLock) {
+            try {
+                syncScheduler?.shutdownNow()
+            } catch (_: Exception) {
+            }
+            syncScheduler = null
+        }
+    }
+
+    private fun syncPolicyInBackground() {
+        try {
+            val prefs = ShomerPrefs(this)
+            if (!prefs.isPaired) return
+
+            val synced = ShomerApiClient.fetchPolicy(prefs.serverUrl, prefs.deviceToken)
+            val prevBlocked = blockedDomains
+            val prevAllowed = allowedDomains
+            val prevVersion = lastAppliedPolicyVersion
+
+            prefs.savePolicySync(synced)
+            val newBlocked = synced.blockedDomains.toSet()
+            val newAllowed = synced.allowedDomains.toSet()
+            val newUpstreams = synced.upstreamDns.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
+
+            val policyChanged =
+                synced.policyVersion != prevVersion ||
+                    newBlocked != prevBlocked ||
+                    newAllowed != prevAllowed ||
+                    newUpstreams != upstreamServers
+
+            blockedDomains = newBlocked
+            allowedDomains = newAllowed
+            upstreamServers = newUpstreams
+            lastAppliedPolicyVersion = synced.policyVersion
+
+            if (policyChanged) {
+                Log.i(
+                    TAG,
+                    "Background sync applied new policy v${synced.policyVersion} (${synced.policy.level}): " +
+                        "${newBlocked.size} blocked, ${newAllowed.size} allowed",
+                )
+                if (isVpnActive) {
+                    // Refresh TUN interface so Android immediately invalidates cached DNS entries
+                    restartLocalDnsVpn()
+                } else {
+                    updateForegroundNotification()
+                }
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "Background sync skipped: ${e.message}")
+        }
+    }
+
+    private fun reloadPolicyFromPrefs(): Boolean {
         val prefs = ShomerPrefs(this)
-        blockedDomains = prefs.blockedDomains
-        allowedDomains = prefs.allowedDomains
-        upstreamServers = prefs.upstreamDns
+        val newBlocked = prefs.blockedDomains
+        val newAllowed = prefs.allowedDomains
+        val newUpstreams = prefs.upstreamDns
+        val newVersion = prefs.policyVersion
+
+        val changed =
+            newVersion != lastAppliedPolicyVersion ||
+                newBlocked != blockedDomains ||
+                newAllowed != allowedDomains ||
+                newUpstreams != upstreamServers
+
+        blockedDomains = newBlocked
+        allowedDomains = newAllowed
+        upstreamServers = newUpstreams
+        lastAppliedPolicyVersion = newVersion
+
         Log.i(
             TAG,
-            "Loaded DNS policy: ${blockedDomains.size} blocked, ${allowedDomains.size} allowed, upstreams=$upstreamServers",
+            "Loaded DNS policy v$newVersion: ${blockedDomains.size} blocked, ${allowedDomains.size} allowed",
         )
+        return changed
+    }
+
+    private fun restartLocalDnsVpn() {
+        synchronized(vpnLifecycleLock) {
+            if (prepare(this) != null) return
+            teardownVpn()
+            startLocalDnsVpnInternal()
+        }
     }
 
     private fun startLocalDnsVpn() {
-        if (running.get() && vpnInterface != null) {
-            isVpnActive = true
-            updateForegroundNotification()
-            return
+        synchronized(vpnLifecycleLock) {
+            if (running.get() && vpnInterface != null) {
+                isVpnActive = true
+                updateForegroundNotification()
+                return
+            }
+            teardownVpn()
+            startLocalDnsVpnInternal()
         }
+    }
 
-        teardownVpn()
-
+    private fun startLocalDnsVpnInternal() {
         try {
             val builder = Builder()
-                .setSession("Shomer+ DNS Protection")
+                .setSession("Shomer+ Protection")
                 .setMtu(1500)
                 .addAddress(VIRTUAL_VPN_ADDRESS, 32)
                 .addDnsServer(VIRTUAL_DNS_SERVER)
@@ -196,7 +305,6 @@ class ShomerVpnService : VpnService() {
             try {
                 pool.execute { handlePacket(packetCopy, bytesRead, output) }
             } catch (_: Exception) {
-                // Pool shutting down
                 break
             }
         }
@@ -215,7 +323,6 @@ class ShomerVpnService : VpnService() {
             try {
                 ShomerPrefs(this).incrementBlockedCount()
             } catch (_: Exception) {
-                // Non-critical stat counter
             }
             DnsPacketProcessor.buildNxDomainDnsPayload(req.dnsPayload, req.questionEndOffset)
         } else {
@@ -285,6 +392,7 @@ class ShomerVpnService : VpnService() {
     }
 
     private fun stopProtection() {
+        stopBackgroundSyncScheduler()
         teardownVpn()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -312,13 +420,21 @@ class ShomerVpnService : VpnService() {
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Shomer+ Content Protection",
+                "Shomer+ Protection",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Active local DNS filtering status for Shomer+"
+                description = "Active protection status for Shomer+"
             }
             manager.createNotificationChannel(channel)
         }
+    }
+
+    private fun formatLevelHe(level: String): String = when (level.lowercase()) {
+        "kosher" -> "עסקי כשר"
+        "strict" -> "ילדים מחמיר"
+        "family" -> "משפחה מוגנת"
+        "basic" -> "הגנה בסיסית"
+        else -> "מותאם אישית"
     }
 
     private fun buildNotification(vpnLive: Boolean): Notification {
@@ -331,13 +447,13 @@ class ShomerVpnService : VpnService() {
 
         val title = if (vpnLive) {
             if (prefs.isHebrew) {
-                "שומר+ פעיל · סינון DNS מקומי (${blockedDomains.size} חוקים)"
+                "שומר+ פעיל · ${formatLevelHe(prefs.policyLevel)}"
             } else {
-                "Shomer+ Active · Local DNS Filter (${blockedDomains.size} rules)"
+                "Shomer+ Active · ${prefs.policyLevel.uppercase()}"
             }
         } else {
             if (prefs.isHebrew) {
-                "שומר+ ממתין להפעלת סינון"
+                "שומר+ ממתין להפעלה"
             } else {
                 "Shomer+ Waiting for Activation"
             }
@@ -345,13 +461,13 @@ class ShomerVpnService : VpnService() {
 
         val subtitle = if (vpnLive) {
             if (prefs.isHebrew) {
-                "כל האפליקציות והדפדפנים מוגנים · לחץ לניהול"
+                "המכשיר מוגן ומתעדכן אוטומטית מהאתר"
             } else {
-                "All browsers and apps protected · Tap to manage"
+                "Device protected & auto-syncing from dashboard"
             }
         } else {
             if (prefs.isHebrew) {
-                "פתח את שומר+ ולחץ על «הפעל הגנת שומר+»"
+                "פתח את שומר+ ולחץ «הפעל הגנה עכשיו»"
             } else {
                 "Open Shomer+ and tap Activate Protection"
             }
