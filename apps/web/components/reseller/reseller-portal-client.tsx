@@ -1,8 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Building2, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Check,
+  Lock,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
+import { ShomerLogo } from "@/components/shomer-logo";
 import type { OperatorPrincipal } from "@/lib/domain/tenant-auth";
 import { ProvisioningPanel, type ProvisioningSessionDto } from "./provisioning-panel";
 
@@ -165,103 +176,271 @@ export function ResellerPortalClient() {
   }
 
   if (!operator) {
+    const Arrow = isHe ? ArrowLeft : ArrowRight;
+    const resellerPillars = isHe
+      ? [
+          "התקנת אנדרואיד עסקי כשר (Device Owner) ואייפון Supervised תוך 5 דקות — על כל מכשיר",
+          "ניהול מושבים (Seats) ולקוחות מבודדים לחלוטין תחת פורטל חנות אחד",
+          "ללא תיווך חומרה יקר — הלקוח מביא מכשיר רגיל ואתה גובה עמלת התקנה ושירות הוגנת",
+        ]
+      : [
+          "Provision Android Device Owner & Supervised iPhones in 5 minutes on any retail phone",
+          "Strictly isolated multi-tenant Households & wholesale Seat quotas per shop",
+          "Zero hardware markup — customers bring any device while you earn fair setup & service fees",
+        ];
+
     return (
-      <div className="mx-auto max-w-md px-6 py-14" dir={dir}>
-        <div
-          className="rounded-2xl border p-6 space-y-5"
-          style={{ borderColor: "var(--border)", background: "var(--bg-elev)" }}
-        >
-          <div className="flex items-center gap-2.5">
-            <Building2 className="h-5 w-5 text-emerald-500" />
-            <h1 className="text-xl font-bold">
-              {isHe ? "פורטל משווקים וחנויות (B2B)" : "Reseller & Shop Portal (B2B)"}
-            </h1>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setAuthMode("login")}
-              className="flex-1 rounded-lg border py-2 text-sm font-medium"
-              style={{
-                borderColor: authMode === "login" ? "#10b981" : "var(--border)",
-                background: authMode === "login" ? "rgba(16,185,129,0.12)" : "transparent",
-              }}
-            >
-              {isHe ? "כניסה" : "Sign In"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode("register")}
-              className="flex-1 rounded-lg border py-2 text-sm font-medium"
-              style={{
-                borderColor: authMode === "register" ? "#10b981" : "var(--border)",
-                background: authMode === "register" ? "rgba(16,185,129,0.12)" : "transparent",
-              }}
-            >
-              {isHe ? "פתיחת חנות חדשה" : "Register Shop"}
-            </button>
-          </div>
-
-          {error && (
-            <div className="rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-400">
-              {error}
+      <div dir={dir} className="grid min-h-[calc(100vh-64px)] lg:grid-cols-2">
+        {/* Clean, Airy Form Side — matches flagship AuthGate */}
+        <div className="flex flex-col justify-center px-6 py-14 sm:px-14 lg:px-20">
+          <div className="mx-auto w-full max-w-[430px]">
+            <div className="mb-8 flex items-center gap-3">
+              <ShomerLogo className="h-8 w-8" />
+              <span
+                style={{ color: "var(--fg-muted)" }}
+                className="text-[13px] font-medium"
+              >
+                {isHe ? "פורטל שותפים, חנויות ומוסדות (B2B)" : "B2B Partner & Reseller Portal"}
+              </span>
             </div>
-          )}
 
-          <form onSubmit={handleAuthSubmit} className="space-y-3">
-            {authMode === "register" && (
-              <>
+            <h1
+              style={{ color: "var(--fg)", letterSpacing: "-0.025em" }}
+              className="text-3xl font-semibold leading-tight"
+            >
+              {authMode === "login"
+                ? isHe
+                  ? "כניסה לפורטל המשווקים"
+                  : "Reseller portal sign in"
+                : isHe
+                  ? "פתיחת חשבון חנות / טכנאי"
+                  : "Register your partner shop"}
+            </h1>
+
+            <p
+              style={{ color: "var(--fg-muted)" }}
+              className="mt-2.5 text-[14.5px] leading-relaxed"
+            >
+              {authMode === "login"
+                ? isHe
+                  ? "נהל לקוחות, מושבים וסשני התקנה מונחים מלוח בקרה אחד."
+                  : "Manage customer Households, wholesale Seats, and guided Provisioning Sessions."
+                : isHe
+                  ? "התחל להתקין הגנה מקצועית על אייפון ואנדרואיד ללקוחות שלך בתוך דקות."
+                  : "Start provisioning protected iPhones and Android business phones in minutes."}
+            </p>
+
+            {/* Segmented Mode Switcher */}
+            <div
+              className="mt-7 grid grid-cols-2 gap-1 rounded-xl p-1"
+              style={{ backgroundColor: "var(--bg-subtle)" }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("login");
+                  setError(null);
+                }}
+                className="rounded-lg py-2 text-[13px] font-medium transition-all cursor-pointer"
+                style={{
+                  backgroundColor: authMode === "login" ? "var(--bg-elev)" : "transparent",
+                  color: authMode === "login" ? "var(--fg)" : "var(--fg-muted)",
+                  boxShadow: authMode === "login" ? "0 1px 3px rgba(0,0,0,0.14)" : "none",
+                }}
+              >
+                {isHe ? "כניסה" : "Sign In"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("register");
+                  setError(null);
+                }}
+                className="rounded-lg py-2 text-[13px] font-medium transition-all cursor-pointer"
+                style={{
+                  backgroundColor: authMode === "register" ? "var(--bg-elev)" : "transparent",
+                  color: authMode === "register" ? "var(--fg)" : "var(--fg-muted)",
+                  boxShadow: authMode === "register" ? "0 1px 3px rgba(0,0,0,0.14)" : "none",
+                }}
+              >
+                {isHe ? "פתיחת חנות חדשה" : "Register Shop"}
+              </button>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-[13.5px] text-red-400"
+              >
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
+              {authMode === "register" && (
+                <>
+                  <div className="space-y-1.5">
+                    <label
+                      className="block text-[13px] font-medium"
+                      style={{ color: "var(--fg-muted)" }}
+                    >
+                      {isHe ? "שם החנות / המוסד" : "Shop / Institution Name"}
+                    </label>
+                    <input
+                      required
+                      dir={dir}
+                      value={shopName}
+                      onChange={(e) => setShopName(e.target.value)}
+                      placeholder={isHe ? "למשל: סלולר כשר ירושלים" : "e.g. Jerusalem Kosher Mobile"}
+                      className="shomer-input w-full px-4 py-3 text-start text-[14.5px]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      className="block text-[13px] font-medium"
+                      style={{ color: "var(--fg-muted)" }}
+                    >
+                      {isHe ? "אימייל ליצירת קשר (אופציונלי)" : "Contact Email (optional)"}
+                    </label>
+                    <input
+                      type="email"
+                      dir={dir}
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      placeholder="contact@yourshop.com"
+                      className="shomer-input w-full px-4 py-3 text-start text-[14.5px]"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="space-y-1.5">
+                <label
+                  className="block text-[13px] font-medium"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  {isHe ? "אימייל מנהל" : "Admin Email"}
+                </label>
                 <input
                   required
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder={isHe ? "שם החנות / מוסד" : "Shop / Institution Name"}
-                  className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm"
-                  style={{ borderColor: "var(--border)" }}
-                />
-                <input
                   type="email"
-                  value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  placeholder={isHe ? "אימייל ליצירת קשר (אופציונלי)" : "Contact Email (optional)"}
-                  className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm"
-                  style={{ borderColor: "var(--border)" }}
+                  dir={dir}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@yourshop.com"
+                  className="shomer-input w-full px-4 py-3 text-start text-[14.5px]"
                 />
-              </>
-            )}
-            <input
-              required
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={isHe ? "אימייל מנהל" : "Admin Email"}
-              className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)" }}
-            />
-            <input
-              required
-              type="password"
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={isHe ? "סיסמה (מינימום 8 תווים)" : "Password (min 8 chars)"}
-              className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)" }}
-            />
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-emerald-500 py-2.5 text-sm font-semibold text-black hover:bg-emerald-400 transition"
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  className="block text-[13px] font-medium"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  {isHe ? "סיסמה" : "Password"}
+                </label>
+                <input
+                  required
+                  type="password"
+                  minLength={8}
+                  dir={dir}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={isHe ? "לפחות 8 תווים" : "Minimum 8 characters"}
+                  className="shomer-input w-full px-4 py-3 text-start text-[14.5px]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                style={{
+                  backgroundColor: "var(--inv-bg)",
+                  color: "var(--inv-fg)",
+                  borderRadius: "var(--radius-btn)",
+                }}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 py-3.5 text-[14.5px] font-semibold transition-opacity hover:opacity-90 cursor-pointer"
+              >
+                <span>
+                  {authMode === "register"
+                    ? isHe
+                      ? "צור חשבון משווק"
+                      : "Create Reseller Account"
+                    : isHe
+                      ? "התחבר לפורטל"
+                      : "Sign In to Portal"}
+                </span>
+                <Arrow className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Calm Enterprise B2B Sanctuary Panel — matches AuthGate */}
+        <div
+          style={{
+            backgroundColor: "var(--bg-card)",
+            borderColor: "var(--border)",
+          }}
+          className="relative hidden flex-col justify-between overflow-hidden border-s p-14 lg:flex"
+        >
+          <div
+            style={{ backgroundColor: "var(--brand-soft)" }}
+            className="pointer-events-none absolute -top-32 end-0 h-96 w-96 rounded-full blur-[120px]"
+          />
+
+          <div
+            className="relative z-10 flex items-center gap-2 text-[13px]"
+            style={{ color: "var(--fg-muted)" }}
+          >
+            <Building2 className="h-4 w-4" style={{ color: "var(--brand)" }} />
+            <span>
+              {isHe ? "תשתית B2B מאובטחת • הפרדת טננטים מלאה" : "Enterprise B2B • Strict Multi-Tenant Isolation"}
+            </span>
+          </div>
+
+          <div className="relative z-10 max-w-md">
+            <h2
+              style={{ color: "var(--fg)", letterSpacing: "-0.03em" }}
+              className="text-4xl font-semibold leading-[1.12]"
             >
-              {authMode === "register"
-                ? isHe
-                  ? "צור חשבון משווק"
-                  : "Create Reseller Account"
-                : isHe
-                  ? "התחבר לפורטל"
-                  : "Sign In"}
-            </button>
-          </form>
+              {isHe
+                ? "הפוך כל טלפון רגיל למכשיר מוגן תוך 5 דקות."
+                : "Turn any retail smartphone into a protected device in 5 minutes."}
+            </h2>
+
+            <ul className="mt-8 space-y-4">
+              {resellerPillars.map((item) => (
+                <li
+                  key={item}
+                  style={{ color: "var(--fg-muted)" }}
+                  className="flex items-start gap-3 text-[15px] leading-relaxed"
+                >
+                  <span
+                    style={{
+                      backgroundColor: "var(--brand-soft)",
+                      color: "var(--brand)",
+                    }}
+                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div
+            style={{ color: "var(--fg-dim)" }}
+            className="relative z-10 flex items-center gap-2 text-[12.5px]"
+          >
+            <Lock className="h-3.5 w-3.5" style={{ color: "var(--brand)" }} />
+            <span>
+              {isHe
+                ? "שומר+ B2B — כלל Never-Drop-Protection מבטיח שלקוחות לעולם לא נשארים חשופים."
+                : "Shomer+ B2B — Never-Drop-Protection guarantees customers are never left unprotected."}
+            </span>
+          </div>
         </div>
       </div>
     );

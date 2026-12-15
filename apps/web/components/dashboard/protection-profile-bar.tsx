@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ShieldCheck, Sparkles, Tv } from "lucide-react";
+import { Check, Sparkles, Tv } from "lucide-react";
 import {
   PROTECTION_PROFILES,
   type ProtectionProfileId,
@@ -22,29 +22,36 @@ export function ProtectionProfileBar({
   onSelectPreset,
   onToggleKosherTube,
 }: ProtectionProfileBarProps) {
+  const activeMeta = PROTECTION_PROFILES.find((p) => p.id === activePreset);
+
   return (
     <div
-      className="rounded-2xl border p-4 sm:p-5 space-y-4"
-      style={{
-        borderColor: "var(--border)",
-        background: "var(--bg-card)",
-      }}
+      className="space-y-4 pb-6"
+      style={{ borderBottom: "1px solid var(--border)" }}
     >
+      {/* Header row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-emerald-500" />
-          <h3 className="text-sm font-semibold">
-            {isHe ? "פרופילי הגנה בלחיצה אחת" : "One-Click Protection Profiles"}
-          </h3>
+          <Sparkles className="h-4 w-4" style={{ color: "var(--brand)" }} />
+          <span
+            className="text-[13px] font-semibold tracking-tight"
+            style={{ color: "var(--fg)" }}
+          >
+            {isHe ? "פרופיל מהיר (בלחיצה אחת)" : "Quick Protection Profile"}
+          </span>
         </div>
-        <span className="text-xs opacity-70">
-          {isHe
-            ? "מגדיר אוטומטית אפליקציות, גוגל ללא תמונות וחסימת ערוצי וואטסאפ"
-            : "Auto-configures apps, Google No-Images & WhatsApp Channels blocking"}
-        </span>
+        {activeMeta && (
+          <span className="text-[12.5px]" style={{ color: "var(--fg-dim)" }}>
+            {isHe ? activeMeta.descriptionHe : activeMeta.descriptionEn}
+          </span>
+        )}
       </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Sleek Segmented Pill Strip — zero heavy double-boxes */}
+      <div
+        className="grid grid-cols-2 gap-1.5 rounded-xl p-1 sm:grid-cols-4"
+        style={{ backgroundColor: "var(--bg-subtle)" }}
+      >
         {PROTECTION_PROFILES.map((profile) => {
           const isActive = activePreset === profile.id;
           return (
@@ -52,50 +59,64 @@ export function ProtectionProfileBar({
               key={profile.id}
               type="button"
               onClick={() => onSelectPreset(profile.id)}
-              className="rounded-xl border p-3 text-start transition-all"
+              className="flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-all cursor-pointer"
               style={{
-                borderColor: isActive ? "var(--brand)" : "var(--border)",
-                background: isActive ? "var(--brand-soft)" : "var(--bg-elev)",
+                backgroundColor: isActive ? "var(--bg-elev)" : "transparent",
+                color: isActive ? "var(--fg)" : "var(--fg-muted)",
+                boxShadow: isActive ? "0 1px 3px rgba(0, 0, 0, 0.14)" : "none",
+                border: isActive ? "1px solid var(--border-strong)" : "1px solid transparent",
               }}
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="text-sm font-semibold">
-                  {isHe ? profile.labelHe : profile.labelEn}
-                </span>
-                {isActive && <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />}
-              </div>
-              <p className="mt-1 text-xs opacity-75 leading-relaxed">
-                {isHe ? profile.descriptionHe : profile.descriptionEn}
-              </p>
+              {isActive && (
+                <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--brand)" }} />
+              )}
+              <span>{isHe ? profile.labelHe : profile.labelEn}</span>
             </button>
           );
         })}
       </div>
 
-      <label
-        className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer"
-        style={{ borderColor: "var(--border)", background: "var(--bg-elev)" }}
-      >
-        <div className="flex items-center gap-2.5">
-          <Tv className="h-4 w-4 text-emerald-500 shrink-0" />
-          <div>
-            <div className="text-sm font-medium">
+      {/* Sleek Inline KosherTube Switch */}
+      <div className="flex items-center justify-between gap-4 pt-1">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Tv className="h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} />
+          <div className="min-w-0">
+            <div className="text-[13.5px] font-medium" style={{ color: "var(--fg)" }}>
               {isHe ? "אפשר KosherTube בלבד" : "Allow KosherTube only"}
             </div>
-            <div className="text-xs opacity-70">
+            <div className="text-[12px]" style={{ color: "var(--fg-dim)" }}>
               {isHe
                 ? "פותח גישה ל-KosherTube תוך שמירה על חסימה מלאה של YouTube רגיל"
                 : "Permits KosherTube while keeping standard YouTube completely blocked"}
             </div>
           </div>
         </div>
-        <input
-          type="checkbox"
-          checked={allowKosherTube}
-          onChange={(e) => onToggleKosherTube(e.target.checked)}
-          className="h-4 w-4 accent-emerald-500"
-        />
-      </label>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={allowKosherTube}
+          onClick={() => onToggleKosherTube(!allowKosherTube)}
+          className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+          style={{
+            backgroundColor: allowKosherTube ? "var(--brand)" : "var(--bg-subtle)",
+            border: "1px solid var(--border-strong)",
+          }}
+        >
+          <span
+            className="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
+            style={{
+              transform: allowKosherTube
+                ? isHe
+                  ? "translateX(-22px)"
+                  : "translateX(22px)"
+                : isHe
+                  ? "translateX(-3px)"
+                  : "translateX(3px)",
+            }}
+          />
+        </button>
+      </div>
     </div>
   );
 }
