@@ -1090,16 +1090,6 @@ export function DeviceEditor({
               },
               {
                 title: isHe
-                  ? "חסימת תמונות בגוגל ו-YouTube"
-                  : "Block Google Images & YouTube",
-                sub: isHe
-                  ? "משאיר חיפוש נקי בלבד וחוסם TikTok, Instagram ותמונות לא מסוננות"
-                  : "Keeps search clean and blocks TikTok, Instagram & unfiltered image feeds",
-                value: blockGoogleImages,
-                toggle: () => setBlockGoogleImages((v) => !v),
-              },
-              {
-                title: isHe
                   ? "חסימת ערוצים ב-WhatsApp"
                   : "Block WhatsApp Channels",
                 sub: isHe
@@ -1201,12 +1191,12 @@ export function DeviceEditor({
                       }
                     }}
                     placeholder="example.com"
-                    className="shomer-input flex-1 px-3 py-2 text-[13.5px]"
+                    className="shomer-input min-w-0 flex-1 px-3 py-2 text-[13.5px]"
                   />
                   <button
                     type="button"
                     onClick={() => addDomain("block")}
-                    className="t3-btn-ghost inline-flex items-center gap-1 px-3 py-2 text-[13px] cursor-pointer"
+                    className="t3-btn-ghost inline-flex shrink-0 items-center gap-1 px-3 py-2 text-[13px] cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>{isHe ? "חסום" : "Block"}</span>
@@ -1269,12 +1259,12 @@ export function DeviceEditor({
                       }
                     }}
                     placeholder="trusted-site.org"
-                    className="shomer-input flex-1 px-3 py-2 text-[13.5px]"
+                    className="shomer-input min-w-0 flex-1 px-3 py-2 text-[13.5px]"
                   />
                   <button
                     type="button"
                     onClick={() => addDomain("allow")}
-                    className="t3-btn-ghost inline-flex items-center gap-1 px-3 py-2 text-[13px] cursor-pointer"
+                    className="t3-btn-ghost inline-flex shrink-0 items-center gap-1 px-3 py-2 text-[13px] cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>{isHe ? "התר" : "Allow"}</span>
@@ -1638,49 +1628,66 @@ export function DeviceEditor({
             </div>
           )}
 
-          {/* Emergency Network Reset Card in Lock/Safety Tab */}
-          <div
-            style={{
-              backgroundColor: "var(--bg-card)",
-              borderColor: "var(--border)",
-              borderRadius: "var(--radius-card)",
-            }}
-            className="flex flex-wrap items-center justify-between gap-4 border p-4"
-          >
-            <div className="space-y-1">
-              <div
-                className="flex items-center gap-2 text-[14px] font-semibold"
-                style={{ color: "var(--fg)" }}
-              >
-                <LifeBuoy className="h-4 w-4" style={{ color: "var(--brand)" }} />
-                <span>
-                  {isHe
-                    ? "איפוס רשת לחירום (Windows)"
-                    : "Emergency Network Reset (Windows)"}
-                </span>
-              </div>
-              <p style={{ color: "var(--fg-muted)" }} className="text-[12.5px]">
-                {isHe
-                  ? "זמין בלחיצה אחת מתוך Shomer.exe, תפריט התחלה (--emergency-reset), או באמצעות הסקריפט העצמאי."
-                  : "Available 1-click in Shomer.exe, Start Menu (--emergency-reset), or via the standalone script."}
-              </p>
-            </div>
-            <a
-              href="/downloads/Reset-ShomerNetwork.ps1"
-              download="Reset-ShomerNetwork.ps1"
-              className="t3-btn-ghost inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2 text-[12.5px]"
+          {/* Emergency Network Reset Card in Lock/Safety Tab (Windows only) */}
+          {device.platform === "windows" && (
+            <div
+              style={{
+                backgroundColor: "var(--bg-card)",
+                borderColor: "var(--border)",
+                borderRadius: "var(--radius-card)",
+              }}
+              className="flex flex-wrap items-center justify-between gap-4 border p-4"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Reset-ShomerNetwork.ps1</span>
-            </a>
-          </div>
+              <div className="space-y-1">
+                <div
+                  className="flex items-center gap-2 text-[14px] font-semibold"
+                  style={{ color: "var(--fg)" }}
+                >
+                  <LifeBuoy className="h-4 w-4" style={{ color: "var(--brand)" }} />
+                  <span>
+                    {isHe
+                      ? "איפוס רשת לחירום (Windows)"
+                      : "Emergency Network Reset (Windows)"}
+                  </span>
+                </div>
+                <p style={{ color: "var(--fg-muted)" }} className="text-[12.5px]">
+                  {isHe ? (
+                    <>
+                      זמין בלחיצה אחת מתוך Shomer.exe, תפריט התחלה (
+                      <code dir="ltr" className="whitespace-nowrap">--emergency-reset</code>
+                      ), או באמצעות הסקריפט העצמאי.
+                    </>
+                  ) : (
+                    <>
+                      Available 1-click in Shomer.exe, Start Menu (
+                      <code dir="ltr" className="whitespace-nowrap">--emergency-reset</code>
+                      ), or via the standalone script.
+                    </>
+                  )}
+                </p>
+              </div>
+              <a
+                href="/downloads/Reset-ShomerNetwork.ps1"
+                download="Reset-ShomerNetwork.ps1"
+                className="t3-btn-ghost inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2 text-[12.5px]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Reset-ShomerNetwork.ps1</span>
+              </a>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Calm Action Footer */}
+      {/* Sticky Calm Action Footer — always reachable on Mobile without scrolling 2000px */}
       <div
-        style={{ borderTop: "1px solid var(--border)" }}
-        className="flex flex-wrap items-center justify-between gap-4 pt-6"
+        style={{
+          borderTop: "1px solid var(--border)",
+          backgroundColor: "var(--nav-bg)",
+          backdropFilter: "blur(16px)",
+          WebkitBackdropFilter: "blur(16px)",
+        }}
+        className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:mx-0 sm:rounded-2xl sm:border sm:px-5"
       >
         <div>
           {statusMsg && (

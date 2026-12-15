@@ -171,7 +171,7 @@ export function SpotlightTour({ open, isHe, steps, onClose }: SpotlightTourProps
             left: rect.left,
             width: rect.width,
             height: rect.height,
-            border: "2px solid #a3e635",
+            border: "2px solid var(--brand-plus)",
             boxShadow:
               "0 0 0 4px rgba(163, 230, 53, 0.20), 0 0 32px rgba(16, 185, 129, 0.45)",
           }}

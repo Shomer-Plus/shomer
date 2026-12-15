@@ -12,7 +12,7 @@ export const ANDROID_APK_URL =
  * Standard lowercase hex SHA-256 of the published `shomer-release.apk` GitHub Release asset.
  */
 export const ANDROID_APK_SHA256_HEX =
-  "9492199a5fc8c923fec153a88ad704bc8d29abd810d7eead3ceae5a4332dab1c";
+  "a3f9bb5e2c4f877b0d8f45ef1fb9910c48d7a7c65565fd117c9d9c03a43b2657";
 
 /**
  * Android Enterprise `PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`
@@ -20,4 +20,4 @@ export const ANDROID_APK_SHA256_HEX =
  */
 export const ANDROID_APK_CHECKSUM_BASE64URL =
   process.env.NEXT_PUBLIC_ANDROID_APK_CHECKSUM?.trim() ||
-  "lJIZml_IySP-wVOoitcEvI0pq9gQ1-6tPOrlpDMtqxw";
+  "o_m7XixPh3sNj0XvH7mRDEjXp8ZVZf0RfJ2cA6Q7Jlc";

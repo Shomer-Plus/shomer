@@ -114,11 +114,11 @@ export function ComparisonSection() {
           >
             {isHe ? (
               <>
-                למה שומר<span style={{ color: "#a3e635" }}>+</span>?
+                למה שומר<span style={{ color: "var(--brand-plus)" }}>+</span>?
               </>
             ) : (
               <>
-                Why Shomer<span style={{ color: "#a3e635" }}>+</span>?
+                Why Shomer<span style={{ color: "var(--brand-plus)" }}>+</span>?
               </>
             )}
           </h2>
@@ -158,7 +158,7 @@ export function ComparisonSection() {
               className="hidden items-center gap-2 px-6 py-4 md:flex"
             >
               <span
-                style={{ backgroundColor: "#a3e635" }}
+                style={{ backgroundColor: "var(--brand-plus)" }}
                 className="h-2 w-2 rounded-full shadow-[0_0_10px_rgba(163,230,53,0.65)]"
               />
               <span
@@ -166,7 +166,7 @@ export function ComparisonSection() {
                 className="font-display text-[14px] font-semibold tracking-[-0.01em]"
               >
                 {isHe ? "שומר" : "Shomer"}
-                <span style={{ color: "#a3e635" }}>+</span>
+                <span style={{ color: "var(--brand-plus)" }}>+</span>
               </span>
             </div>
             <div

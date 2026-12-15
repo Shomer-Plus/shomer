@@ -26,6 +26,7 @@ html.dark {
   --nav-bg: rgba(5, 6, 7, 0.8);
   --dot: #272b30;
   --warn: #f59e0b;
+  --brand-plus: #a3e635;
 }
 
 html.light {
@@ -45,6 +46,7 @@ html.light {
   --nav-bg: rgba(251, 251, 250, 0.85);
   --dot: #d4d7dc;
   --warn: #d97706;
+  --brand-plus: #16a34a;
 }
 
 /* Signature Brand Palettes */

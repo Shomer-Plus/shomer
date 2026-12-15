@@ -158,9 +158,9 @@ export function ProvisioningPanel({
 
   return (
     <div className="space-y-6">
-      {/* Sleek Underline Tabs — matches device-editor.tsx */}
+      {/* Sleek Underline Tabs — horizontal scroll safe on 390px mobile */}
       <div
-        className="flex items-center gap-6"
+        className="flex items-center gap-6 overflow-x-auto"
         style={{ borderBottom: "1px solid var(--border)" }}
       >
         <button
@@ -171,7 +171,7 @@ export function ProvisioningPanel({
             borderBottom:
               tab === "create" ? "2px solid var(--brand)" : "2px solid transparent",
           }}
-          className="pb-3 text-[14px] font-semibold transition-colors cursor-pointer"
+          className="whitespace-nowrap pb-3 text-[14px] font-semibold transition-colors cursor-pointer"
         >
           {isHe ? "התקנת מכשיר חדש" : "Provision New Device"}
         </button>
@@ -183,7 +183,7 @@ export function ProvisioningPanel({
             borderBottom:
               tab === "history" ? "2px solid var(--brand)" : "2px solid transparent",
           }}
-          className="pb-3 text-[14px] font-semibold transition-colors cursor-pointer"
+          className="whitespace-nowrap pb-3 text-[14px] font-semibold transition-colors cursor-pointer"
         >
           {isHe
             ? `סשנים אחרונים (${householdSessions.length})`
@@ -277,7 +277,7 @@ export function ProvisioningPanel({
               {isHe ? "2. בחר פרופיל הגנה ראשוני" : "2. Choose Initial Protection Profile"}
             </label>
             <div
-              className="grid grid-cols-3 gap-1.5 rounded-xl p-1"
+              className="grid grid-cols-1 gap-1.5 rounded-xl p-1 sm:grid-cols-3"
               style={{ backgroundColor: "var(--bg-subtle)" }}
             >
               {PROTECTION_PROFILES.filter((p) => p.id !== "custom").map((p) => {
@@ -411,7 +411,13 @@ export function ProvisioningPanel({
                       {s.deviceName}
                     </div>
                     <div className="text-[12px]" style={{ color: "var(--fg-dim)" }}>
-                      {s.platform} · {s.profilePreset}
+                      {(() => {
+                        const plat = PLATFORM_CARDS.find((c) => c.id === s.platform);
+                        const prof = PROTECTION_PROFILES.find((p) => p.id === s.profilePreset);
+                        const platLabel = plat ? (isHe ? plat.labelHe : plat.labelEn) : s.platform;
+                        const profLabel = prof ? (isHe ? prof.labelHe : prof.labelEn) : s.profilePreset;
+                        return `${platLabel} · ${profLabel}`;
+                      })()}
                     </div>
                   </div>
                   <span
