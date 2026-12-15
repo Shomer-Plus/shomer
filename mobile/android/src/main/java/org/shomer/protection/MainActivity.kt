@@ -37,6 +37,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONArray
+import org.json.JSONObject
 import org.shomer.android.ChannelGuardService
 import org.shomer.android.DeviceOwnerHardening
 import org.shomer.android.ShomerVpnService
@@ -626,54 +628,74 @@ class MainActivity : AppCompatActivity() {
         }
         rootContainer.addView(heroCard, lpWithBottomMargin(14))
 
-        // Private-DNS Conflict Detector (prevents silent bypass when external DoT hostname is set)
-        if (vpnLive && hasConflictingPrivateDns()) {
-            val warnCard = makeCard(p).apply {
-                background = roundedRect(fillColor = p.dangerBg, strokeColor = p.dangerBorder, radiusDp = 16)
-            }
-            warnCard.addView(
-                TextView(this).apply {
-                    text = t(
-                        "שים לב: מוגדר Private DNS חיצוני במכשיר שעוקף את חוקי שומר+. לחץ כאן והעבר ל«כבוי».",
-                        "Heads up: Custom Private DNS is enabled and bypasses Shomer+ rules. Tap to set it to Off.",
-                    )
-                    textSize = 13f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(p.dangerText)
-                    setPadding(0, 0, 0, dp(10))
-                },
-            )
-            warnCard.addView(
-                makeSecondaryButton(t("פתח הגדרות DNS", "Open DNS Settings"), p) {
-                    openPrivateDnsSettings()
-                },
-            )
-            rootContainer.addView(warnCard, lpWithBottomMargin(14))
-        }
+        // 2. Guided 3-Step Permissions Checklist (auto-collapses to green pill when all 3 are active)
+        val themePalette = ShomerTheme.palette(this)
+        val permissionsState = OnboardingPermissionsCard.State(
+            vpnActive = vpnLive,
+            batteryUnrestricted = isBatteryOptimizationIgnored(),
+            privateDnsClean = !hasConflictingPrivateDns(),
+        )
+        rootContainer.addView(
+            OnboardingPermissionsCard.build(
+                context = this,
+                p = themePalette,
+                isHe = isHe,
+                state = permissionsState,
+                onActivateVpn = { requestAndStartLocalDnsVpn() },
+                onRequestBattery = { requestIgnoreBatteryOptimizations() },
+                onOpenPrivateDns = { openPrivateDnsSettings() },
+            ),
+            lpWithBottomMargin(14),
+        )
 
-        // MIUI / Samsung Battery Survival 1-Tap Helper
-        if (vpnLive && !isBatteryOptimizationIgnored()) {
-            val batCard = makeCard(p)
-            batCard.addView(
-                TextView(this).apply {
-                    text = t(
-                        "לשמירה על הגנה רציפה ברקע (במיוחד ב-Xiaomi / Poco / Samsung), מומלץ לאשר עבודה ללא הגבלת סוללה.",
-                        "For uninterrupted background protection (Xiaomi / Poco / Samsung), allow unrestricted battery.",
-                    )
-                    textSize = 12.5f
-                    setTextColor(p.textMuted)
-                    setPadding(0, 0, 0, dp(10))
+        // 3. Flagship In-App 2-Way Controls Card (2x2 Protection Profiles + 5 Quick Toggles)
+        rootContainer.addView(
+            InAppControlsCard.build(
+                context = this,
+                p = themePalette,
+                isHe = isHe,
+                prefs = prefs,
+                isBusy = isBusy,
+                onSelectLevel = { nextLevel ->
+                    val preset = when (nextLevel) {
+                        "kosher" -> "kosher_business"
+                        "strict" -> "strict_kids"
+                        "family" -> "family_safe"
+                        else -> "custom"
+                    }
+                    val patch = JSONObject().apply {
+                        put("level", nextLevel)
+                        put("profilePreset", preset)
+                    }
+                    patchPolicyFromDevice(patch)
                 },
-            )
-            batCard.addView(
-                makeSecondaryButton(t("אשר עבודה רציפה ברקע", "Allow Unrestricted Background"), p) {
-                    requestIgnoreBatteryOptimizations()
+                onToggleService = { serviceId, nowBlocked ->
+                    val nextServices = prefs.blockedServices.toMutableSet()
+                    if (nowBlocked) nextServices.add(serviceId) else nextServices.remove(serviceId)
+                    val arr = JSONArray()
+                    nextServices.sorted().forEach { arr.put(it) }
+                    val patch = JSONObject().apply {
+                        put("blockedServices", arr)
+                    }
+                    patchPolicyFromDevice(patch)
                 },
-            )
-            rootContainer.addView(batCard, lpWithBottomMargin(14))
-        }
+                onToggleSafeSearch = { enabled ->
+                    val patch = JSONObject().apply {
+                        put("enforceSafeSearch", enabled)
+                    }
+                    patchPolicyFromDevice(patch)
+                },
+                onToggleBlockImages = { enabled ->
+                    val patch = JSONObject().apply {
+                        put("blockGoogleImages", enabled)
+                    }
+                    patchPolicyFromDevice(patch)
+                },
+            ),
+            lpWithBottomMargin(14),
+        )
 
-        // 2. Simple, Quiet Summary Card (only 3 human-readable rows, zero technical clutter)
+        // 4. Simple, Quiet Summary Card (only 3 human-readable rows, zero technical clutter)
         val summaryCard = makeCard(p)
         summaryCard.addView(
             keyValueRow(
@@ -907,13 +929,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun patchPolicyFromDevice(patch: JSONObject) {
+        if (!prefs.isPaired || isBusy) return
+        isBusy = true
+        showBanner(t("שומר ומסנכרן שינוי...", "Saving & syncing change..."))
+        val server = prefs.serverUrl
+        val token = prefs.deviceToken
+        ioExecutor.execute {
+            try {
+                val synced = ShomerApiClient.patchPolicy(server, token, patch)
+                prefs.savePolicySync(synced)
+                mainHandler.post {
+                    isBusy = false
+                    DeviceOwnerHardening.applyHardening(
+                        context = this,
+                        lockFactoryReset = prefs.lockMode != "unlocked",
+                    )
+                    startSafeProtectionService()
+                    renderScreen(
+                        statusMessage = t("השינוי נשמר וסונכרן (v${synced.policyVersion})", "Saved & synced (v${synced.policyVersion})"),
+                        isError = false,
+                    )
+                }
+            } catch (e: ShomerApiException) {
+                mainHandler.post {
+                    isBusy = false
+                    val msg = if (e.errorCode == "DEVICE_LOCKED") {
+                        t("המכשיר נעול — ניתן לשנות הגדרות רק מלוח הבקרה באתר.", "Device is locked — change settings from the Web Dashboard.")
+                    } else {
+                        t("לא ניתן לשמור (${e.statusCode}): ${e.message}", "Could not save (${e.statusCode}): ${e.message}")
+                    }
+                    renderScreen(statusMessage = msg, isError = true)
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    isBusy = false
+                    renderScreen(
+                        statusMessage = t("שגיאת רשת — נסה שוב", "Network error — please retry"),
+                        isError = true,
+                    )
+                }
+            }
+        }
+    }
+
     private fun openPrivateDnsSettings() {
-        val dnsHost = ShomerVpnService.RECOMMENDED_PRIVATE_DNS_HOST
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Shomer Private DNS", dnsHost))
         Toast.makeText(
             this,
-            t("הכתובת הועתקה: $dnsHost — הדבק ב-Private DNS", "Copied: $dnsHost — paste into Private DNS"),
+            t("העבר את Private DNS למצב «כבוי» (Off) כדי שסינון שומר+ יפעל ללא עקיפה.", "Set Private DNS to Off so Shomer+ local VPN rules are enforced."),
             Toast.LENGTH_LONG,
         ).show()
         try {

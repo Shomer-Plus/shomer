@@ -22,6 +22,8 @@ class ShomerPrefs(context: Context) {
         private const val KEY_POLICY_VERSION = "policy_version"
         private const val KEY_BLOCK_WHATSAPP_CHANNELS = "block_whatsapp_channels"
         private const val KEY_ENFORCE_SAFE_SEARCH = "enforce_safe_search"
+        private const val KEY_BLOCK_GOOGLE_IMAGES = "block_google_images"
+        private const val KEY_BLOCKED_SERVICES = "blocked_services"
         private const val KEY_LOCK_MODE = "lock_mode"
         private const val KEY_LAST_SYNCED_AT = "last_synced_at"
         private const val KEY_LATEST_REQUEST_STATUS = "latest_request_status"
@@ -98,6 +100,18 @@ class ShomerPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_ENFORCE_SAFE_SEARCH, true)
         set(value) {
             prefs.edit().putBoolean(KEY_ENFORCE_SAFE_SEARCH, value).apply()
+        }
+
+    var blockGoogleImages: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_GOOGLE_IMAGES, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_IMAGES, value).apply()
+        }
+
+    var blockedServices: Set<String>
+        get() = prefs.getStringSet(KEY_BLOCKED_SERVICES, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_BLOCKED_SERVICES, value.toSet()).apply()
         }
 
     var lockMode: String
@@ -183,6 +197,8 @@ class ShomerPrefs(context: Context) {
             .putInt(KEY_POLICY_VERSION, result.policyVersion)
             .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
             .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
+            .putBoolean(KEY_BLOCK_GOOGLE_IMAGES, result.policy.blockGoogleImages)
+            .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putLong(KEY_LAST_SYNCED_AT, now)
             .remove(KEY_LATEST_REQUEST_STATUS)
@@ -197,6 +213,8 @@ class ShomerPrefs(context: Context) {
             .putString(KEY_POLICY_LEVEL, result.policy.level)
             .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
             .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
+            .putBoolean(KEY_BLOCK_GOOGLE_IMAGES, result.policy.blockGoogleImages)
+            .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putLong(KEY_LAST_SYNCED_AT, now)
 

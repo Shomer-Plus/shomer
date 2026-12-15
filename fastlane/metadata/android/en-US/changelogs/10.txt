@@ -1,0 +1,6 @@
+Shomer+ v0.1.0 — Flagship Android UI & 2-Way Controls
+- Redesigned native Android dashboard matching Shomer+ Web Dark/Light theme
+- New guided 3-step Permissions Checklist (Local DNS VPN, Unrestricted Battery for Xiaomi/Poco/Samsung, Private DNS Off check)
+- New in-app Protection Profile selector (2x2 grid) & 5 quick 2-way toggles (TikTok, Instagram, YouTube, SafeSearch, Block Google Images) synced via PATCH /api/sync/policy
+- Fixed Private DNS settings shortcut (now guides setting Private DNS to Off)
+- Expanded on-device binary DNS packet test suite to 42+ automated JUnit tests
