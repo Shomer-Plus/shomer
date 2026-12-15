@@ -27,6 +27,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_LATEST_REQUEST_STATUS = "latest_request_status"
         private const val KEY_LATEST_REQUEST_REASON = "latest_request_reason"
         private const val KEY_CHANNEL_GUARD_LABELS = "channel_guard_labels"
+        private const val KEY_IS_HEBREW = "is_hebrew"
 
         val DEFAULT_CHANNEL_GUARD_LABELS: Set<String> = setOf(
             "Channels",
@@ -43,6 +44,12 @@ class ShomerPrefs(context: Context) {
             ?: DEFAULT_SERVER_URL
         set(value) {
             prefs.edit().putString(KEY_SERVER_URL, value.trim().ifBlank { DEFAULT_SERVER_URL }).apply()
+        }
+
+    var isHebrew: Boolean
+        get() = prefs.getBoolean(KEY_IS_HEBREW, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_IS_HEBREW, value).apply()
         }
 
     var deviceId: String
