@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets
 
 data class ShomerPolicy(
     val level: String = "family",
+    val profilePreset: String = "custom",
     val blockWhatsAppChannels: Boolean = true,
     val enforceSafeSearch: Boolean = true,
     val hideAppStore: Boolean = false,
@@ -20,6 +21,8 @@ data class ShomerPolicy(
     val lockMode: String = "unlocked",
     val delayHours: Int = 24,
     val allowedAppIds: List<String> = emptyList(),
+    val enabledCategories: List<String> = emptyList(),
+    val blockedServices: List<String> = emptyList(),
 )
 
 data class PairResult(
@@ -141,6 +144,28 @@ object ShomerApiClient {
             body = null,
             bearerToken = token,
         )
+        return parsePolicySyncResult(response)
+    }
+
+    /**
+     * `PATCH /api/sync/policy`
+     * Applies an unlocked in-app policy update from the device and returns the new effective filter.
+     */
+    fun patchPolicy(serverUrl: String, deviceToken: String, patch: JSONObject): PolicySyncResult {
+        val token = deviceToken.trim()
+        if (token.isEmpty()) {
+            throw ShomerApiException("Missing device token.", 401, "MISSING_TOKEN")
+        }
+        val response = executeJsonRequest(
+            method = "PATCH",
+            url = "${normalizeBaseUrl(serverUrl)}/api/sync/policy",
+            body = patch,
+            bearerToken = token,
+        )
+        return parsePolicySyncResult(response)
+    }
+
+    private fun parsePolicySyncResult(response: JSONObject): PolicySyncResult {
         val deviceId = response.optString("deviceId", "")
         val policyVersion = response.optInt("policyVersion", 1)
         val policy = parsePolicy(response.optJSONObject("policy"))
@@ -295,6 +320,7 @@ object ShomerApiClient {
         if (obj == null) return ShomerPolicy()
         return ShomerPolicy(
             level = obj.optString("level", "family").ifBlank { "family" },
+            profilePreset = obj.optString("profilePreset", "custom").ifBlank { "custom" },
             blockWhatsAppChannels = obj.optBoolean("blockWhatsAppChannels", true),
             enforceSafeSearch = obj.optBoolean("enforceSafeSearch", true),
             hideAppStore = obj.optBoolean("hideAppStore", false),
@@ -303,6 +329,8 @@ object ShomerApiClient {
             lockMode = obj.optString("lockMode", "unlocked").ifBlank { "unlocked" },
             delayHours = obj.optInt("delayHours", 24),
             allowedAppIds = parseStringArray(obj.optJSONArray("allowedAppIds")),
+            enabledCategories = parseStringArray(obj.optJSONArray("enabledCategories")),
+            blockedServices = parseStringArray(obj.optJSONArray("blockedServices")),
         )
     }
 
