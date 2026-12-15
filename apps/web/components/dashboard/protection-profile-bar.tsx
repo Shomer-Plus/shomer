@@ -117,7 +117,7 @@ export function ProtectionProfileBar({
               className="h-3.5 w-3.5 shrink-0"
               style={{ color: blockAllImages ? "var(--brand)" : "var(--fg-dim)" }}
             />
-            <span>{isHe ? "חסימת כל התמונות בכל האתרים" : "Block all images everywhere"}</span>
+            <span>{isHe ? "חסימת תמונות גוגל ותמונות ממוזערות" : "Block Google Images & thumbnails"}</span>
           </button>
 
           <button
@@ -159,11 +159,11 @@ export function ProtectionProfileBar({
           <span>
             {blockAllImages
               ? isHe
-                ? "הגנה מוחלטת: כל התמונות ייחסמו בכל האתרים (כולל באתרים מאושרים ובתוצאות חיפוש) — פועל מקומית על כל מכשיר בלי צורך ב-AI."
-                : "Strict mode: all images are blocked across every website (including allowed sites and search results) — runs locally on any device without AI."
+                ? "מצב מחמיר (DNS מקומי): חוסם את תמונות גוגל ושרתי תמונות ממוזערות (images.google.* / encrypted-tbn*.gstatic.com) ואוכף SafeSearch מחמיר — פועל מקומית בלי AI ובלי ענן."
+                : "Strict DNS mode: blocks Google Images & thumbnail CDNs (images.google.* / encrypted-tbn*.gstatic.com) and enforces strict SafeSearch locally without cloud AI."
               : isHe
-                ? "הצהרת שקיפות: בחירה באפשרות זו תציג את כל התמונות בתוך האתרים המאושרים (ללא סינון תמונות פרטני בענן). אתרים חסומים וחיפוש לא בטוח נשארים חסומים לחלוטין."
-                : "Transparency notice: enabling this displays all images inside allowed websites (without cloud AI per-image filtering). Blocked sites and unsafe search remain strictly blocked."}
+                ? "הצהרת שקיפות: בחירה באפשרות זו מאפשרת תמונות בתוך האתרים המאושרים (ללא סינון תמונות פרטני בענן). אתרים חסומים וחיפוש בטוח נשארים חסומים."
+                : "Transparency notice: enabling this allows images inside permitted websites (without cloud AI per-image filtering). Blocked sites and SafeSearch remain enforced."}
           </span>
         </div>
       </div>

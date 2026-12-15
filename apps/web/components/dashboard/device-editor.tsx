@@ -362,20 +362,13 @@ export function DeviceEditor({
 
   const handleToggleKosherTube = (next: boolean) => {
     setAllowKosherTube(next);
-    if (profilePreset !== "custom") {
-      const resolved = applyProtectionProfileToPatch(profilePreset, { allowKosherTube: next });
-      setAllowedAppIds(resolved.allowedAppIds);
-      setCustomBlocklist(resolved.customBlocklist);
-      setCustomAllowlist(resolved.customAllowlist);
-    } else {
-      setAllowedAppIds((prev) =>
-        next
-          ? prev.includes("koshertube")
-            ? prev
-            : [...prev, "koshertube"]
-          : prev.filter((id) => id !== "koshertube")
-      );
-    }
+    setAllowedAppIds((prev) =>
+      next
+        ? prev.includes("koshertube")
+          ? prev
+          : [...prev, "koshertube"]
+        : prev.filter((id) => id !== "koshertube")
+    );
   };
 
   const executeSave = async (pin?: string) => {
@@ -408,10 +401,7 @@ export function DeviceEditor({
             customAllowlist,
             schedules,
             lockMode,
-            newGuardianPin:
-              newGuardianPin.trim().length >= 4
-                ? newGuardianPin.trim()
-                : undefined,
+            newGuardianPin: newGuardianPin.trim() || undefined,
           },
         }),
       });
