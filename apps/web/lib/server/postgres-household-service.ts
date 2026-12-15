@@ -21,6 +21,7 @@ import {
   assertGuardianPinIfLocked,
   checkTimeDelayCooldown,
   defaultPolicy,
+  evaluateDeviceSelfPolicyPatch,
   evaluatePolicyUpdate,
   hashSecret,
   randomPairingCode,
@@ -494,6 +495,71 @@ export function createPostgresHouseholdService(pool: Pool): HouseholdService {
       if (!res.rows[0]) return null;
 
       const pub = toPublicDevice(rowToFamilyDevice(res.rows[0]));
+      const reqRes = await pool.query<GuardianRequestRow>(
+        `SELECT id, family_id, device_id, device_name, reason, status, created_at, resolved_at
+         FROM guardian_requests
+         WHERE device_id = $1
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [pub.id]
+      );
+      let latestRequest: LatestRequestSummary | null = null;
+      if (reqRes.rows[0]) {
+        const latest = rowToGuardianRequest(reqRes.rows[0]);
+        latestRequest = {
+          id: latest.id,
+          status: latest.status,
+          reason: latest.reason,
+          createdAt: latest.createdAt,
+          resolvedAt: latest.resolvedAt,
+        };
+      }
+
+      return {
+        deviceId: pub.id,
+        policyVersion: pub.policyVersion,
+        policy: pub.policy,
+        latestRequest,
+      };
+    },
+
+    async updatePolicyByDeviceToken(deviceToken, rawPatch) {
+      await ready();
+      const tokenHash = sha256(deviceToken);
+      const client = await pool.connect();
+      let pub: PublicDevice;
+      try {
+        await client.query("BEGIN");
+        const res = await client.query<DeviceRow>(
+          `SELECT id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at
+           FROM devices
+           WHERE device_token_hash = $1
+           FOR UPDATE`,
+          [tokenHash]
+        );
+        if (!res.rows[0]) {
+          throw new ServiceError("Unknown device token.", "UNKNOWN_DEVICE_TOKEN", 404);
+        }
+        const device = rowToFamilyDevice(res.rows[0]);
+        const nextPolicy = evaluateDeviceSelfPolicyPatch(device.policy, rawPatch);
+        const updated = await client.query<DeviceRow>(
+          `UPDATE devices
+           SET policy = $1::jsonb,
+               policy_version = policy_version + 1,
+               last_synced_at = NOW()
+           WHERE id = $2
+           RETURNING id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at`,
+          [JSON.stringify(nextPolicy), device.id]
+        );
+        await client.query("COMMIT");
+        pub = toPublicDevice(rowToFamilyDevice(updated.rows[0]));
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+
       const reqRes = await pool.query<GuardianRequestRow>(
         `SELECT id, family_id, device_id, device_name, reason, status, created_at, resolved_at
          FROM guardian_requests

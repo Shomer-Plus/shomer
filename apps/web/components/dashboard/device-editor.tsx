@@ -36,7 +36,9 @@ import { AndroidSetupBanner } from "./android-setup-banner";
 import { AppsSelector } from "./apps-selector";
 import { ProtectionProfileBar } from "./protection-profile-bar";
 import { SchedulesPanel } from "./schedules-panel";
+import { ServicesToggleGrid } from "./services-toggle-grid";
 import type { ScheduleRule } from "@/lib/domain/schedules";
+import type { ServiceId } from "@/lib/domain/services-catalog";
 import type { LockMode, PolicyLevel, PublicDevice } from "./types";
 
 export type EditorSection = "protection" | "apps" | "schedules" | "analytics" | "lock";
@@ -124,6 +126,9 @@ export function DeviceEditor({
   );
   const [enabledCategories, setEnabledCategories] = useState<string[]>(
     device.policy.enabledCategories ?? []
+  );
+  const [blockedServices, setBlockedServices] = useState<string[]>(
+    device.policy.blockedServices ?? []
   );
   const [schedules, setSchedules] = useState<ScheduleRule[]>(
     device.policy.schedules ?? []
@@ -377,6 +382,14 @@ export function DeviceEditor({
     );
   };
 
+  const handleToggleService = (serviceId: ServiceId) => {
+    setBlockedServices((prev) =>
+      prev.includes(serviceId)
+        ? prev.filter((id) => id !== serviceId)
+        : [...prev, serviceId]
+    );
+  };
+
   const executeSave = async (pin?: string) => {
     setSaving(true);
     setStatusMsg(null);
@@ -397,6 +410,7 @@ export function DeviceEditor({
             allowKosherTube,
             level,
             enabledCategories,
+            blockedServices,
             allowedAppIds,
             hideAppStore,
             blockGoogleImages,
@@ -1061,6 +1075,13 @@ export function DeviceEditor({
             onSelectPreset={handleSelectProfilePreset}
             onToggleKosherTube={handleToggleKosherTube}
             onToggleBlockAllImages={setBlockGoogleImages}
+          />
+
+          <ServicesToggleGrid
+            isHe={isHe}
+            blockedServices={blockedServices}
+            enabledCategories={enabledCategories}
+            onToggleService={handleToggleService}
           />
 
           <details

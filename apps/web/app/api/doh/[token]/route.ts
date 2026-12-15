@@ -14,7 +14,11 @@ import { getHouseholdService } from "@/lib/server/household-service";
 const POLICY_CACHE_TTL_MS = 15_000;
 const policyCache = new Map<string, { expiresAt: number; filter: EffectiveDnsFilter }>();
 
-const UPSTREAM_DOH_URL = "https://family.cloudflare-dns.com/dns-query";
+const FALLBACK_UPSTREAM_DOH_URLS = [
+  "https://family.cloudflare-dns.com/dns-query",
+  "https://family.adguard-dns.com/dns-query",
+  "https://doh.cleanbrowsing.org/doh/family-filter/",
+] as const;
 
 async function resolveFilterForToken(token: string): Promise<EffectiveDnsFilter> {
   const now = Date.now();
@@ -71,24 +75,29 @@ async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise
     return dnsMessageResponse(safeSearchWire);
   }
 
-  try {
-    const upstreamRes = await fetch(UPSTREAM_DOH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/dns-message",
-        Accept: "application/dns-message",
-      },
-      body: Buffer.from(queryWire),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!upstreamRes.ok) {
-      return NextResponse.json({ error: "Upstream DoH error" }, { status: 502 });
+  const upstreams =
+    filter.upstreamDohUrls.length > 0 ? filter.upstreamDohUrls : FALLBACK_UPSTREAM_DOH_URLS;
+
+  for (const upstreamUrl of upstreams) {
+    try {
+      const upstreamRes = await fetch(upstreamUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/dns-message",
+          Accept: "application/dns-message",
+        },
+        body: Buffer.from(queryWire),
+        signal: AbortSignal.timeout(3500),
+      });
+      if (upstreamRes.ok) {
+        const upstreamBytes = new Uint8Array(await upstreamRes.arrayBuffer());
+        return dnsMessageResponse(upstreamBytes);
+      }
+    } catch {
+      // Fail over cleanly to the next family-safe DoH upstream
     }
-    const upstreamBytes = new Uint8Array(await upstreamRes.arrayBuffer());
-    return dnsMessageResponse(upstreamBytes);
-  } catch {
-    return NextResponse.json({ error: "Upstream DoH timeout" }, { status: 504 });
   }
+  return NextResponse.json({ error: "All family-safe upstream DoH resolvers failed" }, { status: 502 });
 }
 
 export async function POST(

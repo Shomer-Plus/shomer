@@ -16,13 +16,18 @@ import {
 import {
   GOOGLE_NO_IMAGES_DOMAINS,
   KOSHERTUBE_DOMAINS,
-  STANDARD_YOUTUBE_DOMAINS,
 } from "./protection-profiles";
 import { isScheduleActiveAt, type ScheduleRule } from "./schedules";
+import {
+  CATALOG_CATEGORY_DOMAINS,
+  resolveCatalogDomains,
+  UPSTREAM_DNS_PROFILES,
+} from "./services-catalog";
 
 export interface EffectiveBlocklistInput {
   level?: string;
   enabledCategories?: string[];
+  blockedServices?: string[];
   blockGoogleImages?: boolean;
   enforceSafeSearch?: boolean;
   allowKosherTube?: boolean;
@@ -35,6 +40,7 @@ export interface EffectiveDnsFilter {
   blockedDomains: string[];
   allowedDomains: string[];
   upstreamDns: string[];
+  upstreamDohUrls: string[];
   enforceSafeSearch: boolean;
   fullLockActive: boolean;
 }
@@ -64,208 +70,8 @@ export const DOH_BYPASS_DOMAINS: readonly string[] = [
   "dns.mullvad.net",
 ] as const;
 
-export const CATEGORY_DOMAINS: Readonly<Record<string, readonly string[]>> = {
-  social: [
-    // TikTok (web, mobile API, short links, CDNs)
-    "tiktok.com",
-    "vm.tiktok.com",
-    "vt.tiktok.com",
-    "tiktokv.com",
-    "tiktokv.us",
-    "tiktokv.eu",
-    "tiktokw.us",
-    "tiktokw.eu",
-    "tiktokcdn.com",
-    "tiktokcdn-us.com",
-    "tiktokcdn-eu.com",
-    "tiktokcdn.net",
-    "ttwstatic.com",
-    "musical.ly",
-    "byteoversea.com",
-    "bytedance.com",
-    "ibytedtos.com",
-    "ibyteimg.com",
-    "byteimg.com",
-    // Instagram & Meta
-    "instagram.com",
-    "cdninstagram.com",
-    "ig.me",
-    "instagr.am",
-    "igcdn.com",
-    "facebook.com",
-    "fb.com",
-    "fb.me",
-    "fb.watch",
-    "fbcdn.net",
-    "fbsbx.com",
-    "messenger.com",
-    "m.me",
-    "threads.net",
-    // X / Twitter
-    "twitter.com",
-    "x.com",
-    "t.co",
-    "twimg.com",
-    "grok.com",
-    // Snapchat
-    "snapchat.com",
-    "snap.com",
-    "snapkit.com",
-    "sc-cdn.net",
-    "bitmoji.com",
-    // Reddit / Pinterest / Tumblr / Bluesky / 9GAG / 4chan
-    "reddit.com",
-    "redd.it",
-    "redditmedia.com",
-    "redditstatic.com",
-    "pinterest.com",
-    "tumblr.com",
-    "bsky.app",
-    "bsky.social",
-    "9gag.com",
-    "4chan.org",
-    "4cdn.org",
-    "imgur.com",
-    "likee.video",
-    "kwai.com",
-    // Telegram & Discord
-    "t.me",
-    "tx.me",
-    "telegram.org",
-    "telegram.me",
-    "telesco.pe",
-    "cdn-telegram.org",
-    "discord.com",
-    "discord.gg",
-    "discordapp.com",
-    "discordapp.net",
-  ],
-  video: [
-    ...STANDARD_YOUTUBE_DOMAINS,
-    "youtubei.googleapis.com",
-    "youtube.googleapis.com",
-    "yt.be",
-    "googlevideo.com",
-    "ytimg.com",
-    "yt3.ggpht.com",
-    "vimeo.com",
-    "dailymotion.com",
-    "twitch.tv",
-    "ttvnw.net",
-    "kick.com",
-    "rumble.com",
-    "bitchute.com",
-    "odysee.com",
-    "netflix.com",
-    "nflxvideo.net",
-    "disneyplus.com",
-    "hulu.com",
-    "primevideo.com",
-  ],
-  gaming: [
-    "roblox.com",
-    "rbx.com",
-    "rbxcdn.com",
-    "steampowered.com",
-    "steamcommunity.com",
-    "epicgames.com",
-    "fortnite.com",
-    "riotgames.com",
-    "leagueoflegends.com",
-    "valorant.com",
-    "ea.com",
-    "blizzard.com",
-    "battle.net",
-    "minecraft.net",
-    "poki.com",
-    "crazygames.com",
-    "miniclip.com",
-    "friv.com",
-    "y8.com",
-    "coolmathgames.com",
-    "agar.io",
-    "slither.io",
-    "krunker.io",
-  ],
-  gambling: [
-    "bet365.com",
-    "888casino.com",
-    "888sport.com",
-    "pokerstars.com",
-    "draftkings.com",
-    "fanduel.com",
-    "williamhill.com",
-    "betway.com",
-    "unibet.com",
-    "stake.com",
-    "winner.co.il",
-  ],
-  adult: [
-    "pornhub.com",
-    "xvideos.com",
-    "xvideos2.com",
-    "xvideos3.com",
-    "xnxx.com",
-    "xnxx2.com",
-    "xhamster.com",
-    "redtube.com",
-    "youporn.com",
-    "spankbang.com",
-    "eporner.com",
-    "tnaflix.com",
-    "tube8.com",
-    "beeg.com",
-    "onlyfans.com",
-    "fansly.com",
-    "chaturbate.com",
-    "stripchat.com",
-    "camsoda.com",
-    "bongacams.com",
-    "livejasmin.com",
-    "myfreecams.com",
-    "rule34.xxx",
-    "nhentai.net",
-    "erome.com",
-    "sex.com",
-    "porn.com",
-    "xxx.com",
-    "brazzers.com",
-  ],
-  dating: [
-    "tinder.com",
-    "bumble.com",
-    "hinge.co",
-    "okcupid.com",
-    "grindr.com",
-    "badoo.com",
-  ],
-  bypass: [
-    "croxyproxy.com",
-    "proxysite.com",
-    "hide.me",
-    "kproxy.com",
-    "blockaway.net",
-    "plainproxies.com",
-    "hidester.com",
-    "12ft.io",
-    "nordvpn.com",
-    "expressvpn.com",
-    "protonvpn.com",
-    "surfshark.com",
-    "mullvad.net",
-    "cyberghostvpn.com",
-    "privateinternetaccess.com",
-    "windscribe.com",
-    "tunnelbear.com",
-    "hotspotshield.com",
-    "psiphon.ca",
-    "psiphon3.com",
-    "ultrasurf.us",
-    "torproject.org",
-    "warp.plus",
-    "engage.cloudflareclient.com",
-  ],
-};
+export const CATEGORY_DOMAINS: Readonly<Record<string, readonly string[]>> =
+  CATALOG_CATEGORY_DOMAINS;
 
 function normalizeDomain(raw: string): string | null {
   const cleaned = raw
@@ -366,14 +172,12 @@ export function deriveEffectiveDnsFilter(
     if (n) blockedSet.add(n);
   }
 
-  for (const cat of categories) {
-    const catDomains = CATEGORY_DOMAINS[cat];
-    if (catDomains) {
-      for (const d of catDomains) {
-        const n = normalizeDomain(d);
-        if (n) blockedSet.add(n);
-      }
-    }
+  for (const d of resolveCatalogDomains({
+    enabledCategories: categories,
+    blockedServices: policy.blockedServices ?? [],
+  })) {
+    const n = normalizeDomain(d);
+    if (n) blockedSet.add(n);
   }
 
   if (policy.blockGoogleImages) {
@@ -400,14 +204,15 @@ export function deriveEffectiveDnsFilter(
 
   // Upstream DNS: NEVER fail open to unfiltered 9.9.9.9!
   // Cloudflare Family (1.1.1.3) -> AdGuard Family (94.140.14.15) -> CleanBrowsing Family (185.228.168.168)
-  const upstreamDns = categories.has("adult")
-    ? ["1.1.1.3", "94.140.14.15", "185.228.168.168"]
-    : ["1.1.1.2", "1.0.0.2", "94.140.14.14"];
+  const upstreamProfile = categories.has("adult")
+    ? UPSTREAM_DNS_PROFILES.family
+    : UPSTREAM_DNS_PROFILES.security;
 
   return {
     blockedDomains: blockedDomains.sort(),
     allowedDomains: allowedList.sort(),
-    upstreamDns,
+    upstreamDns: [...upstreamProfile.ipv4],
+    upstreamDohUrls: [...upstreamProfile.dohUrls],
     enforceSafeSearch: policy.enforceSafeSearch ?? true,
     fullLockActive,
   };

@@ -23,6 +23,7 @@ import {
   assertGuardianPinIfLocked,
   checkTimeDelayCooldown,
   defaultPolicy,
+  evaluateDeviceSelfPolicyPatch,
   evaluatePolicyUpdate,
   hashSecret,
   randomPairingCode,
@@ -87,6 +88,15 @@ export interface HouseholdService {
     policy: PublicDevice["policy"];
     latestRequest: LatestRequestSummary | null;
   } | null>;
+  updatePolicyByDeviceToken(
+    deviceToken: string,
+    patch: Record<string, unknown>
+  ): Promise<{
+    deviceId: string;
+    policyVersion: number;
+    policy: PublicDevice["policy"];
+    latestRequest: LatestRequestSummary | null;
+  }>;
   updateDevicePolicy(
     familyId: string,
     deviceId: string,
@@ -371,6 +381,38 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
       return storage.update((db) => {
         const device = db.devices.find((d) => d.deviceTokenHash === tokenHash);
         if (!device) return null;
+        device.lastSyncedAt = new Date().toISOString();
+        const pub = toPublicDevice(device);
+        const deviceRequests = db.requests
+          .filter((r) => r.deviceId === device.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const latest = deviceRequests[0];
+        return {
+          deviceId: pub.id,
+          policyVersion: pub.policyVersion,
+          policy: pub.policy,
+          latestRequest: latest
+            ? {
+                id: latest.id,
+                status: latest.status,
+                reason: latest.reason,
+                createdAt: latest.createdAt,
+                resolvedAt: latest.resolvedAt,
+              }
+            : null,
+        };
+      });
+    },
+
+    async updatePolicyByDeviceToken(deviceToken, rawPatch) {
+      const tokenHash = sha256(deviceToken);
+      return storage.update((db) => {
+        const device = db.devices.find((d) => d.deviceTokenHash === tokenHash);
+        if (!device) {
+          throw new ServiceError("Unknown device token.", "UNKNOWN_DEVICE_TOKEN", 404);
+        }
+        device.policy = evaluateDeviceSelfPolicyPatch(device.policy, rawPatch);
+        device.policyVersion += 1;
         device.lastSyncedAt = new Date().toISOString();
         const pub = toPublicDevice(device);
         const deviceRequests = db.requests
