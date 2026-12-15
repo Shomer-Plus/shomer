@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
 import android.text.SpannableString
@@ -625,6 +626,53 @@ class MainActivity : AppCompatActivity() {
         }
         rootContainer.addView(heroCard, lpWithBottomMargin(14))
 
+        // Private-DNS Conflict Detector (prevents silent bypass when external DoT hostname is set)
+        if (vpnLive && hasConflictingPrivateDns()) {
+            val warnCard = makeCard(p).apply {
+                background = roundedRect(fillColor = p.dangerBg, strokeColor = p.dangerBorder, radiusDp = 16)
+            }
+            warnCard.addView(
+                TextView(this).apply {
+                    text = t(
+                        "שים לב: מוגדר Private DNS חיצוני במכשיר שעוקף את חוקי שומר+. לחץ כאן והעבר ל«כבוי».",
+                        "Heads up: Custom Private DNS is enabled and bypasses Shomer+ rules. Tap to set it to Off.",
+                    )
+                    textSize = 13f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(p.dangerText)
+                    setPadding(0, 0, 0, dp(10))
+                },
+            )
+            warnCard.addView(
+                makeSecondaryButton(t("פתח הגדרות DNS", "Open DNS Settings"), p) {
+                    openPrivateDnsSettings()
+                },
+            )
+            rootContainer.addView(warnCard, lpWithBottomMargin(14))
+        }
+
+        // MIUI / Samsung Battery Survival 1-Tap Helper
+        if (vpnLive && !isBatteryOptimizationIgnored()) {
+            val batCard = makeCard(p)
+            batCard.addView(
+                TextView(this).apply {
+                    text = t(
+                        "לשמירה על הגנה רציפה ברקע (במיוחד ב-Xiaomi / Poco / Samsung), מומלץ לאשר עבודה ללא הגבלת סוללה.",
+                        "For uninterrupted background protection (Xiaomi / Poco / Samsung), allow unrestricted battery.",
+                    )
+                    textSize = 12.5f
+                    setTextColor(p.textMuted)
+                    setPadding(0, 0, 0, dp(10))
+                },
+            )
+            batCard.addView(
+                makeSecondaryButton(t("אשר עבודה רציפה ברקע", "Allow Unrestricted Background"), p) {
+                    requestIgnoreBatteryOptimizations()
+                },
+            )
+            rootContainer.addView(batCard, lpWithBottomMargin(14))
+        }
+
         // 2. Simple, Quiet Summary Card (only 3 human-readable rows, zero technical clutter)
         val summaryCard = makeCard(p)
         summaryCard.addView(
@@ -930,6 +978,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDisconnectAndReset() {
+        if (prefs.lockMode != "unlocked" && prefs.latestRequestStatus != "approved") {
+            AlertDialog.Builder(this)
+                .setTitle(t("המכשיר נעול", "Device Locked"))
+                .setMessage(
+                    t(
+                        "מכשיר זה מוגן בנעילת שותף (${prefs.lockMode}). כדי לנתק או להסיר הגנה, שלח בקשת פתיחה למנהל החשבון או שחרר את הנעילה מהאתר.",
+                        "This device is protected by Guardian Lock. Submit an unlock request or disable lock from the web dashboard first.",
+                    ),
+                )
+                .setPositiveButton(t("שלח בקשת פתיחה", "Request Unlock")) { _, _ ->
+                    showUnlockRequestDialog()
+                }
+                .setNegativeButton(t("סגור", "Close"), null)
+                .show()
+            return
+        }
+
         AlertDialog.Builder(this)
             .setTitle(t("ניתוק ואיפוס חירום", "Emergency Reset"))
             .setMessage(t("פעולה זו תנתק את המכשיר מהחשבון ותפסיק את ההגנה המקומית.", "This disconnects the device and stops local protection."))
@@ -942,6 +1007,38 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(t("ביטול", "Cancel"), null)
             .show()
+    }
+
+    private fun hasConflictingPrivateDns(): Boolean {
+        return try {
+            val mode = Settings.Global.getString(contentResolver, "private_dns_mode")
+            mode.equals("hostname", ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isBatteryOptimizationIgnored(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun requestIgnoreBatteryOptimizations() {
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun isDeviceOwnerActive(): Boolean {
