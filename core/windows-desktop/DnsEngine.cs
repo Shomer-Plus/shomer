@@ -380,12 +380,22 @@ public sealed class DnsEngine : IDisposable
                 safeOn = _enforceSafeSearch;
                 level = _level;
             }
-            if (safeOn && qtype == 1 && SafeSearchVips.TryGetValue(domain, out var vip))
+            if (safeOn && SafeSearchVips.TryGetValue(domain, out var vip))
             {
-                byte[] ssResp = BuildARecordResponse(req, questionEnd, vip);
-                await SafeSendAsync(udp, ssResp, ep);
-                OnLog?.Invoke("sync", $"SAFESEARCH  {domain} -> {vip[0]}.{vip[1]}.{vip[2]}.{vip[3]}");
-                return;
+                if (qtype == 1)
+                {
+                    byte[] ssResp = BuildARecordResponse(req, questionEnd, vip);
+                    await SafeSendAsync(udp, ssResp, ep);
+                    OnLog?.Invoke("sync", $"SAFESEARCH  {domain} -> {vip[0]}.{vip[1]}.{vip[2]}.{vip[3]}");
+                    return;
+                }
+                if (qtype == 28 || qtype == 64 || qtype == 65)
+                {
+                    // Suppress AAAA / SVCB / HTTPS so IPv6 & QUIC cannot bypass SafeSearch VIP
+                    byte[] noData = BuildNoDataResponse(req, questionEnd);
+                    await SafeSendAsync(udp, noData, ep);
+                    return;
+                }
             }
 
             // Fast in-memory TTL cache hit (< 0.2ms)
@@ -430,12 +440,27 @@ public sealed class DnsEngine : IDisposable
         catch { }
     }
 
+    private static byte[] BuildNoDataResponse(byte[] req, int questionEnd)
+    {
+        int end = Math.Max(12, Math.Min(questionEnd, req.Length));
+        byte[] resp = new byte[end];
+        Buffer.BlockCopy(req, 0, resp, 0, end);
+        resp[2] = (byte)(0x80 | (req[2] & 0x01)); // QR=1, RD preserved
+        resp[3] = 0x80; // RA=1, NOERROR (RCODE=0), ANCOUNT=0
+        resp[4] = 0; resp[5] = (byte)(end > 12 ? 1 : 0);
+        for (int i = 6; i < 12; i++) resp[i] = 0;
+        return resp;
+    }
+
     private async Task<byte[]?> ForwardUpstreamAsync(byte[] req, string level, CancellationToken ct)
     {
-        // Direct IP DoH endpoints: zero DNS bootstrap loop & works through port-53 firewall!
-        string[] dohEndpoints = level == "basic"
-            ? ["https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query", "https://9.9.9.9/dns-query"]
-            : ["https://1.1.1.3/dns-query", "https://1.0.0.3/dns-query", "https://9.9.9.9/dns-query"];
+        // Direct IP Family-Safe DoH endpoints: zero DNS bootstrap loop & NEVER fail-open to 9.9.9.9/1.1.1.1!
+        string[] dohEndpoints =
+        [
+            "https://1.1.1.3/dns-query",
+            "https://1.0.0.3/dns-query",
+            "https://94.140.14.15/dns-query",
+        ];
 
         foreach (var endpoint in dohEndpoints)
         {
@@ -456,8 +481,8 @@ public sealed class DnsEngine : IDisposable
             catch { }
         }
 
-        // Last-resort direct UDP fallback (useful when running without port-53 firewall or if HTTPS is momentarily interrupted)
-        string fallbackIp = level == "basic" ? "1.1.1.1" : "1.1.1.3";
+        // Last-resort direct UDP fallback (strictly family-safe 1.1.1.3)
+        string fallbackIp = "1.1.1.3";
         try
         {
             using var fallbackUdp = new UdpClient();

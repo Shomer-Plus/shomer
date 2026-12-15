@@ -88,8 +88,11 @@ public static class InstallerOps
             "}; " +
             "Get-NetFirewallRule -DisplayName 'Shomer-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
             "New-NetFirewallRule -DisplayName 'Shomer-Block-DoT-853' -Direction Outbound -Protocol TCP -RemotePort 853 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
+            "New-NetFirewallRule -DisplayName 'Shomer-Block-DoQ-UDP853' -Direction Outbound -Protocol UDP -RemotePort 853 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
             "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-UDP53' -Direction Outbound -Protocol UDP -RemotePort 53 -RemoteAddress 0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
             "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-TCP53' -Direction Outbound -Protocol TCP -RemotePort 53 -RemoteAddress 0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
+            "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-IPv6-UDP53' -Direction Outbound -Protocol UDP -RemotePort 53 -RemoteAddress 2000::/3,fc00::/7,fe80::/10 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
+            "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-IPv6-TCP53' -Direction Outbound -Protocol TCP -RemotePort 53 -RemoteAddress 2000::/3,fc00::/7,fe80::/10 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
             "ipconfig /flushdns | Out-Null";
 
         RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{lockScript}\"");
