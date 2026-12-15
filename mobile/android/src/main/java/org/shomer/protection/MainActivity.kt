@@ -16,6 +16,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -51,6 +54,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootContainer: LinearLayout
     private var statusBanner: TextView? = null
     private var isBusy: Boolean = false
+    private var pairingTab: Int = 0 // 0 = Pairing Code, 1 = Account Sign In
+    private var showAdvancedServer: Boolean = false
+
+    private val isHe: Boolean
+        get() = prefs.isHebrew
+
+    private fun t(he: String, en: String): String = if (isHe) he else en
 
     private val periodicSyncRunnable = object : Runnable {
         override fun run() {
@@ -64,18 +74,23 @@ class MainActivity : AppCompatActivity() {
     private data class Palette(
         val bg: Int,
         val card: Int,
-        val cardBorder: Int,
+        val cardSubtle: Int,
+        val border: Int,
+        val borderStrong: Int,
         val inputBg: Int,
         val textPrimary: Int,
-        val textSecondary: Int,
-        val accent: Int,
-        val accentDark: Int,
+        val textMuted: Int,
+        val textDim: Int,
+        val brand: Int,
+        val brandLime: Int,
+        val brandSoft: Int,
+        val primaryBtnBg: Int,
+        val primaryBtnText: Int,
         val secondaryBtnBg: Int,
         val secondaryBtnText: Int,
         val dangerBg: Int,
+        val dangerBorder: Int,
         val dangerText: Int,
-        val badgeBg: Int,
-        val badgeText: Int,
     )
 
     private fun palette(): Palette {
@@ -83,54 +98,63 @@ class MainActivity : AppCompatActivity() {
         val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
         return if (isDark) {
             Palette(
-                bg = Color.parseColor("#0B0F14"),
-                card = Color.parseColor("#131A22"),
-                cardBorder = Color.parseColor("#243040"),
-                inputBg = Color.parseColor("#0F151C"),
-                textPrimary = Color.parseColor("#F1F5F9"),
-                textSecondary = Color.parseColor("#94A3B8"),
-                accent = Color.parseColor("#10B981"),
-                accentDark = Color.parseColor("#059669"),
-                secondaryBtnBg = Color.parseColor("#1E293B"),
+                bg = Color.parseColor("#070A0D"),
+                card = Color.parseColor("#0E1318"),
+                cardSubtle = Color.parseColor("#141B23"),
+                border = Color.parseColor("#1E2936"),
+                borderStrong = Color.parseColor("#2B3A4B"),
+                inputBg = Color.parseColor("#0A0E12"),
+                textPrimary = Color.parseColor("#F8FAFC"),
+                textMuted = Color.parseColor("#94A3B8"),
+                textDim = Color.parseColor("#64748B"),
+                brand = Color.parseColor("#10B981"),
+                brandLime = Color.parseColor("#A3E635"),
+                brandSoft = Color.parseColor("#0A2920"),
+                primaryBtnBg = Color.parseColor("#F8FAFC"),
+                primaryBtnText = Color.parseColor("#070A0D"),
+                secondaryBtnBg = Color.parseColor("#141B23"),
                 secondaryBtnText = Color.parseColor("#E2E8F0"),
-                dangerBg = Color.parseColor("#3B161C"),
+                dangerBg = Color.parseColor("#2A1215"),
+                dangerBorder = Color.parseColor("#7F1D1D"),
                 dangerText = Color.parseColor("#FCA5A5"),
-                badgeBg = Color.parseColor("#064E3B"),
-                badgeText = Color.parseColor("#6EE7B7"),
             )
         } else {
             Palette(
-                bg = Color.parseColor("#F7F8FA"),
+                bg = Color.parseColor("#F8FAFC"),
                 card = Color.parseColor("#FFFFFF"),
-                cardBorder = Color.parseColor("#E2E8F0"),
-                inputBg = Color.parseColor("#F8FAFC"),
+                cardSubtle = Color.parseColor("#F1F5F9"),
+                border = Color.parseColor("#E2E8F0"),
+                borderStrong = Color.parseColor("#CBD5E1"),
+                inputBg = Color.parseColor("#FFFFFF"),
                 textPrimary = Color.parseColor("#0F172A"),
-                textSecondary = Color.parseColor("#475569"),
-                accent = Color.parseColor("#059669"),
-                accentDark = Color.parseColor("#047857"),
+                textMuted = Color.parseColor("#475569"),
+                textDim = Color.parseColor("#64748B"),
+                brand = Color.parseColor("#059669"),
+                brandLime = Color.parseColor("#65A30D"),
+                brandSoft = Color.parseColor("#ECFDF5"),
+                primaryBtnBg = Color.parseColor("#0F172A"),
+                primaryBtnText = Color.parseColor("#FFFFFF"),
                 secondaryBtnBg = Color.parseColor("#F1F5F9"),
                 secondaryBtnText = Color.parseColor("#0F172A"),
                 dangerBg = Color.parseColor("#FEF2F2"),
+                dangerBorder = Color.parseColor("#FECACA"),
                 dangerText = Color.parseColor("#B91C1C"),
-                badgeBg = Color.parseColor("#D1FAE5"),
-                badgeText = Color.parseColor("#065F46"),
             )
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        supportActionBar?.hide()
         prefs = ShomerPrefs(this)
 
         rootScroll = ScrollView(this).apply {
             isFillViewport = true
-            layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         }
         rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = dp(20)
-            setPadding(pad, dp(24), pad, dp(32))
-            layoutDirection = View.LAYOUT_DIRECTION_LOCALE
+            setPadding(pad, dp(20), pad, dp(36))
         }
         rootScroll.addView(rootContainer)
         setContentView(rootScroll)
@@ -185,7 +209,7 @@ class MainActivity : AppCompatActivity() {
             val intent = Intent(this, ShomerVpnService::class.java)
             ContextCompat.startForegroundService(this, intent)
         } catch (_: Exception) {
-            // Do not crash if background start restrictions apply; notification updates on next foreground start.
+            // Safe fallback if background start restrictions apply
         }
     }
 
@@ -202,41 +226,67 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderScreen(statusMessage: String? = null, isError: Boolean = false) {
         val p = palette()
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        rootScroll.layoutDirection = dir
+        rootContainer.layoutDirection = dir
         rootScroll.setBackgroundColor(p.bg)
+        window.statusBarColor = p.bg
         rootContainer.removeAllViews()
 
-        // Brand Header
-        rootContainer.addView(
-            TextView(this).apply {
-                text = "שומר · Shomer"
-                textSize = 26f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(p.accent)
-            },
-        )
-        rootContainer.addView(
-            TextView(this).apply {
-                text = if (prefs.isPaired) {
-                    "הגנה פעילה ומסונכרנת · Connected Protection"
-                } else {
-                    "הגנת תוכן חכמה לאנדרואיד · Smart Content Protection"
-                }
-                textSize = 14f
-                setTextColor(p.textSecondary)
-                setPadding(0, dp(4), 0, dp(16))
-            },
-        )
+        // Top Bar: Brand "שומר+" + Sleek Language Toggle Pill
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            setPadding(0, dp(4), 0, dp(18))
+        }
+
+        val brandText = t("שומר+", "Shomer+")
+        val brandSpan = SpannableString(brandText).apply {
+            val plusIdx = brandText.indexOf('+')
+            if (plusIdx >= 0) {
+                setSpan(
+                    ForegroundColorSpan(p.brandLime),
+                    plusIdx,
+                    plusIdx + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        }
+        val brandView = TextView(this).apply {
+            text = brandSpan
+            textSize = 24f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        topBar.addView(brandView)
+
+        val langPill = TextView(this).apply {
+            text = if (isHe) "English" else "עברית"
+            textSize = 12.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textMuted)
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = roundedRect(fillColor = p.card, strokeColor = p.border, radiusDp = 20)
+            setOnClickListener {
+                prefs.isHebrew = !prefs.isHebrew
+                renderScreen()
+            }
+        }
+        topBar.addView(langPill)
+        rootContainer.addView(topBar)
 
         // Status / Error Banner
         val banner = TextView(this).apply {
             textSize = 13f
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             background = roundedRect(
-                fillColor = if (isError) p.dangerBg else p.badgeBg,
-                strokeColor = if (isError) p.dangerText else p.accent,
-                radiusDp = 12,
+                fillColor = if (isError) p.dangerBg else p.brandSoft,
+                strokeColor = if (isError) p.dangerBorder else p.brand,
+                radiusDp = 14,
             )
-            setTextColor(if (isError) p.dangerText else p.badgeText)
+            setTextColor(if (isError) p.dangerText else p.brand)
             visibility = if (statusMessage.isNullOrBlank()) View.GONE else View.VISIBLE
             text = statusMessage ?: ""
         }
@@ -254,170 +304,271 @@ class MainActivity : AppCompatActivity() {
         val p = palette()
         statusBanner?.apply {
             text = message
-            setTextColor(if (isError) p.dangerText else p.badgeText)
+            setTextColor(if (isError) p.dangerText else p.brand)
             background = roundedRect(
-                fillColor = if (isError) p.dangerBg else p.badgeBg,
-                strokeColor = if (isError) p.dangerText else p.accent,
-                radiusDp = 12,
+                fillColor = if (isError) p.dangerBg else p.brandSoft,
+                strokeColor = if (isError) p.dangerBorder else p.brand,
+                radiusDp = 14,
             )
             visibility = View.VISIBLE
         }
     }
 
     private fun renderPairingScreen(p: Palette) {
-        // Card 1: Server URL
-        val serverCard = makeCard(p)
-        serverCard.addView(sectionTitle("שרת בקרה · Control Plane Server", p))
-        val serverUrlInput = makeInput(
-            p = p,
-            hint = ShomerPrefs.DEFAULT_SERVER_URL,
-            initialText = prefs.serverUrl,
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-        )
-        serverCard.addView(serverUrlInput, lpWithBottomMargin(4))
-        serverCard.addView(
+        // Editorial Headline
+        rootContainer.addView(
             TextView(this).apply {
-                text = "ברירת מחדל: https://shomer-plus.onrender.com (או כתובת השרת המשפחתי שלך)"
-                textSize = 12f
-                setTextColor(p.textSecondary)
+                text = t("חיבור המכשיר להגנה", "Connect this device")
+                textSize = 22f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.textPrimary)
             },
+            lpWithBottomMargin(6),
         )
-        rootContainer.addView(serverCard, lpWithBottomMargin(14))
-
-        // Card 2: Pair with Code (SHMR-XXXX)
-        val codeCard = makeCard(p)
-        codeCard.addView(sectionTitle("חיבור עם קוד · Pair with Code", p))
-        codeCard.addView(
+        rootContainer.addView(
             TextView(this).apply {
-                text = "הזן את קוד החיבור מלוח הבקרה של שומר (לדוגמה: SHMR-7K4P)"
-                textSize = 13f
-                setTextColor(p.textSecondary)
-                setPadding(0, 0, 0, dp(10))
+                text = t(
+                    "חבר את הטלפון לחשבון שלך כדי להפעיל סינון מקומי, חסימת ערוצי וואטסאפ וסנכרון אוטומטי.",
+                    "Pair this phone to your account for on-device filtering, WhatsApp Channel Guard, and automatic sync.",
+                )
+                textSize = 13.5f
+                setTextColor(p.textMuted)
             },
+            lpWithBottomMargin(18),
         )
-        val codeInput = makeInput(
-            p = p,
-            hint = "SHMR-XXXX",
-            initialText = "",
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
-        )
-        codeCard.addView(codeInput, lpWithBottomMargin(12))
 
-        val pairCodeBtn = makePrimaryButton("חבר מכשיר · Pair Device", p) {
-            val server = serverUrlInput.text.toString().trim()
-            val code = codeInput.text.toString().trim()
-            if (code.isEmpty()) {
-                showBanner("נא להזין קוד חיבור (SHMR-XXXX) · Enter a pairing code", isError = true)
-                return@makePrimaryButton
-            }
-            performPairWithCode(server, code)
+        // Segmented Pill Switcher: Pairing Code | Account Login
+        val segContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = roundedRect(fillColor = p.cardSubtle, strokeColor = p.border, radiusDp = 14)
         }
-        codeCard.addView(pairCodeBtn)
-        rootContainer.addView(codeCard, lpWithBottomMargin(14))
-
-        // Card 3: Email & Password Login
-        val loginCard = makeCard(p)
-        loginCard.addView(sectionTitle("התחברות עם חשבון משפחתי · Family Sign In", p))
-        val emailInput = makeInput(
-            p = p,
-            hint = "Email (e.g. parent@example.com)",
-            initialText = "",
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-        )
-        loginCard.addView(emailInput, lpWithBottomMargin(10))
-
-        val passwordInput = makeInput(
-            p = p,
-            hint = "Password · סיסמה",
-            initialText = "",
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        )
-        loginCard.addView(passwordInput, lpWithBottomMargin(10))
-
-        val defaultDeviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
-        val deviceNameInput = makeInput(
-            p = p,
-            hint = "Device Name · שם המכשיר",
-            initialText = defaultDeviceName.ifBlank { "Android Device" },
-            inputType = InputType.TYPE_CLASS_TEXT,
-        )
-        loginCard.addView(deviceNameInput, lpWithBottomMargin(12))
-
-        val loginBtn = makeSecondaryButton("התחבר וחבר מכשיר · Sign In & Pair", p) {
-            val server = serverUrlInput.text.toString().trim()
-            val email = emailInput.text.toString().trim()
-            val password = passwordInput.text.toString()
-            val devName = deviceNameInput.text.toString().trim().ifBlank { "Android Device" }
-            if (email.isEmpty() || password.isEmpty()) {
-                showBanner("נא להזין אימייל וסיסמה · Email and password are required", isError = true)
-                return@makeSecondaryButton
+        fun makeSegTab(label: String, idx: Int): TextView = TextView(this).apply {
+            text = label
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, if (pairingTab == idx) Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (pairingTab == idx) p.textPrimary else p.textMuted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = if (pairingTab == idx) {
+                roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 10)
+            } else {
+                null
             }
-            performLoginAndPair(server, email, password, devName)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                pairingTab = idx
+                renderScreen()
+            }
         }
-        loginCard.addView(loginBtn)
-        rootContainer.addView(loginCard, lpWithBottomMargin(14))
+        segContainer.addView(makeSegTab(t("קוד חיבור", "Pairing Code"), 0))
+        segContainer.addView(makeSegTab(t("כניסה לחשבון", "Account Sign In"), 1))
+        rootContainer.addView(segContainer, lpWithBottomMargin(16))
+
+        // Main Pairing Card
+        val mainCard = makeCard(p)
+        var serverInputRef: EditText? = null
+
+        if (pairingTab == 0) {
+            mainCard.addView(sectionTitle(t("הזן קוד חיבור מהדשבורד", "Enter pairing code"), p))
+            mainCard.addView(
+                TextView(this).apply {
+                    text = t(
+                        "צור קוד חיבור בלוח הבקרה באתר (לדוגמה: SHMR-7K4P) והזן אותו כאן.",
+                        "Generate a pairing code in the web dashboard (e.g. SHMR-7K4P) and enter it below.",
+                    )
+                    textSize = 13f
+                    setTextColor(p.textMuted)
+                    setPadding(0, 0, 0, dp(12))
+                },
+            )
+            val codeInput = makeInput(
+                p = p,
+                hint = "SHMR-XXXX",
+                initialText = "",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
+            )
+            mainCard.addView(codeInput, lpWithBottomMargin(14))
+
+            mainCard.addView(
+                makePrimaryButton(t("חבר והפעל הגנה", "Pair & Activate"), p) {
+                    val server = serverInputRef?.text?.toString()?.trim().orEmpty().ifBlank { prefs.serverUrl }
+                    val code = codeInput.text.toString().trim()
+                    if (code.isEmpty()) {
+                        showBanner(t("נא להזין קוד חיבור תקין", "Please enter a pairing code"), isError = true)
+                        return@makePrimaryButton
+                    }
+                    performPairWithCode(server, code)
+                },
+            )
+        } else {
+            mainCard.addView(sectionTitle(t("התחברות עם אימייל וסיסמה", "Sign in with email & password"), p))
+            val emailInput = makeInput(
+                p = p,
+                hint = t("אימייל (לדוגמה: name@example.com)", "Email (e.g. name@example.com)"),
+                initialText = "",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            )
+            mainCard.addView(emailInput, lpWithBottomMargin(10))
+
+            val passwordInput = makeInput(
+                p = p,
+                hint = t("סיסמה", "Password"),
+                initialText = "",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            )
+            mainCard.addView(passwordInput, lpWithBottomMargin(10))
+
+            val defaultDeviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
+            val deviceNameInput = makeInput(
+                p = p,
+                hint = t("שם המכשיר", "Device name"),
+                initialText = defaultDeviceName.ifBlank { "Android" },
+                inputType = InputType.TYPE_CLASS_TEXT,
+            )
+            mainCard.addView(deviceNameInput, lpWithBottomMargin(14))
+
+            mainCard.addView(
+                makePrimaryButton(t("התחבר וחבר מכשיר", "Sign In & Pair"), p) {
+                    val server = serverInputRef?.text?.toString()?.trim().orEmpty().ifBlank { prefs.serverUrl }
+                    val email = emailInput.text.toString().trim()
+                    val password = passwordInput.text.toString()
+                    val devName = deviceNameInput.text.toString().trim().ifBlank { "Android" }
+                    if (email.isEmpty() || password.isEmpty()) {
+                        showBanner(t("נא להזין אימייל וסיסמה", "Email and password are required"), isError = true)
+                        return@makePrimaryButton
+                    }
+                    performLoginAndPair(server, email, password, devName)
+                },
+            )
+        }
+
+        // Collapsible Advanced Server Settings (clean by default!)
+        val advToggle = TextView(this).apply {
+            text = if (showAdvancedServer) {
+                t("▲ הסתר הגדרות שרת מתקדמות", "▲ Hide advanced server settings")
+            } else {
+                t("▼ הגדרות שרת מתקדמות", "▼ Advanced server settings")
+            }
+            textSize = 12f
+            setTextColor(p.textDim)
+            setPadding(0, dp(16), 0, dp(4))
+            setOnClickListener {
+                showAdvancedServer = !showAdvancedServer
+                renderScreen()
+            }
+        }
+        mainCard.addView(advToggle)
+
+        if (showAdvancedServer) {
+            val serverUrlInput = makeInput(
+                p = p,
+                hint = ShomerPrefs.DEFAULT_SERVER_URL,
+                initialText = prefs.serverUrl,
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            )
+            serverInputRef = serverUrlInput
+            mainCard.addView(serverUrlInput, lpWithTopMargin(8))
+        }
+
+        rootContainer.addView(mainCard, lpWithBottomMargin(16))
     }
 
     private fun renderDashboard(p: Palette) {
-        // Card 1: Live Policy Status
-        val statusCard = makeCard(p)
-        statusCard.addView(sectionTitle("סטטוס מכשיר · Device Status", p))
+        // Hero Protection Status Card
+        val heroCard = makeCard(p)
 
-        statusCard.addView(infoRow("מכשיר · Device", prefs.deviceName.ifBlank { "Android Device" }, p))
-        statusCard.addView(
-            infoRow(
-                "רמת הגנה · Protection Level",
-                formatPolicyLevel(prefs.policyLevel),
-                p,
-                highlight = true,
-            ),
+        val statusPill = TextView(this).apply {
+            text = t("● הגנה פעילה ומסונכרנת", "● Active & Synced")
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.brand)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundedRect(fillColor = p.brandSoft, strokeColor = p.brand, radiusDp = 20)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(12) }
+        }
+        heroCard.addView(statusPill)
+
+        heroCard.addView(
+            TextView(this).apply {
+                text = formatPolicyLevel(prefs.policyLevel)
+                textSize = 24f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+            },
         )
-        statusCard.addView(infoRow("גרסת מדיניות · Policy Version", "v${prefs.policyVersion}", p))
-        statusCard.addView(infoRow("סנכרון אחרון · Last Synced", formatTimestamp(prefs.lastSyncedAt), p))
-        statusCard.addView(
-            infoRow(
-                "חסימת ערוצי WhatsApp · Channel Guard",
+        heroCard.addView(
+            TextView(this).apply {
+                text = prefs.deviceName.ifBlank { t("מכשיר אנדרואיד", "Android Device") }
+                textSize = 14f
+                setTextColor(p.textMuted)
+                setPadding(0, dp(2), 0, dp(16))
+            },
+        )
+
+        // Clean Horizontal Key-Value Rows with Hairline Dividers
+        heroCard.addView(divider(p))
+        heroCard.addView(keyValueRow(t("גרסת מדיניות", "Policy Version"), "v${prefs.policyVersion}", p))
+        heroCard.addView(divider(p))
+        heroCard.addView(keyValueRow(t("סנכרון אחרון", "Last Synced"), formatTimestamp(prefs.lastSyncedAt), p))
+        heroCard.addView(divider(p))
+        heroCard.addView(
+            keyValueRow(
+                t("ערוצי WhatsApp", "WhatsApp Channels"),
                 buildChannelGuardSummary(),
                 p,
+                highlightValue = isChannelGuardServiceEnabled() || !prefs.blockWhatsAppChannels,
             ),
         )
-        statusCard.addView(
-            infoRow(
-                "חיפוש בטוח · SafeSearch",
-                if (prefs.enforceSafeSearch) "פעיל · Enabled" else "כבוי · Off",
+        heroCard.addView(divider(p))
+        heroCard.addView(
+            keyValueRow(
+                t("חיפוש בטוח", "SafeSearch"),
+                if (prefs.enforceSafeSearch) t("פעיל ✓", "Active ✓") else t("כבוי", "Off"),
                 p,
+                highlightValue = prefs.enforceSafeSearch,
             ),
         )
+
         if (prefs.latestRequestStatus.isNotBlank()) {
-            statusCard.addView(
-                infoRow(
-                    "בקשת שחרור אחרונה · Latest Request",
-                    "${prefs.latestRequestStatus.uppercase()} (${prefs.latestRequestReason})",
+            heroCard.addView(divider(p))
+            heroCard.addView(
+                keyValueRow(
+                    t("בקשה אחרונה", "Latest Request"),
+                    formatRequestStatus(prefs.latestRequestStatus),
                     p,
                 ),
             )
         }
 
-        val syncBtn = makePrimaryButton("סנכרן עכשיו · Sync Now", p) {
-            syncPolicy(silent = false)
-        }
-        statusCard.addView(syncBtn, lpWithTopMargin(12))
-        rootContainer.addView(statusCard, lpWithBottomMargin(14))
+        heroCard.addView(
+            makePrimaryButton(t("סנכרן מדיניות עכשיו", "Sync Policy Now"), p) {
+                syncPolicy(silent = false)
+            },
+            lpWithTopMargin(18),
+        )
+        rootContainer.addView(heroCard, lpWithBottomMargin(16))
 
-        // Card 2: Safe Android Protections (Private DNS + WhatsApp Channel Guard)
+        // Device Protections Card
         val guardCard = makeCard(p)
-        guardCard.addView(sectionTitle("הגנות אנדרואיד בטוחות · Android Protections", p))
+        guardCard.addView(sectionTitle(t("הגנות המכשיר", "Device Protections"), p))
         guardCard.addView(
             TextView(this).apply {
-                text = "שומר מגן על האינטרנט באמצעות Private DNS מובנה (ללא חסימת רשת) וחסימת ערוצי WhatsApp."
+                text = t(
+                    "סינון DNS מוצפן ומובנה במערכת ללא פגיעה במהירות הגלישה, לצד חסימת ערוצי וואטסאפ.",
+                    "Encrypted on-device Private DNS filtering with zero speed loss plus WhatsApp Channel Guard.",
+                )
                 textSize = 13f
-                setTextColor(p.textSecondary)
-                setPadding(0, 0, 0, dp(10))
+                setTextColor(p.textMuted)
+                setPadding(0, 0, 0, dp(14))
             },
         )
 
         guardCard.addView(
-            makePrimaryButton("הגדרות Private DNS · Open Private DNS Settings", p) {
+            makeSecondaryButton(t("הגדרת Private DNS במכשיר", "Configure Private DNS"), p) {
                 openPrivateDnsSettings()
             },
             lpWithBottomMargin(10),
@@ -425,9 +576,9 @@ class MainActivity : AppCompatActivity() {
 
         val channelGuardActive = isChannelGuardServiceEnabled()
         val channelBtnLabel = if (channelGuardActive) {
-            "חסימת ערוצי WhatsApp פעילה ✓ · Channel Guard Settings"
+            t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
         } else {
-            "הפעל חסימת ערוצי WhatsApp · Enable WhatsApp Channel Guard"
+            t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
         }
         guardCard.addView(
             makeSecondaryButton(channelBtnLabel, p) {
@@ -437,35 +588,38 @@ class MainActivity : AppCompatActivity() {
         )
 
         guardCard.addView(
-            makeSecondaryButton("בקשת שחרור · Request Unlock", p) {
+            makeSecondaryButton(t("שליחת בקשת פתיחה למנהל", "Request Unlock from Guardian"), p) {
                 showUnlockRequestDialog()
             },
         )
-        rootContainer.addView(guardCard, lpWithBottomMargin(14))
+        rootContainer.addView(guardCard, lpWithBottomMargin(16))
 
-        // Card 3: Emergency Reset / Disconnect
+        // Quiet Emergency Reset Section
         val resetCard = makeCard(p)
-        resetCard.addView(sectionTitle("איפוס וניתוק · Disconnect & Emergency Reset", p))
+        resetCard.addView(sectionTitle(t("חירום וניתוק", "Emergency & Disconnect"), p))
         resetCard.addView(
             TextView(this).apply {
-                text = "מנתק את המכשיר, מפסיק את השירות המקומי ומבטיח גישה מלאה לאינטרנט."
-                textSize = 12f
-                setTextColor(p.textSecondary)
-                setPadding(0, 0, 0, dp(10))
+                text = t(
+                    "במקרה חירום ניתן לנתק את המכשיר ולאפס את ההגנה המקומית בלחיצה אחת.",
+                    "In an emergency, disconnect this device and reset local protection in one tap.",
+                )
+                textSize = 12.5f
+                setTextColor(p.textDim)
+                setPadding(0, 0, 0, dp(12))
             },
         )
         resetCard.addView(
-            makeDangerButton("ניתוק / איפוס חירום · Disconnect / Emergency Reset", p) {
+            makeDangerButton(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), p) {
                 confirmDisconnectAndReset()
             },
         )
-        rootContainer.addView(resetCard, lpWithBottomMargin(14))
+        rootContainer.addView(resetCard)
     }
 
     private fun performPairWithCode(serverUrl: String, code: String) {
         if (isBusy) return
         isBusy = true
-        showBanner("מתחבר לשרת שומר... · Pairing device...")
+        showBanner(t("מתחבר לשרת שומר+...", "Connecting to Shomer+..."))
         ioExecutor.execute {
             try {
                 val result = ShomerApiClient.pairWithCode(serverUrl, code)
@@ -473,14 +627,14 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     isBusy = false
                     startSafeProtectionService()
-                    renderScreen("המכשיר חובר בהצלחה! · Paired ${result.deviceName}")
+                    renderScreen(t("המכשיר חובר בהצלחה!", "Device paired successfully!"))
                     mainHandler.removeCallbacks(periodicSyncRunnable)
                     mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
-                    showBanner("שגיאת חיבור: ${e.message ?: "Pairing failed"}", isError = true)
+                    showBanner(t("שגיאת חיבור: ${e.message ?: "נכשל"}", "Pairing failed: ${e.message ?: "Error"}"), isError = true)
                 }
             }
         }
@@ -494,7 +648,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (isBusy) return
         isBusy = true
-        showBanner("מתחבר לחשבון... · Signing in & pairing...")
+        showBanner(t("מתחבר לחשבון...", "Signing in & pairing..."))
         ioExecutor.execute {
             try {
                 val result = ShomerApiClient.loginAndPair(serverUrl, email, password, deviceName)
@@ -502,15 +656,14 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     isBusy = false
                     startSafeProtectionService()
-                    val familyLabel = result.familyName?.let { " ($it)" } ?: ""
-                    renderScreen("חובר בהצלחה$familyLabel · Paired ${result.deviceName}")
+                    renderScreen(t("המכשיר חובר בהצלחה!", "Paired ${result.deviceName}"))
                     mainHandler.removeCallbacks(periodicSyncRunnable)
                     mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
-                    showBanner("שגיאת התחברות: ${e.message ?: "Sign in failed"}", isError = true)
+                    showBanner(t("שגיאת התחברות: ${e.message ?: "נכשל"}", "Sign in failed: ${e.message ?: "Error"}"), isError = true)
                 }
             }
         }
@@ -520,7 +673,7 @@ class MainActivity : AppCompatActivity() {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
         if (!silent) {
-            showBanner("מסנכרן מדיניות... · Syncing policy...")
+            showBanner(t("מסנכרן מדיניות...", "Syncing policy..."))
         }
         val server = prefs.serverUrl
         val token = prefs.deviceToken
@@ -531,21 +684,21 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     isBusy = false
                     startSafeProtectionService()
-                    val msg = if (silent) null else "סונכרן בהצלחה (v${synced.policyVersion}) · Policy synced"
+                    val msg = if (silent) null else t("המדיניות סונכרנה בהצלחה (v${synced.policyVersion})", "Policy synced (v${synced.policyVersion})")
                     renderScreen(statusMessage = msg, isError = false)
                 }
             } catch (e: ShomerApiException) {
                 mainHandler.post {
                     isBusy = false
                     if (!silent) {
-                        showBanner("שגיאת סנכרון (${e.statusCode}): ${e.message}", isError = true)
+                        showBanner(t("שגיאת סנכרון (${e.statusCode})", "Sync error (${e.statusCode})"), isError = true)
                     }
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
                     if (!silent) {
-                        showBanner("שגיאת רשת: ${e.message ?: "Network error"}", isError = true)
+                        showBanner(t("שגיאת רשת — נסה שוב", "Network error — please retry"), isError = true)
                     }
                 }
             }
@@ -558,7 +711,7 @@ class MainActivity : AppCompatActivity() {
         clipboard?.setPrimaryClip(ClipData.newPlainText("Shomer Private DNS", dnsHost))
         Toast.makeText(
             this,
-            "הועתק ללוח: $dnsHost — בחר Private DNS והדבק",
+            t("הכתובת הועתקה: $dnsHost — הדבק ב-Private DNS", "Copied: $dnsHost — paste into Private DNS"),
             Toast.LENGTH_LONG,
         ).show()
         try {
@@ -571,7 +724,7 @@ class MainActivity : AppCompatActivity() {
     private fun openAccessibilitySettings() {
         Toast.makeText(
             this,
-            "הפעל את שומר (Shomer) ברשימת שירותי הנגישות · Enable Shomer Accessibility",
+            t("הפעל את שומר+ ברשימת שירותי הנגישות", "Enable Shomer+ under Accessibility Services"),
             Toast.LENGTH_LONG,
         ).show()
         try {
@@ -583,25 +736,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun showUnlockRequestDialog() {
         val input = EditText(this).apply {
-            hint = "סיבת הבקשה · Reason (e.g. Need app for work)"
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            hint = t("לדוגמה: צריך לפתוח אתר לעבודה", "e.g. Need work website unblocked")
+            setPadding(dp(18), dp(14), dp(18), dp(14))
         }
         AlertDialog.Builder(this)
-            .setTitle("בקשת שחרור · Request Unlock")
-            .setMessage("הבקשה תישלח למנהל המשפחה בלוח הבקרה של שומר.")
+            .setTitle(t("בקשת פתיחה / אישור", "Request Unlock"))
+            .setMessage(t("הבקשה תישלח ישירות ללוח הבקרה של מנהל החשבון.", "This request will appear in your guardian's Dashboard."))
             .setView(input)
-            .setPositiveButton("שלח · Submit") { _, _ ->
-                val reason = input.text.toString().trim().ifBlank { "Policy change request" }
+            .setPositiveButton(t("שלח בקשה", "Submit")) { _, _ ->
+                val reason = input.text.toString().trim().ifBlank { t("בקשת פתיחה", "Policy change request") }
                 submitUnlockRequest(reason)
             }
-            .setNegativeButton("ביטול · Cancel", null)
+            .setNegativeButton(t("ביטול", "Cancel"), null)
             .show()
     }
 
     private fun submitUnlockRequest(reason: String) {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
-        showBanner("שולח בקשה... · Submitting unlock request...")
+        showBanner(t("שולח בקשה...", "Submitting request..."))
         val server = prefs.serverUrl
         val token = prefs.deviceToken
         ioExecutor.execute {
@@ -611,12 +764,12 @@ class MainActivity : AppCompatActivity() {
                 prefs.latestRequestReason = created.reason
                 mainHandler.post {
                     isBusy = false
-                    renderScreen("הבקשה נשלחה להורה/מנהל · Unlock request submitted (${created.status})")
+                    renderScreen(t("הבקשה נשלחה בהצלחה למנהל החשבון", "Unlock request sent to guardian"))
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
-                    showBanner("שליחת הבקשה נכשלה: ${e.message}", isError = true)
+                    showBanner(t("שליחת הבקשה נכשלה", "Failed to submit request"), isError = true)
                 }
             }
         }
@@ -624,15 +777,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDisconnectAndReset() {
         AlertDialog.Builder(this)
-            .setTitle("ניתוק ואיפוס חירום · Emergency Reset")
-            .setMessage("פעולה זו תנתק את המכשיר מלוח הבקרה ותעצור את שירות שומר המקומי.")
-            .setPositiveButton("נתק ואפס · Reset") { _, _ ->
+            .setTitle(t("ניתוק ואיפוס חירום", "Emergency Reset"))
+            .setMessage(t("פעולה זו תנתק את המכשיר מהחשבון ותפסיק את ההגנה המקומית.", "This disconnects the device and stops local protection."))
+            .setPositiveButton(t("נתק ואפס", "Reset")) { _, _ ->
                 mainHandler.removeCallbacks(periodicSyncRunnable)
                 stopSafeProtectionService()
                 prefs.clearPairing()
-                renderScreen("המכשיר נותק והשירות אופס בהצלחה · Disconnected & reset")
+                renderScreen(t("המכשיר נותק והשירות אופס בהצלחה", "Disconnected & reset successfully"))
             }
-            .setNegativeButton("ביטול · Cancel", null)
+            .setNegativeButton(t("ביטול", "Cancel"), null)
             .show()
     }
 
@@ -650,61 +803,81 @@ class MainActivity : AppCompatActivity() {
         val policyOn = prefs.blockWhatsAppChannels
         val serviceOn = isChannelGuardServiceEnabled()
         return when {
-            !policyOn -> "כבוי במדיניות · Disabled by policy"
-            serviceOn -> "פעיל ומגן · Active ✓"
-            else -> "נדרש אישור נגישות · Enable Accessibility"
+            !policyOn -> t("כבוי", "Off")
+            serviceOn -> t("פעיל ומוגן ✓", "Active ✓")
+            else -> t("דרוש אישור נגישות", "Needs Accessibility")
         }
     }
 
     private fun formatPolicyLevel(level: String): String = when (level.lowercase(Locale.ROOT)) {
-        "kosher" -> "כשר · KOSHER"
-        "strict" -> "מחמיר · STRICT"
-        "family" -> "משפחתי · FAMILY"
-        "basic" -> "בסיסי · BASIC"
-        "custom" -> "מותאם · CUSTOM"
+        "kosher" -> t("עסקי כשר", "Kosher Business")
+        "strict" -> t("ילדים מחמיר", "Strict Kids")
+        "family" -> t("משפחה מוגנת", "Family Safe")
+        "basic" -> t("הגנה בסיסית", "Essential Safety")
+        "custom" -> t("מותאם אישית", "Custom Policy")
         else -> level.uppercase(Locale.ROOT)
     }
 
+    private fun formatRequestStatus(status: String): String = when (status.lowercase(Locale.ROOT)) {
+        "approved" -> t("אושרה ✓", "Approved ✓")
+        "denied" -> t("נדחתה", "Denied")
+        else -> t("ממתינה לאישור", "Pending")
+    }
+
     private fun formatTimestamp(epochMs: Long): String {
-        if (epochMs <= 0L) return "טרם סונכרן · Never"
-        val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
+        if (epochMs <= 0L) return t("טרם סונכרן", "Not synced yet")
+        val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         return fmt.format(Date(epochMs))
     }
 
-    // ---- Lightweight UI Builders ----
+    // ---- Flagship Shomer+ UI Builders ----
 
     private fun makeCard(p: Palette): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        val pad = dp(18)
+        val pad = dp(20)
         setPadding(pad, pad, pad, pad)
-        background = roundedRect(fillColor = p.card, strokeColor = p.cardBorder, radiusDp = 18)
+        background = roundedRect(fillColor = p.card, strokeColor = p.border, radiusDp = 20)
     }
 
     private fun sectionTitle(title: String, p: Palette): TextView = TextView(this).apply {
         text = title
-        textSize = 16f
+        textSize = 15.5f
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(p.textPrimary)
-        setPadding(0, 0, 0, dp(10))
+        setPadding(0, 0, 0, dp(8))
     }
 
-    private fun infoRow(label: String, value: String, p: Palette, highlight: Boolean = false): LinearLayout {
+    private fun divider(p: Palette): View = View(this).apply {
+        setBackgroundColor(p.border)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+    }
+
+    private fun keyValueRow(
+        label: String,
+        value: String,
+        p: Palette,
+        highlightValue: Boolean = false,
+    ): LinearLayout {
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, dp(8))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            setPadding(0, dp(11), 0, dp(11))
             addView(
                 TextView(this@MainActivity).apply {
                     text = label
-                    textSize = 12f
-                    setTextColor(p.textSecondary)
+                    textSize = 13.5f
+                    setTextColor(p.textMuted)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 },
             )
             addView(
                 TextView(this@MainActivity).apply {
                     text = value
-                    textSize = 15f
-                    setTypeface(typeface, if (highlight) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(if (highlight) p.accent else p.textPrimary)
+                    textSize = 13.5f
+                    setTypeface(typeface, if (highlightValue) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (highlightValue) p.brand else p.textPrimary)
                 },
             )
         }
@@ -719,11 +892,11 @@ class MainActivity : AppCompatActivity() {
         this.hint = hint
         setText(initialText)
         this.inputType = inputType
-        textSize = 15f
+        textSize = 14.5f
         setTextColor(p.textPrimary)
-        setHintTextColor(p.textSecondary)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        background = roundedRect(fillColor = p.inputBg, strokeColor = p.cardBorder, radiusDp = 12)
+        setHintTextColor(p.textDim)
+        setPadding(dp(14), dp(13), dp(14), dp(13))
+        background = roundedRect(fillColor = p.inputBg, strokeColor = p.borderStrong, radiusDp = 12)
         isSingleLine = true
     }
 
@@ -731,12 +904,12 @@ class MainActivity : AppCompatActivity() {
         Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 15f
+            textSize = 14.5f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(p.primaryBtnText)
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            background = roundedRect(fillColor = p.accent, strokeColor = p.accentDark, radiusDp = 24)
+            setPadding(dp(18), dp(13), dp(18), dp(13))
+            background = roundedRect(fillColor = p.primaryBtnBg, strokeColor = p.primaryBtnBg, radiusDp = 26)
             setOnClickListener { onClick() }
         }
 
@@ -744,12 +917,12 @@ class MainActivity : AppCompatActivity() {
         Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 14f
+            textSize = 13.5f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.secondaryBtnText)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = roundedRect(fillColor = p.secondaryBtnBg, strokeColor = p.cardBorder, radiusDp = 24)
+            background = roundedRect(fillColor = p.secondaryBtnBg, strokeColor = p.border, radiusDp = 14)
             setOnClickListener { onClick() }
         }
 
@@ -757,12 +930,12 @@ class MainActivity : AppCompatActivity() {
         Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 14f
+            textSize = 13.5f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.dangerText)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = roundedRect(fillColor = p.dangerBg, strokeColor = p.dangerText, radiusDp = 24)
+            background = roundedRect(fillColor = p.dangerBg, strokeColor = p.dangerBorder, radiusDp = 14)
             setOnClickListener { onClick() }
         }
 
