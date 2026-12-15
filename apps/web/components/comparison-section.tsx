@@ -31,10 +31,10 @@ const ROWS: ComparisonRow[] = [
     id: "privacy",
     labelHe: "פרטיות והיסטוריית גלישה",
     labelEn: "Privacy & history",
-    shomerHe: "נשארת רק על המכשיר — 0% בענן",
-    shomerEn: "Stays on your device — zero cloud logs",
+    shomerHe: "נשארת רק על המכשיר — אפס בענן",
+    shomerEn: "Stays on-device — zero cloud logs",
     commercialHe: "עוברת דרך שרתי החברה",
-    commercialEn: "Routed through company servers",
+    commercialEn: "Routed through third-party servers",
   },
   {
     id: "latency",
@@ -42,28 +42,28 @@ const ROWS: ComparisonRow[] = [
     labelEn: "Browsing speed",
     shomerHe: (
       <>
-        <span dir="ltr" className="inline-block">
+        <span dir="ltr" className="inline-block tabular-nums">
           &lt; 1ms
         </span>{" "}
-        סינון מקומי, בלי להאט
+        סינון מקומי, בלי האטה
       </>
     ),
     shomerEn: (
       <>
-        <span dir="ltr" className="inline-block">
+        <span dir="ltr" className="inline-block tabular-nums">
           &lt; 1ms
         </span>{" "}
         local filtering
       </>
     ),
-    commercialHe: "פרוקסי מרוחק ומאט",
+    commercialHe: "שרת פרוקסי שמאט את הגלישה",
     commercialEn: "Remote proxy hop",
   },
   {
     id: "safety",
     labelHe: "בטיחות רשת",
     labelEn: "Network safety",
-    shomerHe: "כפתור חירום שמחזיר הכל ברגע",
+    shomerHe: "כפתור חירום שמחזיר הכל בלחיצה",
     shomerEn: "1-click Emergency Reset & anti-lockout",
     commercialHe: "דורש פנייה לתמיכה",
     commercialEn: "Requires tech support",
@@ -124,11 +124,11 @@ export function ComparisonSection() {
           </h2>
           <p
             style={{ color: "var(--fg-muted)" }}
-            className="mx-auto mt-3 max-w-[520px] text-[15.5px] leading-relaxed"
+            className="mx-auto mt-3.5 max-w-[540px] text-[15.5px] leading-relaxed"
           >
             {isHe
-              ? "הגנה מודרנית שעובדת ישירות על המכשיר — בלי דמי מנוי, בלי שרתים מתווכים ובלי קופסאות שחורות."
-              : "Modern protection right on your device — no monthly fees, no middleman servers, and no black boxes."}
+              ? "הגנה מודרנית שרצה ישירות על המכשיר — בלי דמי מנוי, בלי שרתים בדרך ובלי קופסאות שחורות."
+              : "Modern protection that runs directly on your device — no monthly fees, no middleman servers, and no black boxes."}
           </p>
         </motion.div>
 
@@ -142,28 +142,32 @@ export function ComparisonSection() {
           {/* Header Row */}
           <div
             style={{ borderBottom: "1px solid var(--border)" }}
-            className="hidden md:grid md:grid-cols-[1.05fr_1.2fr_1fr]"
+            className="hidden md:grid md:grid-cols-[1.05fr_1.25fr_1fr]"
           >
             <div
               style={{ color: "var(--fg-dim)" }}
-              className="hidden items-center px-6 py-4 font-mono text-[11px] font-medium tracking-wider uppercase md:flex"
+              className="flex items-center px-6 py-4 font-mono text-[11px] font-medium tracking-wider uppercase"
             >
               {isHe ? "מה משווים" : "Feature"}
             </div>
             <div
               style={{
-                backgroundColor: "color-mix(in srgb, var(--brand) 7%, transparent)",
+                backgroundColor: "var(--brand-soft)",
                 borderInlineStart: "1px solid var(--border)",
+                boxShadow: "inset 0 2px 0 0 var(--brand)",
               }}
-              className="hidden items-center gap-2 px-6 py-4 md:flex"
+              className="flex items-center gap-2.5 px-6 py-4"
             >
               <span
-                style={{ backgroundColor: "var(--brand-plus)" }}
-                className="h-2 w-2 rounded-full shadow-[0_0_10px_rgba(163,230,53,0.65)]"
+                style={{
+                  backgroundColor: "var(--brand-plus)",
+                  boxShadow: "0 0 10px color-mix(in srgb, var(--brand-plus) 55%, transparent)",
+                }}
+                className="h-2 w-2 rounded-full"
               />
               <span
                 style={{ color: "var(--fg)" }}
-                className="font-display text-[14px] font-semibold tracking-[-0.01em]"
+                className="font-display text-[14.5px] font-semibold tracking-[-0.01em]"
               >
                 {isHe ? "שומר" : "Shomer"}
                 <span style={{ color: "var(--brand-plus)" }}>+</span>
@@ -174,7 +178,7 @@ export function ComparisonSection() {
                 color: "var(--fg-dim)",
                 borderInlineStart: "1px solid var(--border)",
               }}
-              className="hidden items-center px-6 py-4 text-[13.5px] font-medium md:flex"
+              className="flex items-center px-6 py-4 text-[13.5px] font-medium"
             >
               {isHe ? "סינון מסחרי רגיל" : "Commercial Filters"}
             </div>
@@ -193,7 +197,7 @@ export function ComparisonSection() {
                   delay: Math.min(idx * 0.05, 0.25),
                   ease: EASE_OUT,
                 }}
-                className="grid grid-cols-1 md:grid-cols-[1.05fr_1.2fr_1fr]"
+                className="grid grid-cols-1 transition-colors hover:bg-[var(--bg-subtle)] md:grid-cols-[1.05fr_1.25fr_1fr]"
               >
                 {/* Criterion */}
                 <div className="flex items-center px-5 pt-4 pb-2 md:px-6 md:py-4.5">
@@ -208,25 +212,26 @@ export function ComparisonSection() {
                 {/* Shomer+ Value */}
                 <div
                   style={{
-                    backgroundColor: "color-mix(in srgb, var(--brand) 5%, transparent)",
+                    backgroundColor: "color-mix(in srgb, var(--brand) 6%, transparent)",
                   }}
-                  className="flex items-center gap-2.5 px-5 py-2.5 md:border-s md:border-[var(--border)] md:px-6 md:py-4.5"
+                  className="flex items-center gap-3 px-5 py-3 md:border-s md:border-[var(--border)] md:px-6 md:py-4.5"
                 >
                   <span
                     style={{
                       backgroundColor: "var(--brand-soft)",
-                      color: "var(--ok)",
+                      color: "var(--brand)",
                     }}
                     className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
                   >
                     <Check className="h-3 w-3 stroke-[2.6]" />
                   </span>
-                  <div className="min-w-0 flex flex-col">
+                  <div className="flex min-w-0 flex-col">
                     <span
                       style={{ color: "var(--fg-dim)" }}
                       className="text-[11px] font-medium md:hidden"
                     >
-                      {isHe ? "שומר+" : "Shomer+"}
+                      {isHe ? "שומר" : "Shomer"}
+                      <span style={{ color: "var(--brand-plus)" }}>+</span>
                     </span>
                     <span
                       style={{ color: "var(--fg)" }}
@@ -238,7 +243,7 @@ export function ComparisonSection() {
                 </div>
 
                 {/* Commercial Filter Value */}
-                <div className="flex items-center gap-2.5 px-5 pt-2 pb-4 md:border-s md:border-[var(--border)] md:px-6 md:py-4.5">
+                <div className="flex items-center gap-3 px-5 pt-2.5 pb-4 md:border-s md:border-[var(--border)] md:px-6 md:py-4.5">
                   <span
                     style={{
                       backgroundColor: "var(--bg-subtle)",
@@ -248,7 +253,7 @@ export function ComparisonSection() {
                   >
                     <Minus className="h-3 w-3" />
                   </span>
-                  <div className="min-w-0 flex flex-col">
+                  <div className="flex min-w-0 flex-col">
                     <span
                       style={{ color: "var(--fg-dim)" }}
                       className="text-[11px] font-medium md:hidden"

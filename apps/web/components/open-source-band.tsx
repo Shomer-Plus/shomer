@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowUpRight, Check, Download, Shield } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
@@ -32,11 +33,11 @@ export function OpenSourceBand() {
     : [
         {
           lead: "Simple for anyone.",
-          body: "No technical background needed — download, pick your level, and you're protected.",
+          body: "No technical background needed — download, pick a level, and you're set.",
         },
         {
           lead: "Privacy stays home.",
-          body: "Your browsing history and searches never touch our servers. Everything stays on your device.",
+          body: "Browsing history and searches never touch our servers. Everything stays on your device.",
         },
         {
           lead: "Free, no strings attached.",
@@ -49,16 +50,16 @@ export function OpenSourceBand() {
         {
           step: "01",
           title: "מורידים למחשב או לטלפון",
-          desc: "מתקין קליל או פרופיל מהיר — מוכן בפחות מדקה.",
+          desc: "מתקין קליל או פרופיל מהיר — הכל מוכן בפחות מדקה.",
         },
         {
           step: "02",
           title: "בוחרים את רמת ההגנה",
-          desc: "מחליטים בקלות מה פתוח ומה חסום: אפליקציות, חיפוש ואתרים.",
+          desc: "מחליטים בפשטות מה פתוח ומה חסום: אפליקציות, חיפוש ואתרים.",
         },
         {
           step: "03",
-          title: "נועלים ושוכחים מזה",
+          title: "נועלים וממשיכים בשגרה",
           desc: "קוד שותף או השהיית זמן — ומכאן ההגנה עובדת בשקט ברקע.",
         },
       ]
@@ -71,11 +72,11 @@ export function OpenSourceBand() {
         {
           step: "02",
           title: "Choose your protection level",
-          desc: "Decide what stays open and what stays blocked: apps, search, and sites.",
+          desc: "Decide what stays open and what stays blocked across apps, search, and sites.",
         },
         {
           step: "03",
-          title: "Lock it and forget it",
+          title: "Lock it and move on",
           desc: "Set a Guardian PIN or Time-Delay — protection runs quietly from there.",
         },
       ];
@@ -117,11 +118,11 @@ export function OpenSourceBand() {
           </h2>
           <p
             style={{ color: "var(--fg-muted)" }}
-            className="mx-auto mt-3 max-w-[540px] text-[15px] leading-relaxed"
+            className="mx-auto mt-3.5 max-w-[540px] text-[15.5px] leading-relaxed"
           >
             {isHe
-              ? "הגנה מודרנית לבית שמכבדת את הפרטיות שלכם ונשארת בשליטתכם המלאה — מהדקה הראשונה."
-              : "Modern home protection that respects your privacy and stays under your control — from minute one."}
+              ? "הגנה מודרנית לבית שמכבדת את הפרטיות שלכם ומשאירה אתכם בשליטה מלאה — מהרגע הראשון."
+              : "Modern home protection that respects your privacy and keeps you in full control — from minute one."}
           </p>
         </motion.div>
 
@@ -133,50 +134,61 @@ export function OpenSourceBand() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.55, ease: EASE_OUT }}
-            className="astra-surface overflow-hidden"
+            className="astra-surface flex flex-col justify-between overflow-hidden"
           >
-            <div
-              dir="ltr"
-              style={{ borderBottom: "1px solid var(--border)" }}
-              className="relative flex items-center px-4 py-3.5"
-            >
-              <div className="flex items-center gap-1.5">
-                <span style={{ backgroundColor: "var(--dot)" }} className="h-2.5 w-2.5 rounded-full" />
-                <span style={{ backgroundColor: "var(--dot)" }} className="h-2.5 w-2.5 rounded-full" />
-                <span style={{ backgroundColor: "var(--dot)" }} className="h-2.5 w-2.5 rounded-full" />
-              </div>
-              <span
-                style={{ color: "var(--fg-dim)" }}
-                className="mx-auto font-mono text-[12px]"
+            <div>
+              <div
+                dir="ltr"
+                style={{
+                  borderBottom: "1px solid var(--border)",
+                  backgroundColor: "var(--bg-subtle)",
+                }}
+                className="relative flex items-center px-5 py-3.5"
               >
-                {isHe ? "התקנה ב-3 צעדים" : "3-Step Setup"}
-              </span>
-            </div>
+                <div className="flex items-center gap-1.5">
+                  <span style={{ backgroundColor: "var(--dot)" }} className="h-2.5 w-2.5 rounded-full" />
+                  <span style={{ backgroundColor: "var(--dot)" }} className="h-2.5 w-2.5 rounded-full" />
+                  <span style={{ backgroundColor: "var(--dot)" }} className="h-2.5 w-2.5 rounded-full" />
+                </div>
+                <span
+                  style={{ color: "var(--fg-dim)" }}
+                  className="mx-auto font-mono text-[12px] tracking-tight"
+                >
+                  {isHe ? "התקנה ב-3 צעדים" : "3-Step Setup"}
+                </span>
+              </div>
 
-            <div className="divide-y divide-[var(--border)] p-2 sm:p-4">
-              {steps.map((item) => (
-                <div key={item.step} className="flex items-start gap-4 px-4 py-4">
-                  <span
-                    dir="ltr"
-                    style={{
-                      color: "var(--brand)",
-                      borderColor: "var(--border)",
-                      backgroundColor: "var(--brand-soft)",
-                    }}
-                    className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[11px] font-semibold"
-                  >
-                    {item.step}
-                  </span>
-                  <div>
-                    <div style={{ color: "var(--fg)" }} className="text-[14px] font-medium">
-                      {item.title}
-                    </div>
-                    <div style={{ color: "var(--fg-muted)" }} className="mt-1 text-[13px] leading-relaxed">
-                      {item.desc}
+              <div className="divide-y divide-[var(--border)] px-3 py-2 sm:px-5 sm:py-3">
+                {steps.map((item) => (
+                  <div key={item.step} className="flex items-start gap-4 px-3 py-5">
+                    <span
+                      dir="ltr"
+                      style={{
+                        color: "var(--brand)",
+                        borderColor: "color-mix(in srgb, var(--brand) 22%, transparent)",
+                        backgroundColor: "var(--brand-soft)",
+                      }}
+                      className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[11px] font-semibold"
+                    >
+                      {item.step}
+                    </span>
+                    <div>
+                      <div
+                        style={{ color: "var(--fg)" }}
+                        className="text-[15px] font-semibold tracking-[-0.01em]"
+                      >
+                        {item.title}
+                      </div>
+                      <div
+                        style={{ color: "var(--fg-muted)" }}
+                        className="mt-1 text-[13.5px] leading-relaxed"
+                      >
+                        {item.desc}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </motion.div>
 
@@ -189,31 +201,47 @@ export function OpenSourceBand() {
             className="astra-surface flex flex-col justify-between gap-8 p-7 sm:p-8"
           >
             <div>
-              <div className="mb-5 flex items-center gap-2.5">
+              <div className="mb-6 flex items-center gap-3">
                 <span
                   style={{
                     backgroundColor: "var(--brand-soft)",
                     color: "var(--brand)",
+                    borderColor: "color-mix(in srgb, var(--brand) 20%, transparent)",
                   }}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border"
                 >
                   <Shield className="h-4 w-4" />
                 </span>
                 <span
                   style={{ color: "var(--fg)" }}
-                  className="font-display text-[15px] font-semibold"
+                  className="font-display text-[16px] font-semibold tracking-[-0.01em]"
                 >
-                  {isHe ? "ההתחייבות של שומר" : "The Shomer Promise"}
+                  {isHe ? (
+                    <>
+                      ההתחייבות של שומר
+                      <span style={{ color: "var(--brand-plus)" }}>+</span>
+                    </>
+                  ) : (
+                    <>
+                      The Shomer
+                      <span style={{ color: "var(--brand-plus)" }}>+</span> Promise
+                    </>
+                  )}
                 </span>
               </div>
 
-              <ul className="space-y-4">
+              <ul className="space-y-4.5">
                 {points.map((pt) => (
-                  <li key={pt.lead} className="flex items-start gap-2.5 text-[15px] leading-relaxed">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0"
-                      style={{ color: "var(--ok)" }}
-                    />
+                  <li key={pt.lead} className="flex items-start gap-3 text-[14.5px] leading-relaxed">
+                    <span
+                      style={{
+                        backgroundColor: "var(--brand-soft)",
+                        color: "var(--brand)",
+                      }}
+                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                    >
+                      <Check className="h-3 w-3 stroke-[2.6]" />
+                    </span>
                     <span style={{ color: "var(--fg-muted)" }}>
                       <strong style={{ color: "var(--fg)" }} className="font-semibold">
                         {pt.lead}
@@ -225,14 +253,17 @@ export function OpenSourceBand() {
               </ul>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border)] pt-6">
-              <a
+            <div
+              style={{ borderTop: "1px solid var(--border)" }}
+              className="flex flex-wrap items-center justify-end gap-3 pt-6"
+            >
+              <Link
                 href="/dashboard"
                 className="t3-btn-ghost inline-flex items-center gap-1.5 px-4 py-2.5 text-[14px]"
               >
                 <span>{isHe ? "החשבון המשפחתי" : "Open Dashboard"}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
+              </Link>
 
               {osName === "Windows" ? (
                 <a

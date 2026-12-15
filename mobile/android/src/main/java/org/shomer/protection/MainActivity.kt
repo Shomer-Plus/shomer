@@ -1,6 +1,7 @@
 package org.shomer.protection
 
 import android.Manifest
+import android.app.admin.DevicePolicyManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -31,6 +32,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.shomer.android.ChannelGuardService
 import org.shomer.android.ShomerVpnService
 import java.text.SimpleDateFormat
@@ -72,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private data class Palette(
+        val isDark: Boolean,
         val bg: Int,
         val card: Int,
         val cardSubtle: Int,
@@ -98,6 +101,7 @@ class MainActivity : AppCompatActivity() {
         val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
         return if (isDark) {
             Palette(
+                isDark = true,
                 bg = Color.parseColor("#070A0D"),
                 card = Color.parseColor("#0E1318"),
                 cardSubtle = Color.parseColor("#141B23"),
@@ -120,6 +124,7 @@ class MainActivity : AppCompatActivity() {
             )
         } else {
             Palette(
+                isDark = false,
                 bg = Color.parseColor("#F8FAFC"),
                 card = Color.parseColor("#FFFFFF"),
                 cardSubtle = Color.parseColor("#F1F5F9"),
@@ -150,6 +155,7 @@ class MainActivity : AppCompatActivity() {
 
         rootScroll = ScrollView(this).apply {
             isFillViewport = true
+            fitsSystemWindows = true
         }
         rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -231,6 +237,11 @@ class MainActivity : AppCompatActivity() {
         rootContainer.layoutDirection = dir
         rootScroll.setBackgroundColor(p.bg)
         window.statusBarColor = p.bg
+        window.navigationBarColor = p.bg
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !p.isDark
+            isAppearanceLightNavigationBars = !p.isDark
+        }
         rootContainer.removeAllViews()
 
         // Top Bar: Brand "שומר+" + Sleek Language Toggle Pill
@@ -477,20 +488,47 @@ class MainActivity : AppCompatActivity() {
     private fun renderDashboard(p: Palette) {
         // Hero Protection Status Card
         val heroCard = makeCard(p)
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+
+        val pillRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(12) }
+        }
 
         val statusPill = TextView(this).apply {
             text = t("● הגנה פעילה ומסונכרנת", "● Active & Synced")
             textSize = 12f
+            textDirection = txtDir
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.brand)
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = roundedRect(fillColor = p.brandSoft, strokeColor = p.brand, radiusDp = 20)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
         }
-        heroCard.addView(statusPill)
+        pillRow.addView(statusPill)
+
+        if (isDeviceOwnerActive()) {
+            val ownerPill = TextView(this).apply {
+                text = t("Device Owner פעיל ✓", "Device Owner Active ✓")
+                textSize = 11.5f
+                textDirection = txtDir
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.brand)
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = roundedRect(fillColor = p.cardSubtle, strokeColor = p.borderStrong, radiusDp = 20)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginStart = dp(8) }
+            }
+            pillRow.addView(ownerPill)
+        }
+        heroCard.addView(pillRow)
 
         heroCard.addView(
             TextView(this).apply {
@@ -789,6 +827,15 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun isDeviceOwnerActive(): Boolean {
+        return try {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            dpm?.isDeviceOwnerApp(packageName) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun isChannelGuardServiceEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(
             contentResolver,
@@ -868,6 +915,7 @@ class MainActivity : AppCompatActivity() {
                 TextView(this@MainActivity).apply {
                     text = label
                     textSize = 13.5f
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                     setTextColor(p.textMuted)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 },
@@ -876,8 +924,13 @@ class MainActivity : AppCompatActivity() {
                 TextView(this@MainActivity).apply {
                     text = value
                     textSize = 13.5f
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_END
                     setTypeface(typeface, if (highlightValue) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(if (highlightValue) p.brand else p.textPrimary)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginStart = dp(12) }
                 },
             )
         }
@@ -893,6 +946,8 @@ class MainActivity : AppCompatActivity() {
         setText(initialText)
         this.inputType = inputType
         textSize = 14.5f
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
         setTextColor(p.textPrimary)
         setHintTextColor(p.textDim)
         setPadding(dp(14), dp(13), dp(14), dp(13))
