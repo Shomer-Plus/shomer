@@ -55,6 +55,11 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   keywords: [...SEO_KEYWORDS],
   alternates: buildAlternates("/"),
+  verification: {
+    google:
+      process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() ||
+      "XVtzMWX2WHxHbRHZVr8I7fLsL9jtx2LqcoWIVEd3M_s",
+  },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
