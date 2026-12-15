@@ -182,6 +182,7 @@ export function PlatformsStrip() {
         >
           {PLATFORMS.map((p, idx) => {
             const isSelected = selected === p.id;
+            const isOrphanLast = idx === PLATFORMS.length - 1;
             return (
               <button
                 key={p.id}
@@ -191,25 +192,25 @@ export function PlatformsStrip() {
                   backgroundColor: isSelected ? "var(--bg-subtle)" : "transparent",
                   borderColor: "var(--border)",
                 }}
-                className={`flex items-center gap-3 px-5 py-5 text-start transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer ${
+                className={`flex items-center gap-2.5 px-3.5 py-4 text-start transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer sm:gap-3 sm:px-5 sm:py-5 ${
                   idx > 0 ? "border-t sm:border-t-0 lg:border-s" : ""
-                }`}
+                } ${isOrphanLast ? "col-span-2 sm:col-span-1" : ""}`}
               >
                 <PlatformBrandIcon
                   platform={p.id}
-                  className="h-6 w-6 shrink-0"
+                  className="h-5 w-5 shrink-0 sm:h-6 sm:w-6"
                   style={{ color: isSelected ? "var(--brand)" : "var(--fg-muted)" }}
                 />
                 <div className="min-w-0">
                   <div
                     style={{ color: "var(--fg)" }}
-                    className="truncate text-[14px] font-medium"
+                    className="text-[13.5px] font-medium sm:truncate sm:text-[14px]"
                   >
                     {p.name}
                   </div>
                   <div
                     style={{ color: "var(--fg-dim)" }}
-                    className="truncate text-[11px]"
+                    className="text-[11px] leading-snug sm:truncate"
                   >
                     {isHe ? p.subHe : p.subEn}
                   </div>

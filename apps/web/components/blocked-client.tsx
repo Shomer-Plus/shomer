@@ -60,7 +60,7 @@ export function BlockedClient() {
               color: "var(--fg)",
               borderColor: "var(--border)",
             }}
-            className="mx-auto mt-3 inline-block rounded-full border px-4 py-1 font-mono text-[13px]"
+            className="mx-auto mt-3 inline-block max-w-full break-all rounded-full border px-4 py-1 font-mono text-[13px]"
           >
             {domain}
           </div>
@@ -116,8 +116,8 @@ export function BlockedClient() {
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={
                   isHe
-                    ? "הסבר קצר למנהל החשבון (למשל: אתר ספק לעבודה)..."
-                    : "Brief reason for your guardian (e.g. work vendor portal)..."
+                    ? "למה צריך לפתוח את האתר? (למשל: עבודה)"
+                    : "Reason for unblocking (e.g. work portal)..."
                 }
                 className="shomer-input w-full px-4 py-2.5 text-start text-[13.5px]"
               />

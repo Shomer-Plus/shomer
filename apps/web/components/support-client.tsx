@@ -76,11 +76,11 @@ export function SupportClient() {
     <div dir={dir} className="grid min-h-[calc(100vh-64px)] lg:grid-cols-2">
       {/* Editorial Mission Side — matches flagship AuthGate & Landing Hero DNA */}
       <div
-        className="relative flex flex-col justify-between overflow-hidden px-6 py-14 sm:px-14 lg:px-20 lg:py-20"
+        className="relative flex flex-col justify-between overflow-hidden border-b px-6 py-14 sm:px-14 lg:border-b-0 lg:border-e lg:px-20 lg:py-20"
         style={{
           background:
             "radial-gradient(ellipse 75% 55% at 50% 0%, rgba(16, 185, 129, 0.13) 0%, rgba(163, 230, 53, 0.04) 45%, transparent 75%)",
-          borderInlineEnd: "1px solid var(--border)",
+          borderColor: "var(--border)",
         }}
       >
         <div className="mx-auto w-full max-w-[480px] lg:mx-0">

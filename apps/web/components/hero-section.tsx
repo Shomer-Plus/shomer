@@ -57,7 +57,7 @@ export function HeroSection() {
               שומר
               <span
                 style={{
-                  color: "#a3e635",
+                  color: "var(--brand-plus)",
                   textShadow: "0 0 32px rgba(163, 230, 53, 0.35)",
                 }}
               >
@@ -69,7 +69,7 @@ export function HeroSection() {
               Shomer
               <span
                 style={{
-                  color: "#a3e635",
+                  color: "var(--brand-plus)",
                   textShadow: "0 0 32px rgba(163, 230, 53, 0.35)",
                 }}
               >
