@@ -92,11 +92,8 @@ export function ProtectionProfileBar({
         )}
       </div>
 
-      {/* Sleek Segmented Pill Strip */}
-      <div
-        className="grid grid-cols-2 gap-1 rounded-2xl p-1 sm:grid-cols-4"
-        style={{ backgroundColor: "var(--bg-subtle)" }}
-      >
+      {/* Distinct Radio Selection Cards (NOT pill tabs — completely separate visual hierarchy) */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {PROTECTION_PROFILES.map((profile) => {
           const isActive = activePreset === profile.id;
           return (
@@ -104,17 +101,35 @@ export function ProtectionProfileBar({
               key={profile.id}
               type="button"
               onClick={() => onSelectPreset(profile.id)}
-              className="flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all cursor-pointer"
+              className="flex items-start justify-between gap-3 rounded-2xl border p-4 text-start transition-all cursor-pointer"
               style={{
-                backgroundColor: isActive ? "var(--bg-elev)" : "transparent",
-                color: isActive ? "var(--fg)" : "var(--fg-muted)",
-                boxShadow: isActive ? "0 1px 3px rgba(0, 0, 0, 0.12)" : "none",
+                backgroundColor: isActive ? "var(--brand-soft)" : "var(--bg-card)",
+                borderColor: isActive ? "var(--brand)" : "var(--border)",
               }}
             >
-              {isActive && (
-                <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--brand)" }} />
-              )}
-              <span className="truncate">{isHe ? profile.labelHe : profile.labelEn}</span>
+              <div className="min-w-0 space-y-1">
+                <div
+                  className="text-[14px] font-semibold tracking-tight"
+                  style={{ color: "var(--fg)" }}
+                >
+                  {isHe ? profile.labelHe : profile.labelEn}
+                </div>
+                <p
+                  className="text-[12px] leading-relaxed"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  {isHe ? profile.descriptionHe : profile.descriptionEn}
+                </p>
+              </div>
+              <span
+                className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors"
+                style={{
+                  borderColor: isActive ? "var(--brand)" : "var(--border-strong)",
+                  backgroundColor: isActive ? "var(--brand)" : "transparent",
+                }}
+              >
+                {isActive && <Check className="h-3 w-3 text-white stroke-[3]" />}
+              </span>
             </button>
           );
         })}
