@@ -95,7 +95,14 @@ public sealed class DnsEngine : IDisposable
     public bool IsRunning => _udp is not null && ListeningPort > 0;
     public event Action<string, string>? OnLog;
 
-    private static string NormalizeDomain(string raw)
+    private static readonly HashSet<string> CriticalRecoveryDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "shomer-plus.onrender.com",
+        "shomer.app",
+        "www.shomer.app",
+    };
+
+    internal static string NormalizeDomain(string raw)
     {
         string d = (raw ?? "").Trim().ToLowerInvariant();
         if (d.StartsWith("https://")) d = d[8..];
@@ -172,6 +179,8 @@ public sealed class DnsEngine : IDisposable
 
         if (st.BlockGoogleImages)
         {
+            list.Add("images.google.com");
+            list.Add("images.google.co.il");
             list.Add("encrypted-tbn0.gstatic.com");
             list.Add("encrypted-tbn1.gstatic.com");
             list.Add("encrypted-tbn2.gstatic.com");
@@ -184,8 +193,8 @@ public sealed class DnsEngine : IDisposable
             list.Add(d);
         }
 
-        // Custom allowlist ALWAYS overrides blocklist
-        var allow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Custom allowlist ALWAYS overrides blocklist, and Shomer+ recovery hosts are NEVER blockable
+        var allow = new HashSet<string>(CriticalRecoveryDomains, StringComparer.OrdinalIgnoreCase);
         if (st.CustomAllowlist is not null)
         {
             foreach (var raw in st.CustomAllowlist)
@@ -193,6 +202,10 @@ public sealed class DnsEngine : IDisposable
                 var d = NormalizeDomain(raw);
                 if (!string.IsNullOrEmpty(d)) allow.Add(d);
             }
+        }
+        foreach (var critical in CriticalRecoveryDomains)
+        {
+            list.Remove(critical);
         }
 
         lock (_lock)
@@ -238,8 +251,22 @@ public sealed class DnsEngine : IDisposable
 
     public void Start(bool tryPort53)
     {
-        Stop();
         int[] ports = tryPort53 ? [53, 15353, 15354, 15355] : [15353, 15354, 15355, 15356];
+        StartOnCandidatePorts(ports);
+    }
+
+    internal void StartOnPort(int port)
+    {
+        if (port < 1024 || port > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(port), "Test port must be an unprivileged port (>= 1024).");
+        }
+        StartOnCandidatePorts([port, port + 1, port + 2]);
+    }
+
+    private void StartOnCandidatePorts(int[] ports)
+    {
+        Stop();
         foreach (int p in ports)
         {
             UdpClient? candidate = null;
@@ -366,7 +393,7 @@ public sealed class DnsEngine : IDisposable
 
             if (IsBlocked(domain))
             {
-                byte[] nx = BuildNxDomain(req);
+                byte[] nx = BuildNxDomain(req, questionEnd);
                 await SafeSendAsync(udp, nx, ep);
                 OnLog?.Invoke("blocked", $"BLOCKED  {domain}");
                 return;
@@ -610,34 +637,49 @@ public sealed class DnsEngine : IDisposable
         return false;
     }
 
-    private bool IsBlocked(string domain)
+    internal bool IsBlocked(string domain)
     {
         if (string.IsNullOrEmpty(domain)) return false;
+        string clean = NormalizeDomain(domain);
+        if (string.IsNullOrEmpty(clean)) return false;
+        if (CriticalRecoveryDomains.Contains(clean)) return false;
         lock (_lock)
         {
             // Custom allowlist ALWAYS overrides blocklist
-            if (MatchesDomainSet(domain, _allowed)) return false;
-            return MatchesDomainSet(domain, _blocked);
+            if (MatchesDomainSet(clean, _allowed)) return false;
+            return MatchesDomainSet(clean, _blocked);
         }
     }
 
-    private static (string domain, ushort qtype, int questionEnd) ParseQuestion(byte[] buf)
+    internal static (string domain, ushort qtype, int questionEnd) ParseQuestion(byte[] buf)
     {
         if (buf.Length < 17) return ("", 0, buf.Length);
+        // Reject DNS responses (QR bit == 1) and zero-question packets
+        if ((buf[2] & 0x80) != 0) return ("", 0, buf.Length);
+        int qdCount = (buf[4] << 8) | buf[5];
+        if (qdCount < 1) return ("", 0, buf.Length);
+
         int i = 12;
         var sb = new StringBuilder();
-        while (i < buf.Length)
+        int guard = 0;
+        while (i < buf.Length && guard < 128)
         {
+            guard++;
             int len = buf[i++];
-            if (len == 0) break;
-            if (i + len > buf.Length) break;
+            if (len == 0)
+            {
+                if (i + 4 > buf.Length) return ("", 0, buf.Length);
+                ushort qtype = (ushort)((buf[i] << 8) | buf[i + 1]);
+                return (sb.ToString().ToLowerInvariant(), qtype, i + 4);
+            }
+            // Reject DNS compression pointers (top 2 bits != 0) in Question section
+            if ((len & 0xC0) != 0) return ("", 0, buf.Length);
+            if (i + len > buf.Length) return ("", 0, buf.Length);
             if (sb.Length > 0) sb.Append('.');
             sb.Append(Encoding.ASCII.GetString(buf, i, len));
             i += len;
         }
-        ushort qtype = (i + 2 <= buf.Length) ? (ushort)((buf[i] << 8) | buf[i + 1]) : (ushort)0;
-        int end = Math.Min(i + 4, buf.Length);
-        return (sb.ToString().ToLowerInvariant(), qtype, end);
+        return ("", 0, buf.Length);
     }
 
     public static byte[] BuildDnsAQuery(string domain)
@@ -654,18 +696,22 @@ public sealed class DnsEngine : IDisposable
         return ms.ToArray();
     }
 
-    private static byte[] BuildNxDomain(byte[] req)
+    internal static byte[] BuildNxDomain(byte[] req, int questionEnd = -1)
     {
-        var resp = (byte[])req.Clone();
-        if (resp.Length >= 4)
+        int len = questionEnd >= 12 && questionEnd <= req.Length ? questionEnd : req.Length;
+        var resp = new byte[len];
+        Array.Copy(req, 0, resp, 0, len);
+        if (resp.Length >= 12)
         {
             resp[2] = (byte)(resp[2] | 0x80);
             resp[3] = (byte)((resp[3] & 0xF0) | 0x83);
+            resp[4] = 0; resp[5] = (byte)(len > 12 ? 1 : 0);
+            for (int i = 6; i < 12; i++) resp[i] = 0;
         }
         return resp;
     }
 
-    private static byte[] BuildServFail(byte[] req)
+    internal static byte[] BuildServFail(byte[] req)
     {
         var resp = (byte[])req.Clone();
         if (resp.Length >= 4)
@@ -676,7 +722,7 @@ public sealed class DnsEngine : IDisposable
         return resp;
     }
 
-    private static byte[] BuildARecordResponse(byte[] req, int questionEnd, byte[] ipv4)
+    internal static byte[] BuildARecordResponse(byte[] req, int questionEnd, byte[] ipv4)
     {
         using var ms = new MemoryStream();
         ms.Write(req, 0, questionEnd);
