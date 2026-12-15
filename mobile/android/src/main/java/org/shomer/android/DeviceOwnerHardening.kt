@@ -45,9 +45,16 @@ object DeviceOwnerHardening {
         val admin = adminComponent(context)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, privateDnsHost)
                 dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    dpm.setAlwaysOnVpnPackage(admin, context.packageName, false)
+                } catch (_: Exception) {
+                    // Fallback if VPN consent not yet bound
+                }
+            }
+            dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             dpm.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
             dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
@@ -77,6 +84,13 @@ object DeviceOwnerHardening {
                 dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 dpm.setGlobalPrivateDnsModeOpportunistic(admin)
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    dpm.setAlwaysOnVpnPackage(admin, null, false)
+                } catch (_: Exception) {
+                }
+            }
+            dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)

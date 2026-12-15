@@ -82,6 +82,18 @@ export function isScheduleActiveAt(rule: ScheduleRule, at: Date): boolean {
   const prevDay = (day + 6) % 7;
   const currentMin = at.getHours() * 60 + at.getMinutes();
 
+  // Continuous multi-day Shabbat window (Friday startTime -> Saturday endTime)
+  if (
+    rule.id === "shabbat_quiet" &&
+    rule.days.length === 2 &&
+    rule.days.includes(5) &&
+    rule.days.includes(6)
+  ) {
+    if (day === 5) return currentMin >= startMin;
+    if (day === 6) return currentMin < endMin;
+    return false;
+  }
+
   if (startMin < endMin) {
     // Same-day window (e.g., 08:00 -> 15:00)
     return rule.days.includes(day) && currentMin >= startMin && currentMin < endMin;

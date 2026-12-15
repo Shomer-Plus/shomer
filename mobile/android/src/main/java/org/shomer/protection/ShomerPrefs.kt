@@ -33,7 +33,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_UPSTREAM_DNS = "upstream_dns"
         private const val KEY_BLOCKED_COUNT = "blocked_count"
 
-        val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "1.0.0.3", "9.9.9.9")
+        val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
         val DEFAULT_CHANNEL_GUARD_LABELS: Set<String> = setOf(
             "Channels",

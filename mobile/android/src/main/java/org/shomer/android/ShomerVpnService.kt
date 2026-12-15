@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -18,25 +19,29 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Shomer+ On-Device Local DNS-Only VPN Filter Service with 15-Second Background Auto-Sync.
+ * Shomer+ Hardened Dual-Stack (IPv4 + IPv6) Local DNS-Only VPN Service.
  *
- * ANTI-LOCKOUT ARCHITECTURE:
- * 1. Routes ONLY the single virtual DNS IP (`10.215.173.2/32`) through the TUN interface.
- *    All regular web/app traffic (HTTP/HTTPS/WhatsApp/Waze) bypasses the TUN at native speed.
- * 2. Calls `addDisallowedApplication(packageName)` so Shomer+'s own background sync and
- *    upstream DNS sockets never loop back into the VPN.
- * 3. Runs a lightweight background policy sync every 15 seconds (even when the app UI is
- *    closed!). Whenever policyVersion or blockedDomains changes, it immediately reloads
- *    rules and refreshes the TUN interface so Android flushes stale DNS caches.
- * 4. Every allowed DNS query is forwarded via a `protect()`ed UDP socket with automatic
- *    multi-upstream failover (`1.1.1.3` -> `1.0.0.3` -> `9.9.9.9`).
+ * HARDENING GUARANTEES:
+ * 1. Dual-Stack IPv4 + IPv6 TUN DNS (`10.215.173.2/32` & `fd73:686f:6d65:72::2/128`) — eliminates
+ *    IPv6 cellular/Wi-Fi DNS leaks on Israeli & global carriers.
+ * 2. Sinkholes hardcoded public DNS/DoH IPs (`8.8.8.8`, `1.1.1.1`, `9.9.9.9`, etc.) while
+ *    Shomer+'s own `protect()`ed upstream sockets (`1.1.1.3`, `94.140.14.15`, `185.228.168.168`)
+ *    bypass TUN cleanly.
+ * 3. Enforces local SafeSearch VIPs (Google, Bing, YouTube Restricted) + suppresses Type 64/65
+ *    (SVCB/HTTPS) + clamps upstream DNS TTL to 30 seconds.
+ * 4. 15-second background auto-sync with automatic TUN refresh + `vpnSessionId` write guard +
+ *    bounded thread pool + `startForegroundCompat` on every start path.
  */
 class ShomerVpnService : VpnService() {
 
@@ -44,10 +49,31 @@ class ShomerVpnService : VpnService() {
         private const val TAG = "ShomerVpnService"
         private const val CHANNEL_ID = "shomer_protection_status"
         private const val NOTIFICATION_ID = 1001
-        private const val VIRTUAL_VPN_ADDRESS = "10.215.173.1"
-        private const val VIRTUAL_DNS_SERVER = "10.215.173.2"
-        private const val UPSTREAM_TIMEOUT_MS = 1800
+
+        private const val VIRTUAL_IPV4_ADDR = "10.215.173.1"
+        private const val VIRTUAL_IPV4_DNS = "10.215.173.2"
+        private const val VIRTUAL_IPV6_ADDR = "fd73:686f:6d65:72::1"
+        private const val VIRTUAL_IPV6_DNS = "fd73:686f:6d65:72::2"
+
+        private val VIRTUAL_IPV4_DNS_BYTES = byteArrayOf(10, 215.toByte(), 173.toByte(), 2)
+        private val VIRTUAL_IPV6_DNS_BYTES = byteArrayOf(
+            0xfd.toByte(), 0x73, 0x68, 0x6f, 0x6d, 0x65, 0x72, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
+        )
+
+        // Sinkhole routes for hardcoded public DNS / DoH resolvers (never includes 1.1.1.3 / 94.140.14.15 / 185.228.168.168)
+        private val SINKHOLE_PUBLIC_DNS_IPV4 = listOf(
+            "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112",
+            "208.67.222.222", "208.67.220.220",
+        )
+        private val SINKHOLE_PUBLIC_DNS_IPV6 = listOf(
+            "2001:4860:4860::8888", "2001:4860:4860::8844",
+            "2606:4700:4700::1111", "2606:4700:4700::1001",
+        )
+
+        private const val UPSTREAM_TIMEOUT_MS = 1500
         private const val BACKGROUND_SYNC_INTERVAL_SEC = 15L
+        private const val MAX_DNS_TTL_SECONDS = 30
 
         const val ACTION_START = "org.shomer.android.ACTION_START_PROTECTION"
         const val ACTION_STOP = "org.shomer.android.ACTION_STOP_PROTECTION"
@@ -60,6 +86,8 @@ class ShomerVpnService : VpnService() {
     }
 
     private val running = AtomicBoolean(false)
+    private val vpnSessionId = AtomicLong(0L)
+    private val pendingBlockedDelta = AtomicInteger(0)
     private val tunWriteLock = Any()
     private val vpnLifecycleLock = Any()
 
@@ -79,9 +107,19 @@ class ShomerVpnService : VpnService() {
     private var upstreamServers: List<String> = ShomerPrefs.DEFAULT_UPSTREAM_DNS
 
     @Volatile
+    private var enforceSafeSearch: Boolean = true
+
+    @Volatile
+    private var criticalServerHost: String = "shomer-plus.onrender.com"
+
+    @Volatile
     private var lastAppliedPolicyVersion: Int = -1
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always satisfy Android 12-15 Foreground Service contract on every start path
+        ensureNotificationChannel()
+        startForegroundCompat(buildNotification(vpnLive = isVpnActive))
+
         when (intent?.action) {
             ACTION_STOP -> {
                 stopProtection()
@@ -102,8 +140,6 @@ class ShomerVpnService : VpnService() {
         }
 
         reloadPolicyFromPrefs()
-        ensureNotificationChannel()
-        startForegroundCompat(buildNotification(vpnLive = isVpnActive))
         ensureBackgroundSyncScheduler()
 
         if (prepare(this) == null) {
@@ -117,13 +153,23 @@ class ShomerVpnService : VpnService() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep VPN protection alive when user swipes the app away from Recents
+        if (ShomerPrefs(this).isPaired && prepare(this) == null && !isVpnActive) {
+            startLocalDnsVpn()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onRevoke() {
         Log.w(TAG, "VPN permission revoked by system/user — tearing down cleanly.")
+        flushBlockedCounter()
         stopProtection()
         super.onRevoke()
     }
 
     override fun onDestroy() {
+        flushBlockedCounter()
         stopBackgroundSyncScheduler()
         teardownVpn()
         super.onDestroy()
@@ -153,7 +199,19 @@ class ShomerVpnService : VpnService() {
         }
     }
 
+    private fun flushBlockedCounter() {
+        val delta = pendingBlockedDelta.getAndSet(0)
+        if (delta > 0) {
+            try {
+                val prefs = ShomerPrefs(this)
+                prefs.blockedCount = prefs.blockedCount + delta
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun syncPolicyInBackground() {
+        flushBlockedCounter()
         try {
             val prefs = ShomerPrefs(this)
             if (!prefs.isPaired) return
@@ -161,32 +219,36 @@ class ShomerVpnService : VpnService() {
             val synced = ShomerApiClient.fetchPolicy(prefs.serverUrl, prefs.deviceToken)
             val prevBlocked = blockedDomains
             val prevAllowed = allowedDomains
+            val prevSafeSearch = enforceSafeSearch
             val prevVersion = lastAppliedPolicyVersion
 
             prefs.savePolicySync(synced)
-            val newBlocked = synced.blockedDomains.toSet()
-            val newAllowed = synced.allowedDomains.toSet()
+            val newBlocked = DnsPacketProcessor.normalizeDomainSet(synced.blockedDomains.toSet())
+            val newAllowed = DnsPacketProcessor.normalizeDomainSet(synced.allowedDomains.toSet())
             val newUpstreams = synced.upstreamDns.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
+            val newSafeSearch = synced.policy.enforceSafeSearch
 
             val policyChanged =
                 synced.policyVersion != prevVersion ||
                     newBlocked != prevBlocked ||
                     newAllowed != prevAllowed ||
+                    newSafeSearch != prevSafeSearch ||
                     newUpstreams != upstreamServers
 
             blockedDomains = newBlocked
             allowedDomains = newAllowed
             upstreamServers = newUpstreams
+            enforceSafeSearch = newSafeSearch
+            criticalServerHost = extractHost(prefs.serverUrl)
             lastAppliedPolicyVersion = synced.policyVersion
 
             if (policyChanged) {
                 Log.i(
                     TAG,
-                    "Background sync applied new policy v${synced.policyVersion} (${synced.policy.level}): " +
-                        "${newBlocked.size} blocked, ${newAllowed.size} allowed",
+                    "Background sync applied policy v${synced.policyVersion} (${synced.policy.level}): " +
+                        "${newBlocked.size} blocked, safeSearch=$newSafeSearch",
                 )
                 if (isVpnActive) {
-                    // Refresh TUN interface so Android immediately invalidates cached DNS entries
                     restartLocalDnsVpn()
                 } else {
                     updateForegroundNotification()
@@ -199,27 +261,34 @@ class ShomerVpnService : VpnService() {
 
     private fun reloadPolicyFromPrefs(): Boolean {
         val prefs = ShomerPrefs(this)
-        val newBlocked = prefs.blockedDomains
-        val newAllowed = prefs.allowedDomains
+        val newBlocked = DnsPacketProcessor.normalizeDomainSet(prefs.blockedDomains)
+        val newAllowed = DnsPacketProcessor.normalizeDomainSet(prefs.allowedDomains)
         val newUpstreams = prefs.upstreamDns
+        val newSafeSearch = prefs.enforceSafeSearch
         val newVersion = prefs.policyVersion
 
         val changed =
             newVersion != lastAppliedPolicyVersion ||
                 newBlocked != blockedDomains ||
                 newAllowed != allowedDomains ||
+                newSafeSearch != enforceSafeSearch ||
                 newUpstreams != upstreamServers
 
         blockedDomains = newBlocked
         allowedDomains = newAllowed
         upstreamServers = newUpstreams
+        enforceSafeSearch = newSafeSearch
+        criticalServerHost = extractHost(prefs.serverUrl)
         lastAppliedPolicyVersion = newVersion
-
-        Log.i(
-            TAG,
-            "Loaded DNS policy v$newVersion: ${blockedDomains.size} blocked, ${allowedDomains.size} allowed",
-        )
         return changed
+    }
+
+    private fun extractHost(url: String): String {
+        return try {
+            Uri.parse(url).host?.lowercase()?.takeIf { it.isNotBlank() } ?: "shomer-plus.onrender.com"
+        } catch (_: Exception) {
+            "shomer-plus.onrender.com"
+        }
     }
 
     private fun restartLocalDnsVpn() {
@@ -247,9 +316,25 @@ class ShomerVpnService : VpnService() {
             val builder = Builder()
                 .setSession("Shomer+ Protection")
                 .setMtu(1500)
-                .addAddress(VIRTUAL_VPN_ADDRESS, 32)
-                .addDnsServer(VIRTUAL_DNS_SERVER)
-                .addRoute(VIRTUAL_DNS_SERVER, 32)
+                // Dual-stack IPv4 + IPv6 local DNS (eliminates IPv6 cellular/Wi-Fi DNS leaks)
+                .addAddress(VIRTUAL_IPV4_ADDR, 32)
+                .addDnsServer(VIRTUAL_IPV4_DNS)
+                .addRoute(VIRTUAL_IPV4_DNS, 32)
+                .addAddress(VIRTUAL_IPV6_ADDR, 128)
+                .addDnsServer(VIRTUAL_IPV6_DNS)
+                .addRoute(VIRTUAL_IPV6_DNS, 128)
+
+            // Sinkhole hardcoded public DNS/DoH resolver IPs so bypass attempts are dropped
+            for (ip in SINKHOLE_PUBLIC_DNS_IPV4) {
+                try { builder.addRoute(ip, 32) } catch (_: Exception) {}
+            }
+            for (ip6 in SINKHOLE_PUBLIC_DNS_IPV6) {
+                try { builder.addRoute(ip6, 128) } catch (_: Exception) {}
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                builder.setMetered(false)
+            }
 
             try {
                 builder.addDisallowedApplication(packageName)
@@ -265,35 +350,46 @@ class ShomerVpnService : VpnService() {
                 return
             }
 
+            val session = vpnSessionId.incrementAndGet()
             vpnInterface = pfd
             running.set(true)
             isVpnActive = true
-            workerPool = Executors.newFixedThreadPool(8)
+            workerPool = ThreadPoolExecutor(
+                8,
+                24,
+                30L,
+                TimeUnit.SECONDS,
+                ArrayBlockingQueue(64),
+                ThreadPoolExecutor.DiscardOldestPolicy(),
+            )
 
             updateForegroundNotification()
 
-            val thread = Thread({ runPacketLoop(pfd) }, "ShomerDnsVpnLoop")
+            val thread = Thread({ runPacketLoop(pfd, session) }, "ShomerDnsVpnLoop-$session")
             thread.isDaemon = true
             readerThread = thread
             thread.start()
 
-            Log.i(TAG, "Shomer+ Local DNS VPN started cleanly (${blockedDomains.size} blocked domains).")
+            Log.i(
+                TAG,
+                "Shomer+ Dual-Stack DNS VPN active (session=$session, blocked=${blockedDomains.size}, safeSearch=$enforceSafeSearch)",
+            )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to establish local DNS VPN: ${e.message}", e)
             teardownVpn()
         }
     }
 
-    private fun runPacketLoop(pfd: ParcelFileDescriptor) {
+    private fun runPacketLoop(pfd: ParcelFileDescriptor, sessionId: Long) {
         val input = FileInputStream(pfd.fileDescriptor)
         val output = FileOutputStream(pfd.fileDescriptor)
         val buffer = ByteArray(32767)
 
-        while (running.get()) {
+        while (running.get() && vpnSessionId.get() == sessionId) {
             val bytesRead = try {
                 input.read(buffer)
             } catch (e: Exception) {
-                if (running.get()) {
+                if (running.get() && vpnSessionId.get() == sessionId) {
                     Log.w(TAG, "TUN read ended: ${e.message}")
                 }
                 break
@@ -303,35 +399,59 @@ class ShomerVpnService : VpnService() {
             val packetCopy = buffer.copyOf(bytesRead)
             val pool = workerPool ?: break
             try {
-                pool.execute { handlePacket(packetCopy, bytesRead, output) }
+                pool.execute { handlePacket(packetCopy, bytesRead, output, sessionId) }
             } catch (_: Exception) {
                 break
             }
         }
     }
 
-    private fun handlePacket(packet: ByteArray, length: Int, tunOut: FileOutputStream) {
-        val req = DnsPacketProcessor.parseIpv4UdpDnsRequest(packet, length) ?: return
+    private fun handlePacket(
+        packet: ByteArray,
+        length: Int,
+        tunOut: FileOutputStream,
+        sessionId: Long,
+    ) {
+        val req = DnsPacketProcessor.parseUdpDnsRequest(packet, length) ?: return
+
+        // Drop sinkholed public DNS bypass attempts (only answer queries aimed at our virtual DNS IPs)
+        val isToVirtualDns = if (req.isIpv6) {
+            req.dstIp.contentEquals(VIRTUAL_IPV6_DNS_BYTES)
+        } else {
+            req.dstIp.contentEquals(VIRTUAL_IPV4_DNS_BYTES)
+        }
+        if (!isToVirtualDns) return
 
         val isBlocked = DnsPacketProcessor.shouldBlockDomain(
             rawDomain = req.qname,
-            blockedDomains = blockedDomains,
-            allowedDomains = allowedDomains,
+            normalizedBlocked = blockedDomains,
+            normalizedAllowed = allowedDomains,
+            criticalServerHost = criticalServerHost,
         )
 
         val dnsResponse: ByteArray = if (isBlocked) {
-            try {
-                ShomerPrefs(this).incrementBlockedCount()
-            } catch (_: Exception) {
-            }
+            pendingBlockedDelta.incrementAndGet()
             DnsPacketProcessor.buildNxDomainDnsPayload(req.dnsPayload, req.questionEndOffset)
         } else {
-            forwardDnsToUpstream(req.dnsPayload) ?: return
+            val safeSearchPayload = DnsPacketProcessor.buildSafeSearchDnsPayloadOrNull(
+                req = req,
+                enforceSafeSearch = enforceSafeSearch,
+                ttlSeconds = MAX_DNS_TTL_SECONDS,
+            )
+            if (safeSearchPayload != null) {
+                safeSearchPayload
+            } else {
+                val upstream = forwardDnsToUpstream(req.dnsPayload) ?: return
+                DnsPacketProcessor.clampDnsResponseTtl(upstream, MAX_DNS_TTL_SECONDS)
+            }
         }
 
-        val responsePacket = DnsPacketProcessor.buildIpv4UdpResponsePacket(req, dnsResponse)
+        // Prevent >1500 MTU silent kernel drops on oversized DNS responses
+        if (dnsResponse.size > 1440) return
+
+        val responsePacket = DnsPacketProcessor.buildUdpResponsePacket(req, dnsResponse)
         synchronized(tunWriteLock) {
-            if (!running.get()) return
+            if (!running.get() || vpnSessionId.get() != sessionId) return
             try {
                 tunOut.write(responsePacket)
             } catch (e: Exception) {
@@ -346,26 +466,19 @@ class ShomerVpnService : VpnService() {
             var socket: DatagramSocket? = null
             try {
                 socket = DatagramSocket()
-                if (!protect(socket)) {
-                    Log.w(TAG, "protect(socket) returned false for upstream $serverIp")
-                    continue
-                }
+                if (!protect(socket)) continue
                 socket.soTimeout = UPSTREAM_TIMEOUT_MS
                 val addr = InetAddress.getByName(serverIp)
-                val sendPacket = DatagramPacket(queryPayload, queryPayload.size, addr, 53)
-                socket.send(sendPacket)
+                socket.send(DatagramPacket(queryPayload, queryPayload.size, addr, 53))
 
-                val recvBuf = ByteArray(4096)
+                val recvBuf = ByteArray(2048)
                 val recvPacket = DatagramPacket(recvBuf, recvBuf.size)
                 socket.receive(recvPacket)
                 return recvBuf.copyOf(recvPacket.length)
             } catch (_: Exception) {
-                // Failover to next upstream DNS server
+                // Failover to next family-safe upstream
             } finally {
-                try {
-                    socket?.close()
-                } catch (_: Exception) {
-                }
+                try { socket?.close() } catch (_: Exception) {}
             }
         }
         return null
@@ -374,20 +487,12 @@ class ShomerVpnService : VpnService() {
     private fun teardownVpn() {
         running.set(false)
         isVpnActive = false
-        try {
-            vpnInterface?.close()
-        } catch (_: Exception) {
-        }
+        vpnSessionId.incrementAndGet()
+        try { vpnInterface?.close() } catch (_: Exception) {}
         vpnInterface = null
-        try {
-            workerPool?.shutdownNow()
-        } catch (_: Exception) {
-        }
+        try { workerPool?.shutdownNow() } catch (_: Exception) {}
         workerPool = null
-        try {
-            readerThread?.interrupt()
-        } catch (_: Exception) {
-        }
+        try { readerThread?.interrupt() } catch (_: Exception) {}
         readerThread = null
     }
 
@@ -446,31 +551,15 @@ class ShomerVpnService : VpnService() {
         val pendingIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags)
 
         val title = if (vpnLive) {
-            if (prefs.isHebrew) {
-                "שומר+ פעיל · ${formatLevelHe(prefs.policyLevel)}"
-            } else {
-                "Shomer+ Active · ${prefs.policyLevel.uppercase()}"
-            }
+            if (prefs.isHebrew) "שומר+ פעיל · ${formatLevelHe(prefs.policyLevel)}" else "Shomer+ Active · ${prefs.policyLevel.uppercase()}"
         } else {
-            if (prefs.isHebrew) {
-                "שומר+ ממתין להפעלה"
-            } else {
-                "Shomer+ Waiting for Activation"
-            }
+            if (prefs.isHebrew) "שומר+ ממתין להפעלה" else "Shomer+ Waiting for Activation"
         }
 
         val subtitle = if (vpnLive) {
-            if (prefs.isHebrew) {
-                "המכשיר מוגן ומתעדכן אוטומטית מהאתר"
-            } else {
-                "Device protected & auto-syncing from dashboard"
-            }
+            if (prefs.isHebrew) "המכשיר מוגן (IPv4+IPv6) ומתעדכן אוטומטית מהאתר" else "Protected (IPv4+IPv6) & auto-syncing from dashboard"
         } else {
-            if (prefs.isHebrew) {
-                "פתח את שומר+ ולחץ «הפעל הגנה עכשיו»"
-            } else {
-                "Open Shomer+ and tap Activate Protection"
-            }
+            if (prefs.isHebrew) "פתח את שומר+ ולחץ «הפעל הגנה עכשיו»" else "Open Shomer+ and tap Activate Protection"
         }
 
         return Notification.Builder(this, CHANNEL_ID)

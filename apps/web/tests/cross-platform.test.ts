@@ -170,11 +170,12 @@ describe("Linux systemd-resolved DoT script builder", () => {
     expect(script).toContain("set -euo pipefail");
     expect(script).not.toContain("\r");
 
-    // systemd-resolved drop-in with Cloudflare Family DoT + fallback
+    // systemd-resolved drop-in with Cloudflare Family IPv4+IPv6 DoT + global routing + fallback
     expect(script).toContain('CONF_DIR="/etc/systemd/resolved.conf.d"');
     expect(script).toContain('CONF_FILE="${CONF_DIR}/99-shomer.conf"');
-    expect(script).toContain('PRIMARY_DNS="1.1.1.3#family.cloudflare-dns.com"');
-    expect(script).toContain('FALLBACK_DNS="1.0.0.3#family.cloudflare-dns.com"');
+    expect(script).toContain('PRIMARY_DNS="1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com"');
+    expect(script).toContain('FALLBACK_DNS="1.0.0.3#family.cloudflare-dns.com 2606:4700:4700::1003#family.cloudflare-dns.com"');
+    expect(script).toContain("Domains=~.");
     expect(script).toContain("DNSOverTLS=yes");
     expect(script).toContain("if ! systemctl restart systemd-resolved; then reset_dns; exit 1; fi");
     expect(script).toContain("systemctl restart systemd-resolved || true");
@@ -193,21 +194,22 @@ describe("Linux systemd-resolved DoT script builder", () => {
     expect(script).toContain('rm -f "$CONF_FILE"');
     expect(script).toContain("resolvectl flush-caches");
 
-    // Valid custom blocklist sanitized into hosts block; invalid domains dropped
+    // Valid custom blocklist sanitized into IPv4 + IPv6 hosts block; invalid domains dropped
     expect(script).toContain("0.0.0.0 blocked-example.com");
+    expect(script).toContain(":: blocked-example.com");
     expect(script).not.toContain("invalid domain!");
     expect(script).not.toContain("0.0.0.0 ..");
     expect(script).not.toContain("0.0.0.0 .com");
     expect(script).not.toContain("0.0.0.0 -example.com");
   });
 
-  it("uses security.cloudflare-dns.com DoT upstreams for basic policy level", () => {
+  it("uses adult-safe family.cloudflare-dns.com IPv4+IPv6 DoT upstreams even for basic policy level", () => {
     const script = generateLinuxSetupScript({
       deviceId: "dev-linux-basic",
       level: "basic",
     });
 
-    expect(script).toContain('PRIMARY_DNS="1.1.1.2#security.cloudflare-dns.com"');
-    expect(script).toContain('FALLBACK_DNS="1.0.0.2#security.cloudflare-dns.com"');
+    expect(script).toContain('PRIMARY_DNS="1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com"');
+    expect(script).toContain('FALLBACK_DNS="1.0.0.3#family.cloudflare-dns.com 2606:4700:4700::1003#family.cloudflare-dns.com"');
   });
 });

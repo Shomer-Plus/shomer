@@ -34,11 +34,10 @@ function sanitizeComment(raw: string): string {
 export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
   const isBasic = opts.level === "basic";
   const primaryDns = isBasic
-    ? "1.1.1.2#security.cloudflare-dns.com"
-    : "1.1.1.3#family.cloudflare-dns.com";
-  const fallbackDns = isBasic
-    ? "1.0.0.2#security.cloudflare-dns.com"
-    : "1.0.0.3#family.cloudflare-dns.com";
+    ? "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com"
+    : "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com";
+  const fallbackDns =
+    "1.0.0.3#family.cloudflare-dns.com 2606:4700:4700::1003#family.cloudflare-dns.com";
 
   const deviceLabel = sanitizeComment(opts.deviceName || opts.deviceId || "Linux Device");
   const safeLevel = sanitizeComment(String(opts.level));
@@ -54,7 +53,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
   const hostsEntriesBlock =
     blocklistDomains.length > 0
       ? blocklistDomains
-          .map((d) => `0.0.0.0 ${d}\n0.0.0.0 www.${d}`)
+          .map((d) => `0.0.0.0 ${d}\n0.0.0.0 www.${d}\n:: ${d}\n:: www.${d}`)
           .join("\n")
       : "";
 
@@ -167,6 +166,7 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     "[Resolve]",
     "DNS=${PRIMARY_DNS}",
     "FallbackDNS=${FALLBACK_DNS}",
+    "Domains=~.",
     "DNSOverTLS=yes",
     "EOF",
     "  apply_hosts_block",

@@ -1,0 +1,45 @@
+package org.shomer.android
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.util.Log
+import androidx.core.content.ContextCompat
+import org.shomer.protection.ShomerPrefs
+
+/**
+ * Automatically restarts Shomer+ local DNS VPN protection after device reboot or app update.
+ */
+class ShomerBootReceiver : BroadcastReceiver() {
+
+    companion object {
+        private const val TAG = "ShomerBootReceiver"
+    }
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != Intent.ACTION_MY_PACKAGE_REPLACED &&
+            action != "android.intent.action.QUICKBOOT_POWERON"
+        ) {
+            return
+        }
+
+        val prefs = ShomerPrefs(context)
+        if (!prefs.isPaired) return
+
+        // Only start VPN if user already granted VPN consent
+        if (VpnService.prepare(context) == null) {
+            try {
+                val svcIntent = Intent(context, ShomerVpnService::class.java).apply {
+                    this.action = ShomerVpnService.ACTION_START
+                }
+                ContextCompat.startForegroundService(context, svcIntent)
+                Log.i(TAG, "Auto-started ShomerVpnService after $action")
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not auto-start ShomerVpnService on $action: ${e.message}")
+            }
+        }
+    }
+}
