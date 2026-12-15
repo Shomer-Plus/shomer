@@ -1,21 +1,15 @@
 import type { MetadataRoute } from "next";
-
-function getBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://shomer.app").replace(
-    /\/+$/,
-    ""
-  );
-}
+import { getSiteBaseUrl } from "@/lib/domain/seo";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = getBaseUrl();
+  const baseUrl = getSiteBaseUrl();
 
   return {
     rules: [
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/dashboard"],
+        disallow: ["/api/", "/blocked"],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

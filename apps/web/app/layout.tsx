@@ -1,5 +1,17 @@
 import type { Metadata } from "next";
 import { Rubik, Heebo, Outfit, DM_Sans, JetBrains_Mono } from "next/font/google";
+import {
+  SEO_KEYWORDS,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE_DEFAULT,
+  SITE_TITLE_TEMPLATE,
+  buildAlternates,
+  buildOrganizationJsonLd,
+  buildSoftwareApplicationJsonLd,
+  getMetadataBaseUrl,
+  serializeJsonLd,
+} from "@/lib/domain/seo";
 import { LocaleProvider } from "@/lib/i18n/context";
 import { ThemeProvider } from "@/lib/theme/context";
 import "./globals.css";
@@ -34,42 +46,28 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
 });
 
-function resolveMetadataBase(): URL {
-  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://shomer.app";
-  try {
-    return new URL(raw);
-  } catch {
-    return new URL("https://shomer.app");
-  }
-}
-
-const siteTitle = "שומר | Shomer — סינון תכנים חינמי על המכשיר";
-const siteDescription =
-  "שומר (Shomer) — סינון תכנים חינמי, פתוח ומקומי על המכשיר עבור Windows, macOS, Linux, Android ו-iOS. Free, open-source, on-device content protection.";
-
 export const metadata: Metadata = {
-  metadataBase: resolveMetadataBase(),
+  metadataBase: getMetadataBaseUrl(),
   title: {
-    default: siteTitle,
-    template: "%s | שומר — Shomer",
+    default: SITE_TITLE_DEFAULT,
+    template: SITE_TITLE_TEMPLATE,
   },
-  description: siteDescription,
-  alternates: {
-    canonical: "/",
-  },
+  description: SITE_DESCRIPTION,
+  keywords: [...SEO_KEYWORDS],
+  alternates: buildAlternates("/"),
   openGraph: {
     type: "website",
-    siteName: "Shomer — שומר",
+    siteName: SITE_NAME,
     locale: "he_IL",
     alternateLocale: ["en_US"],
     url: "/",
-    title: siteTitle,
-    description: siteDescription,
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: siteTitle,
-    description: siteDescription,
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
   },
   robots: {
     index: true,
@@ -82,6 +80,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const softwareApplicationJsonLd = serializeJsonLd(
+    buildSoftwareApplicationJsonLd()
+  );
+  const organizationJsonLd = serializeJsonLd(buildOrganizationJsonLd());
+
   return (
     <html
       lang="he"
@@ -94,6 +97,14 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var s=localStorage.getItem('shomer-theme-mode');var m=(s==='dark'||s==='light')?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var r=document.documentElement;r.classList.remove('dark','light');r.classList.add(m);r.style.colorScheme=m;r.dataset.accent='emerald';r.dataset.shape='soft';}catch(e){}})();`,
           }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: softwareApplicationJsonLd }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: organizationJsonLd }}
         />
       </head>
       <body className="min-h-screen antialiased">
