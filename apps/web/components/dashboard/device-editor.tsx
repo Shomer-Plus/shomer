@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
+  BarChart3,
   Check,
   Clock,
   Copy,
@@ -29,22 +31,23 @@ import {
   applyProtectionProfileToPatch,
   type ProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
+import { AnalyticsView } from "./analytics-view";
 import { AndroidSetupBanner } from "./android-setup-banner";
 import { AppsSelector } from "./apps-selector";
-import { PrivacyStatsCard } from "./privacy-stats-card";
 import { ProtectionProfileBar } from "./protection-profile-bar";
 import { SchedulesPanel } from "./schedules-panel";
 import type { ScheduleRule } from "@/lib/domain/schedules";
 import type { LockMode, PolicyLevel, PublicDevice } from "./types";
 
+export type EditorSection = "protection" | "apps" | "schedules" | "analytics" | "lock";
+
 interface DeviceEditorProps {
   device: PublicDevice;
+  activeSection?: EditorSection;
   isDemo?: boolean;
   onUpdated: (device: PublicDevice) => void;
   onDeleted: (deviceId: string) => void;
 }
-
-type EditorTab = "protection" | "apps" | "schedules" | "lock";
 
 const SYNC_FRESH_MS = 10 * 60 * 1000;
 
@@ -80,6 +83,7 @@ function isFutureIso(iso: string | null | undefined, nowMs: number): boolean {
 
 export function DeviceEditor({
   device,
+  activeSection = "protection",
   isDemo = false,
   onUpdated,
   onDeleted,
@@ -88,7 +92,7 @@ export function DeviceEditor({
   const isHe = locale === "he";
   const dir = isHe ? "rtl" : "ltr";
 
-  const [tab, setTab] = useState<EditorTab>("protection");
+  const tab = activeSection;
   const [profilePreset, setProfilePreset] = useState<ProtectionProfileId>(
     device.policy.profilePreset ?? (device.policy.level === "kosher" ? "kosher_business" : "custom")
   );
@@ -951,18 +955,18 @@ export function DeviceEditor({
         </div>
       )}
 
-      {/* Sleek Unified Segmented Pill Tabs — 1 clean row on mobile & desktop, zero clunky boxes */}
-      <div
+      {/* Real Page Navigation Links (Vercel/Linear underlined link rail — ZERO pill tabs!) */}
+      <nav
         data-tour="device-tabs"
-        role="tablist"
-        aria-label={isHe ? "הגדרות מכשיר" : "Device settings"}
-        style={{ backgroundColor: "var(--bg-subtle)" }}
-        className="grid grid-cols-4 gap-1 rounded-2xl p-1"
+        aria-label={isHe ? "ניווט אזור ניהול" : "Dashboard navigation"}
+        style={{ borderBottom: "1px solid var(--border)" }}
+        className="flex items-center gap-1 overflow-x-auto pb-0 sm:gap-2"
       >
         {(
           [
             {
               id: "protection",
+              href: "/dashboard",
               he: "הגנה",
               en: "Protection",
               icon: ShieldCheck,
@@ -970,6 +974,7 @@ export function DeviceEditor({
             },
             {
               id: "apps",
+              href: "/dashboard/apps",
               he: "אפליקציות",
               en: "Apps",
               icon: LayoutGrid,
@@ -977,13 +982,23 @@ export function DeviceEditor({
             },
             {
               id: "schedules",
+              href: "/dashboard/schedules",
               he: "זמנים",
               en: "Schedules",
               icon: Clock,
               badge: schedules.filter((s) => s.enabled).length || null,
             },
             {
+              id: "analytics",
+              href: "/dashboard/analytics",
+              he: "סטטיסטיקה",
+              en: "Analytics",
+              icon: BarChart3,
+              badge: null,
+            },
+            {
               id: "lock",
+              href: "/dashboard/lock",
               he: "נעילה",
               en: "Lock",
               icon: Lock,
@@ -994,39 +1009,46 @@ export function DeviceEditor({
           const active = tab === item.id;
           const Icon = item.icon;
           return (
-            <button
+            <Link
               key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(item.id)}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
               style={{
                 color: active ? "var(--fg)" : "var(--fg-muted)",
-                backgroundColor: active ? "var(--bg-elev)" : "transparent",
-                boxShadow: active ? "0 1px 3px rgba(0, 0, 0, 0.12)" : "none",
+                borderBottomColor: active ? "var(--brand)" : "transparent",
               }}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11.5px] font-semibold transition-all hover:text-[var(--fg)] cursor-pointer sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-[13.5px]"
+              className="inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-semibold transition-colors hover:text-[var(--fg)] sm:gap-2 sm:px-3.5 sm:text-[13.5px]"
             >
               <Icon
                 className="h-4 w-4 shrink-0"
                 style={{ color: active ? "var(--brand)" : "var(--fg-dim)" }}
               />
-              <span className="truncate">{isHe ? item.he : item.en}</span>
+              <span className="whitespace-nowrap">{isHe ? item.he : item.en}</span>
               {item.badge !== null && (
                 <span
                   style={{
-                    backgroundColor: active ? "var(--brand-soft)" : "var(--bg-card)",
+                    backgroundColor: active ? "var(--brand-soft)" : "var(--bg-subtle)",
                     color: active ? "var(--brand)" : "var(--fg-dim)",
                   }}
-                  className="hidden rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold sm:inline-block"
+                  className="rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold"
                 >
                   {item.badge}
                 </span>
               )}
-            </button>
+            </Link>
           );
         })}
-      </div>
+      </nav>
+
+      {/* Dedicated Analytics Page (/dashboard/analytics) */}
+      {tab === "analytics" && (
+        <AnalyticsView
+          isHe={isHe}
+          isDemo={isDemo}
+          deviceName={device.name}
+          policyLevel={level}
+        />
+      )}
 
       {/* Tab 1: Clean Single-Selector Protection Profile + Collapsible Fine-Tuning */}
       {tab === "protection" && (
@@ -1111,8 +1133,6 @@ export function DeviceEditor({
               })}
             </div>
           </details>
-
-          <PrivacyStatsCard isHe={isHe} isDemo={isDemo} />
 
           {/* Safeguard Toggle Switches */}
           <div className="space-y-1">
@@ -1737,7 +1757,8 @@ export function DeviceEditor({
         />
       )}
 
-      {/* Compact Sticky Action Footer — single-row on mobile, full-width button */}
+      {/* Compact Sticky Action Footer (hidden on read-only Analytics page) */}
+      {tab !== "analytics" && (
       <div
         style={{
           borderTop: "1px solid var(--border)",
@@ -1782,6 +1803,7 @@ export function DeviceEditor({
           </span>
         </button>
       </div>
+      )}
 
       {/* Guardian PIN Verification Modal (for Policy Save & Re-Pair Code) */}
       <Modal

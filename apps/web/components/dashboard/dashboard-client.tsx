@@ -87,7 +87,13 @@ function isRecentlySynced(lastSyncedAt: string | null, nowMs: number): boolean {
   return nowMs - ts <= SYNC_FRESH_MS;
 }
 
-export function DashboardClient() {
+export type DashboardSection = "protection" | "apps" | "schedules" | "analytics" | "lock";
+
+interface DashboardClientProps {
+  activeSection?: DashboardSection;
+}
+
+export function DashboardClient({ activeSection = "protection" }: DashboardClientProps) {
   const { locale } = useLocale();
   const isHe = locale === "he";
   const dir = isHe ? "rtl" : "ltr";
@@ -697,6 +703,7 @@ export function DashboardClient() {
             <DeviceEditor
               key={selectedDevice.id}
               device={selectedDevice}
+              activeSection={activeSection}
               isDemo={isDemo}
               onUpdated={(updated) =>
                 setDevices((prev) =>
