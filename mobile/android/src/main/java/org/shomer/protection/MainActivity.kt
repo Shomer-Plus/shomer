@@ -34,6 +34,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.shomer.android.ChannelGuardService
+import org.shomer.android.DeviceOwnerHardening
 import org.shomer.android.ShomerVpnService
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -169,6 +170,10 @@ class MainActivity : AppCompatActivity() {
         renderScreen()
 
         if (prefs.isPaired) {
+            DeviceOwnerHardening.applyHardening(
+                context = this,
+                lockFactoryReset = prefs.lockMode != "unlocked",
+            )
             startSafeProtectionService()
         }
     }
@@ -605,8 +610,13 @@ class MainActivity : AppCompatActivity() {
             },
         )
 
+        val dnsBtnLabel = if (DeviceOwnerHardening.isDeviceOwner(this)) {
+            t("Private DNS נעול אוטומטית ✓", "Private DNS Auto-Locked ✓")
+        } else {
+            t("הגדרת Private DNS במכשיר", "Configure Private DNS")
+        }
         guardCard.addView(
-            makeSecondaryButton(t("הגדרת Private DNS במכשיר", "Configure Private DNS"), p) {
+            makeSecondaryButton(dnsBtnLabel, p) {
                 openPrivateDnsSettings()
             },
             lpWithBottomMargin(10),
@@ -664,6 +674,10 @@ class MainActivity : AppCompatActivity() {
                 prefs.savePairing(serverUrl, result)
                 mainHandler.post {
                     isBusy = false
+                    DeviceOwnerHardening.applyHardening(
+                        context = this,
+                        lockFactoryReset = prefs.lockMode != "unlocked",
+                    )
                     startSafeProtectionService()
                     renderScreen(t("המכשיר חובר בהצלחה!", "Device paired successfully!"))
                     mainHandler.removeCallbacks(periodicSyncRunnable)
@@ -693,6 +707,10 @@ class MainActivity : AppCompatActivity() {
                 prefs.savePairing(serverUrl, result)
                 mainHandler.post {
                     isBusy = false
+                    DeviceOwnerHardening.applyHardening(
+                        context = this,
+                        lockFactoryReset = prefs.lockMode != "unlocked",
+                    )
                     startSafeProtectionService()
                     renderScreen(t("המכשיר חובר בהצלחה!", "Paired ${result.deviceName}"))
                     mainHandler.removeCallbacks(periodicSyncRunnable)
@@ -721,6 +739,10 @@ class MainActivity : AppCompatActivity() {
                 prefs.savePolicySync(synced)
                 mainHandler.post {
                     isBusy = false
+                    DeviceOwnerHardening.applyHardening(
+                        context = this,
+                        lockFactoryReset = prefs.lockMode != "unlocked",
+                    )
                     startSafeProtectionService()
                     val msg = if (silent) null else t("המדיניות סונכרנה בהצלחה (v${synced.policyVersion})", "Policy synced (v${synced.policyVersion})")
                     renderScreen(statusMessage = msg, isError = false)
@@ -819,6 +841,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage(t("פעולה זו תנתק את המכשיר מהחשבון ותפסיק את ההגנה המקומית.", "This disconnects the device and stops local protection."))
             .setPositiveButton(t("נתק ואפס", "Reset")) { _, _ ->
                 mainHandler.removeCallbacks(periodicSyncRunnable)
+                DeviceOwnerHardening.clearHardening(this)
                 stopSafeProtectionService()
                 prefs.clearPairing()
                 renderScreen(t("המכשיר נותק והשירות אופס בהצלחה", "Disconnected & reset successfully"))
