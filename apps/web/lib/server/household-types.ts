@@ -1,4 +1,5 @@
 import type { ProtectionProfileId } from "@/lib/domain/protection-profiles";
+import type { ScheduleRule } from "@/lib/domain/schedules";
 
 export type DevicePlatform = "ios" | "android" | "windows" | "macos" | "linux";
 export type PolicyLevel = "basic" | "family" | "strict" | "kosher" | "custom";
@@ -23,6 +24,7 @@ export interface DevicePolicy {
   enabledCategories?: string[];
   customBlocklist?: string[];
   customAllowlist?: string[];
+  schedules?: ScheduleRule[];
   unlockAvailableAt?: string | null;
 }
 
@@ -117,6 +119,7 @@ export interface PolicyPatch {
   enabledCategories?: string[];
   customBlocklist?: string[];
   customAllowlist?: string[];
+  schedules?: ScheduleRule[];
 }
 
 export interface ShomerDatabase {

@@ -4,6 +4,7 @@ import {
   isValidProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
 import { enforceShomerCriticalAllowlist } from "@/lib/domain/emergency-allowlist";
+import { validateScheduleRules } from "@/lib/domain/schedules";
 import { ESSENTIAL_APPS } from "@/lib/ios-profile-builder";
 import {
   ServiceError,
@@ -90,6 +91,7 @@ export function toPublicDevice(d: FamilyDevice): PublicDevice {
       enabledCategories: restPolicy.enabledCategories ?? [],
       customBlocklist: restPolicy.customBlocklist ?? [],
       customAllowlist: restPolicy.customAllowlist ?? [],
+      schedules: restPolicy.schedules ?? [],
       unlockAvailableAt: restPolicy.unlockAvailableAt ?? null,
       hasGuardianPin: Boolean(guardianPinHash),
     },
@@ -226,6 +228,17 @@ export function validatePolicyPatch(raw: unknown): PolicyPatch {
   }
   if (input.customAllowlist !== undefined) {
     patch.customAllowlist = validateStringArray(input.customAllowlist, "customAllowlist");
+  }
+  if (input.schedules !== undefined) {
+    try {
+      patch.schedules = validateScheduleRules(input.schedules);
+    } catch (err) {
+      throw new ServiceError(
+        "INVALID_SCHEDULES",
+        err instanceof Error ? err.message : "Invalid schedules payload",
+        400
+      );
+    }
   }
 
   return patch;
@@ -442,6 +455,7 @@ export function evaluatePolicyUpdate(
     enabledCategories: patch.enabledCategories ?? current.enabledCategories ?? [],
     customBlocklist: safeLists.customBlocklist,
     customAllowlist: rawAllowlist,
+    schedules: patch.schedules ?? current.schedules ?? [],
     unlockAvailableAt: nextUnlockAvailableAt,
   };
 

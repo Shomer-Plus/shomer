@@ -30,6 +30,8 @@ import {
 } from "@/lib/domain/protection-profiles";
 import { AppsSelector } from "./apps-selector";
 import { ProtectionProfileBar } from "./protection-profile-bar";
+import { SchedulesPanel } from "./schedules-panel";
+import type { ScheduleRule } from "@/lib/domain/schedules";
 import type { LockMode, PolicyLevel, PublicDevice } from "./types";
 
 interface DeviceEditorProps {
@@ -39,7 +41,7 @@ interface DeviceEditorProps {
   onDeleted: (deviceId: string) => void;
 }
 
-type EditorTab = "protection" | "apps" | "lock";
+type EditorTab = "protection" | "apps" | "schedules" | "lock";
 
 const SYNC_FRESH_MS = 10 * 60 * 1000;
 
@@ -112,6 +114,9 @@ export function DeviceEditor({
   );
   const [customAllowlist, setCustomAllowlist] = useState<string[]>(
     device.policy.customAllowlist ?? []
+  );
+  const [schedules, setSchedules] = useState<ScheduleRule[]>(
+    device.policy.schedules ?? []
   );
   const [blockInput, setBlockInput] = useState("");
   const [allowInput, setAllowInput] = useState("");
@@ -365,6 +370,7 @@ export function DeviceEditor({
             allowRemoteUninstall,
             customBlocklist,
             customAllowlist,
+            schedules,
             lockMode,
             newGuardianPin:
               newGuardianPin.trim().length >= 4
@@ -960,6 +966,11 @@ export function DeviceEditor({
               id: "apps",
               he: `אפליקציות (${allowedAppIds.length})`,
               en: `Apps (${allowedAppIds.length})`,
+            },
+            {
+              id: "schedules",
+              he: `זמנים ושעות שקט (${schedules.filter((s) => s.enabled).length})`,
+              en: `Schedules (${schedules.filter((s) => s.enabled).length})`,
             },
             {
               id: "lock",
@@ -1677,6 +1688,15 @@ export function DeviceEditor({
             </div>
           )}
         </div>
+      )}
+
+      {/* Tab 3: Quiet Hours, Study Focus & Shabbat Schedules */}
+      {tab === "schedules" && (
+        <SchedulesPanel
+          isHe={isHe}
+          schedules={schedules}
+          onChange={setSchedules}
+        />
       )}
 
       {/* Sticky Calm Action Footer — always reachable on Mobile without scrolling 2000px */}
