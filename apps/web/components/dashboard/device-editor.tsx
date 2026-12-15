@@ -947,6 +947,7 @@ export function DeviceEditor({
 
       {/* Clean Underlined Accessible Tabs */}
       <div
+        data-tour="device-tabs"
         role="tablist"
         aria-label={isHe ? "הגדרות מכשיר" : "Device settings"}
         style={{ borderBottom: "1px solid var(--border)" }}
@@ -1698,6 +1699,7 @@ export function DeviceEditor({
           )}
         </div>
         <button
+          data-tour="save-policy"
           type="button"
           disabled={saving}
           onClick={handleSaveClick}

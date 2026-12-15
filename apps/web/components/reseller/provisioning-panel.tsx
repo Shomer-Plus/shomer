@@ -197,7 +197,7 @@ export function ProvisioningPanel({
       {tab === "create" ? (
         <form onSubmit={handleCreate} className="space-y-6">
           {/* Step 1: Clean Platform Cards (no cramped select dropdowns) */}
-          <div className="space-y-2.5">
+          <div data-tour="reseller-platforms" className="space-y-2.5">
             <label
               className="block text-[13px] font-semibold"
               style={{ color: "var(--fg)" }}
@@ -314,7 +314,7 @@ export function ProvisioningPanel({
           </div>
 
           {/* Step 3: Device Name & Monochrome Primary CTA */}
-          <div className="space-y-2.5">
+          <div data-tour="reseller-create-session" className="space-y-2.5">
             <label
               className="block text-[13px] font-semibold"
               style={{ color: "var(--fg)" }}

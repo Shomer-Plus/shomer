@@ -5,8 +5,8 @@ import {
   AlertCircle,
   ArrowLeftRight,
   Bell,
-  BookOpen,
   Check,
+  Compass,
   Copy,
   LogOut,
   Plus,
@@ -20,7 +20,7 @@ import { Modal } from "@/components/ui/modal";
 import { CustomSelect, type SelectOption } from "@/components/ui/select";
 import { AuthGate } from "./auth-gate";
 import { DeviceEditor } from "./device-editor";
-import { OnboardingGuide } from "./onboarding-guide";
+import { SpotlightTour, type SpotlightStep } from "@/components/ui/spotlight-tour";
 import type {
   AccountType,
   DevicePlatform,
@@ -30,6 +30,55 @@ import type {
 } from "./types";
 
 const SYNC_FRESH_MS = 10 * 60 * 1000;
+const DASHBOARD_TOUR_STORAGE_KEY = "shomer_dashboard_tour_v1";
+
+const DASHBOARD_TOUR_STEPS: SpotlightStep[] = [
+  {
+    selector: '[data-tour="account-switcher"]',
+    titleHe: "1. סוג החשבון שלך (אישי או משפחתי)",
+    titleEn: "1. Your Account Mode (Personal or Family)",
+    bodyHe:
+      "מכאן עוברים בלחיצה בין חשבון אישי (למכשירים שלך) לחשבון משפחתי (לניהול כל מכשירי הבית והילדים) — בלי לאבד אף הגדרה.",
+    bodyEn:
+      "Switch anytime between Personal mode (your own devices) and Family mode (managing everyone's devices at home) without losing any settings.",
+  },
+  {
+    selector: '[data-tour="add-device"]',
+    titleHe: "2. חיבור מכשיר חדש",
+    titleEn: "2. Pair a New Device",
+    bodyHe:
+      "לחץ כאן כדי להוסיף אייפון, אנדרואיד, Windows, Mac או Linux. תקבל קוד חיבור מהיר או הורדת פרופיל להפעלה מיידית.",
+    bodyEn:
+      "Click here to add an iPhone, Android, Windows, Mac, or Linux device. You'll get a quick pairing code or direct profile download.",
+  },
+  {
+    selector: '[data-tour="device-tabs"]',
+    titleHe: "3. ניווט בין רמת הגנה, אפליקציות ונעילה",
+    titleEn: "3. Protection, Apps & Lock Tabs",
+    bodyHe:
+      "בחר אם לכוון את רמת הסינון הכללית, לאשר או לחסום אפליקציות ספציפיות (כמו WhatsApp, Waze ובנקים), או לנעול שינויים עם קוד שותף (Guardian PIN).",
+    bodyEn:
+      "Switch between Protection Levels, individual App allowlists (WhatsApp, Waze, Banking), and Guardian PIN / Time-Delay tamper protection.",
+  },
+  {
+    selector: '[data-tour="profile-bar"]',
+    titleHe: "4. פרופיל הגנה בלחיצה אחת + KosherTube",
+    titleEn: "4. One-Click Protection Profiles & KosherTube",
+    bodyHe:
+      "בחר פרופיל מוכן כמו 'עסקי כשר' (גוגל ללא תמונות, ללא ערוצי וואטסאפ וללא יוטיוב) והפעל את KosherTube בלבד בלחיצת מתג.",
+    bodyEn:
+      "Apply ready-made presets like Kosher Business (Google No-Images, WhatsApp Channels blocked, YouTube blocked) and optionally allow KosherTube only.",
+  },
+  {
+    selector: '[data-tour="save-policy"]',
+    titleHe: "5. שמירה וסנכרון מיידי למכשיר",
+    titleEn: "5. Save & Sync Instantly",
+    bodyHe:
+      "כל שינוי שתשמור כאן מסתנכרן אוטומטית למכשיר ונשמר מקומית — כך שההגנה ממשיכה לעבוד גם ללא אינטרנט.",
+    bodyEn:
+      "Every change you save syncs automatically to the device and stays cached locally — so protection never drops even offline.",
+  },
+];
 
 function isRecentlySynced(lastSyncedAt: string | null, nowMs: number): boolean {
   if (!lastSyncedAt || nowMs === 0) return false;
@@ -46,7 +95,7 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [family, setFamily] = useState<PublicFamily | null>(null);
   const [devices, setDevices] = useState<PublicDevice[]>([]);
-  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [tourOpen, setTourOpen] = useState(false);
   const [requests, setRequests] = useState<GuardianRequestDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -88,6 +137,11 @@ export function DashboardClient() {
           setDevices(data.devices ?? []);
           setRequests(data.requests ?? []);
           setSelectedId(data.devices?.[0]?.id ?? null);
+          try {
+            if (!window.localStorage.getItem(DASHBOARD_TOUR_STORAGE_KEY)) {
+              setTourOpen(true);
+            }
+          } catch {}
         }
       })
       .catch(() => {
@@ -303,6 +357,11 @@ export function DashboardClient() {
           setRequests(data.requests);
           setSelectedId(data.devices[0]?.id ?? null);
           setBannerError(null);
+          try {
+            if (!window.localStorage.getItem(DASHBOARD_TOUR_STORAGE_KEY)) {
+              setTourOpen(true);
+            }
+          } catch {}
         }}
       />
     );
@@ -361,7 +420,7 @@ export function DashboardClient() {
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div data-tour="account-switcher" className="flex flex-wrap items-center gap-2">
               <span
                 style={{
                   backgroundColor: "var(--brand-soft)",
@@ -411,20 +470,19 @@ export function DashboardClient() {
                 </span>
               </button>
 
-              {!showOnboarding && (
-                <button
-                  type="button"
-                  onClick={() => setShowOnboarding(true)}
-                  style={{
-                    color: "var(--fg-muted)",
-                    borderColor: "var(--border)",
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
-                >
-                  <BookOpen className="h-3 w-3 shrink-0" />
-                  <span>{isHe ? "מדריך מהיר" : "Quick Guide"}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setTourOpen(true)}
+                style={{
+                  color: "var(--brand)",
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--brand-soft)",
+                }}
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+              >
+                <Compass className="h-3 w-3 shrink-0" />
+                <span>{isHe ? "סיור מודרך" : "Interactive Tour"}</span>
+              </button>
             </div>
           </div>
 
@@ -440,6 +498,7 @@ export function DashboardClient() {
                     : "Family Devices"}
               </span>
               <button
+                data-tour="add-device"
                 type="button"
                 onClick={() => {
                   setAddModalOpen(true);
@@ -582,20 +641,6 @@ export function DashboardClient() {
 
         {/* Main Workspace */}
         <section className="min-w-0">
-          {showOnboarding && (
-            <OnboardingGuide
-              isHe={isHe}
-              isPersonal={isPersonal}
-              deviceCount={devices.length}
-              hasLockedDevice={devices.some((d) => d.policy.lockMode !== "unlocked")}
-              onAddDevice={() => {
-                setAddModalOpen(true);
-                setGeneratedCode(null);
-                setCreateError(null);
-              }}
-              onDismiss={() => setShowOnboarding(false)}
-            />
-          )}
           {selectedDevice ? (
             <DeviceEditor
               key={selectedDevice.id}
@@ -813,6 +858,18 @@ export function DashboardClient() {
           </div>
         </form>
       </Modal>
+
+      <SpotlightTour
+        open={tourOpen}
+        isHe={isHe}
+        steps={DASHBOARD_TOUR_STEPS}
+        onClose={() => {
+          setTourOpen(false);
+          try {
+            window.localStorage.setItem(DASHBOARD_TOUR_STORAGE_KEY, "1");
+          } catch {}
+        }}
+      />
     </div>
   );
 }
