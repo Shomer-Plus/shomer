@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { deriveAndroidHardeningSpec } from "@/lib/domain/android-hardening";
 import { DEFAULT_WHATSAPP_CHANNEL_SELECTORS } from "@/lib/domain/android-provisioning";
+import { deriveEffectiveDnsFilter } from "@/lib/domain/effective-blocklist";
 import { SHOMER_ALWAYS_ACCESSIBLE_DOMAINS } from "@/lib/domain/emergency-allowlist";
 import { getHouseholdService } from "@/lib/server/household-service";
 
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
     channelGuardSelectors: DEFAULT_WHATSAPP_CHANNEL_SELECTORS,
     androidHardening: deriveAndroidHardeningSpec(synced.policy),
     alwaysAccessibleDomains: SHOMER_ALWAYS_ACCESSIBLE_DOMAINS,
+    effectiveDnsFilter: deriveEffectiveDnsFilter(synced.policy),
   });
   res.headers.set("Cache-Control", "no-store");
   return res;

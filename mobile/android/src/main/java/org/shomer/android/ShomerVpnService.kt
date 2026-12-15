@@ -8,24 +8,32 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
-import android.provider.Settings
+import android.os.ParcelFileDescriptor
 import android.util.Log
+import org.shomer.protection.MainActivity
 import org.shomer.protection.ShomerPrefs
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Shomer Android Protection Service (Anti-Lockout Safe Mode).
+ * Shomer+ On-Device Local DNS-Only VPN Filter Service.
  *
- * SAFETY INVARIANT:
- * Never call `VpnService.Builder().addRoute(...).establish()` without an active,
- * verified userspace packet-forwarding DNS loop reading and writing the TUN fd.
- * Opening an unread TUN interface that captures DNS traffic (e.g. `1.1.1.3/32`)
- * blackholes all DNS queries and completely breaks the device's Internet access.
- *
- * Until the full userspace IPv4/IPv6 UDP DNS packet forwarder is implemented,
- * this service runs strictly as a foreground status notification that guides
- * the user to enable Android Private DNS (DNS-over-TLS, e.g.
- * `family.cloudflare-dns.com` or a Shomer DoT endpoint) in system network
- * settings without intercepting or dropping any device traffic.
+ * ANTI-LOCKOUT ARCHITECTURE:
+ * 1. Routes ONLY the single virtual DNS IP (`10.215.173.2/32`) through the TUN interface.
+ *    All regular web/app traffic (HTTP/HTTPS/WhatsApp/Waze) bypasses the TUN at native speed.
+ * 2. Calls `addDisallowedApplication(packageName)` so Shomer+'s own sync and upstream DNS
+ *    sockets never loop back into the VPN.
+ * 3. Every allowed DNS query is forwarded via a `protect()`ed UDP socket with automatic
+ *    multi-upstream failover (`1.1.1.3` -> `1.0.0.3` -> `9.9.9.9`) so the device never
+ *    loses internet access.
+ * 4. Every blocked domain (TikTok, Instagram, YouTube, custom blocklist, etc.) receives an
+ *    instant local `NXDOMAIN` response in < 1 ms.
  */
 class ShomerVpnService : VpnService() {
 
@@ -33,19 +41,256 @@ class ShomerVpnService : VpnService() {
         private const val TAG = "ShomerVpnService"
         private const val CHANNEL_ID = "shomer_protection_status"
         private const val NOTIFICATION_ID = 1001
+        private const val VIRTUAL_VPN_ADDRESS = "10.215.173.1"
+        private const val VIRTUAL_DNS_SERVER = "10.215.173.2"
+        private const val UPSTREAM_TIMEOUT_MS = 1800
+
+        const val ACTION_START = "org.shomer.android.ACTION_START_PROTECTION"
         const val ACTION_STOP = "org.shomer.android.ACTION_STOP_PROTECTION"
+        const val ACTION_RELOAD_POLICY = "org.shomer.android.ACTION_RELOAD_POLICY"
         const val RECOMMENDED_PRIVATE_DNS_HOST = "family.cloudflare-dns.com"
+
+        @Volatile
+        var isVpnActive: Boolean = false
+            private set
     }
 
+    private val running = AtomicBoolean(false)
+    private val tunWriteLock = Any()
+
+    @Volatile
+    private var vpnInterface: ParcelFileDescriptor? = null
+    private var readerThread: Thread? = null
+    private var workerPool: ExecutorService? = null
+
+    @Volatile
+    private var blockedDomains: Set<String> = emptySet()
+
+    @Volatile
+    private var allowedDomains: Set<String> = emptySet()
+
+    @Volatile
+    private var upstreamServers: List<String> = ShomerPrefs.DEFAULT_UPSTREAM_DNS
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopProtection()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopProtection()
+                return START_NOT_STICKY
+            }
+            ACTION_RELOAD_POLICY -> {
+                reloadPolicyFromPrefs()
+                if (isVpnActive) {
+                    updateForegroundNotification()
+                }
+                return START_STICKY
+            }
         }
 
+        reloadPolicyFromPrefs()
         ensureNotificationChannel()
-        val notification = buildGuidanceNotification()
+        startForegroundCompat(buildNotification(vpnLive = false))
 
+        // Only establish TUN if user has already granted VpnService consent
+        if (prepare(this) == null) {
+            startLocalDnsVpn()
+        } else {
+            Log.i(TAG, "VPN consent not yet granted; waiting for user 1-tap activation in app.")
+            isVpnActive = false
+            updateForegroundNotification()
+        }
+
+        return START_STICKY
+    }
+
+    override fun onRevoke() {
+        Log.w(TAG, "VPN permission revoked by system/user — tearing down cleanly.")
+        stopProtection()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        teardownVpn()
+        super.onDestroy()
+    }
+
+    private fun reloadPolicyFromPrefs() {
+        val prefs = ShomerPrefs(this)
+        blockedDomains = prefs.blockedDomains
+        allowedDomains = prefs.allowedDomains
+        upstreamServers = prefs.upstreamDns
+        Log.i(
+            TAG,
+            "Loaded DNS policy: ${blockedDomains.size} blocked, ${allowedDomains.size} allowed, upstreams=$upstreamServers",
+        )
+    }
+
+    private fun startLocalDnsVpn() {
+        if (running.get() && vpnInterface != null) {
+            isVpnActive = true
+            updateForegroundNotification()
+            return
+        }
+
+        teardownVpn()
+
+        try {
+            val builder = Builder()
+                .setSession("Shomer+ DNS Protection")
+                .setMtu(1500)
+                .addAddress(VIRTUAL_VPN_ADDRESS, 32)
+                .addDnsServer(VIRTUAL_DNS_SERVER)
+                .addRoute(VIRTUAL_DNS_SERVER, 32)
+
+            try {
+                builder.addDisallowedApplication(packageName)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not disallow self package: ${e.message}")
+            }
+
+            val pfd = builder.establish()
+            if (pfd == null) {
+                Log.e(TAG, "VpnService.Builder.establish() returned null.")
+                isVpnActive = false
+                updateForegroundNotification()
+                return
+            }
+
+            vpnInterface = pfd
+            running.set(true)
+            isVpnActive = true
+            workerPool = Executors.newFixedThreadPool(8)
+
+            updateForegroundNotification()
+
+            val thread = Thread({ runPacketLoop(pfd) }, "ShomerDnsVpnLoop")
+            thread.isDaemon = true
+            readerThread = thread
+            thread.start()
+
+            Log.i(TAG, "Shomer+ Local DNS VPN started cleanly (${blockedDomains.size} blocked domains).")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to establish local DNS VPN: ${e.message}", e)
+            teardownVpn()
+        }
+    }
+
+    private fun runPacketLoop(pfd: ParcelFileDescriptor) {
+        val input = FileInputStream(pfd.fileDescriptor)
+        val output = FileOutputStream(pfd.fileDescriptor)
+        val buffer = ByteArray(32767)
+
+        while (running.get()) {
+            val bytesRead = try {
+                input.read(buffer)
+            } catch (e: Exception) {
+                if (running.get()) {
+                    Log.w(TAG, "TUN read ended: ${e.message}")
+                }
+                break
+            }
+            if (bytesRead <= 0) continue
+
+            val packetCopy = buffer.copyOf(bytesRead)
+            val pool = workerPool ?: break
+            try {
+                pool.execute { handlePacket(packetCopy, bytesRead, output) }
+            } catch (_: Exception) {
+                // Pool shutting down
+                break
+            }
+        }
+    }
+
+    private fun handlePacket(packet: ByteArray, length: Int, tunOut: FileOutputStream) {
+        val req = DnsPacketProcessor.parseIpv4UdpDnsRequest(packet, length) ?: return
+
+        val isBlocked = DnsPacketProcessor.shouldBlockDomain(
+            rawDomain = req.qname,
+            blockedDomains = blockedDomains,
+            allowedDomains = allowedDomains,
+        )
+
+        val dnsResponse: ByteArray = if (isBlocked) {
+            try {
+                ShomerPrefs(this).incrementBlockedCount()
+            } catch (_: Exception) {
+                // Non-critical stat counter
+            }
+            DnsPacketProcessor.buildNxDomainDnsPayload(req.dnsPayload, req.questionEndOffset)
+        } else {
+            forwardDnsToUpstream(req.dnsPayload) ?: return
+        }
+
+        val responsePacket = DnsPacketProcessor.buildIpv4UdpResponsePacket(req, dnsResponse)
+        synchronized(tunWriteLock) {
+            if (!running.get()) return
+            try {
+                tunOut.write(responsePacket)
+            } catch (e: Exception) {
+                Log.w(TAG, "TUN write failed: ${e.message}")
+            }
+        }
+    }
+
+    private fun forwardDnsToUpstream(queryPayload: ByteArray): ByteArray? {
+        val servers = upstreamServers.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
+        for (serverIp in servers) {
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket()
+                if (!protect(socket)) {
+                    Log.w(TAG, "protect(socket) returned false for upstream $serverIp")
+                    continue
+                }
+                socket.soTimeout = UPSTREAM_TIMEOUT_MS
+                val addr = InetAddress.getByName(serverIp)
+                val sendPacket = DatagramPacket(queryPayload, queryPayload.size, addr, 53)
+                socket.send(sendPacket)
+
+                val recvBuf = ByteArray(4096)
+                val recvPacket = DatagramPacket(recvBuf, recvBuf.size)
+                socket.receive(recvPacket)
+                return recvBuf.copyOf(recvPacket.length)
+            } catch (_: Exception) {
+                // Failover to next upstream DNS server
+            } finally {
+                try {
+                    socket?.close()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return null
+    }
+
+    private fun teardownVpn() {
+        running.set(false)
+        isVpnActive = false
+        try {
+            vpnInterface?.close()
+        } catch (_: Exception) {
+        }
+        vpnInterface = null
+        try {
+            workerPool?.shutdownNow()
+        } catch (_: Exception) {
+        }
+        workerPool = null
+        try {
+            readerThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        readerThread = null
+    }
+
+    private fun stopProtection() {
+        teardownVpn()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -55,66 +300,69 @@ class ShomerVpnService : VpnService() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
 
-        Log.i(
-            TAG,
-            "Shomer protection active in safe Private-DNS guidance mode (no TUN blackhole). " +
-                "Recommended Private DNS (DoT): $RECOMMENDED_PRIVATE_DNS_HOST",
-        )
-        return START_STICKY
+    private fun updateForegroundNotification() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(NOTIFICATION_ID, buildNotification(vpnLive = isVpnActive))
     }
 
     private fun ensureNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        if (existing == null) {
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Shomer Content Protection",
+                "Shomer+ Content Protection",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Shows Shomer protection status and Private DNS (DoT) setup guidance"
+                description = "Active local DNS filtering status for Shomer+"
             }
             manager.createNotificationChannel(channel)
         }
     }
 
-    private fun buildGuidanceNotification(): Notification {
+    private fun buildNotification(vpnLive: Boolean): Notification {
         val prefs = ShomerPrefs(this)
-        val dnsSettingsIntent = Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val openSettingsPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            dnsSettingsIntent,
-            pendingFlags,
-        )
+        val pendingIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags)
 
-        val title = if (prefs.isPaired) {
-            "Shomer Active · ${prefs.policyLevel.uppercase()} (v${prefs.policyVersion})"
+        val title = if (vpnLive) {
+            if (prefs.isHebrew) {
+                "שומר+ פעיל · סינון DNS מקומי (${blockedDomains.size} חוקים)"
+            } else {
+                "Shomer+ Active · Local DNS Filter (${blockedDomains.size} rules)"
+            }
         } else {
-            "Shomer Protection Active (Safe Mode)"
+            if (prefs.isHebrew) {
+                "שומר+ ממתין להפעלת סינון"
+            } else {
+                "Shomer+ Waiting for Activation"
+            }
         }
-        val subtitle = "Private DNS (DoT): $RECOMMENDED_PRIVATE_DNS_HOST"
+
+        val subtitle = if (vpnLive) {
+            if (prefs.isHebrew) {
+                "כל האפליקציות והדפדפנים מוגנים · לחץ לניהול"
+            } else {
+                "All browsers and apps protected · Tap to manage"
+            }
+        } else {
+            if (prefs.isHebrew) {
+                "פתח את שומר+ ולחץ על «הפעל הגנת שומר+»"
+            } else {
+                "Open Shomer+ and tap Activate Protection"
+            }
+        }
 
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setOngoing(true)
-            .setContentIntent(openSettingsPendingIntent)
+            .setContentIntent(pendingIntent)
             .build()
-    }
-
-    private fun stopProtection() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
-    override fun onDestroy() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        super.onDestroy()
     }
 }

@@ -761,7 +761,7 @@ export function DeviceEditor({
         </div>
       )}
 
-      {/* Android Private DNS Guidance Banner */}
+      {/* Android Local DNS VPN & Install Guidance Banner */}
       {device.platform === "android" && (
         <div
           style={{
@@ -769,26 +769,33 @@ export function DeviceEditor({
             borderColor: "var(--border)",
             borderRadius: "var(--radius-control)",
           }}
-          className="flex flex-wrap items-center justify-between gap-3 border px-4 py-3 text-[13px]"
+          className="flex flex-col gap-2 border px-4 py-3 text-[13px]"
         >
           <div style={{ color: "var(--fg-muted)" }}>
             <strong style={{ color: "var(--fg)" }}>
-              {isHe ? "הגדרת Private DNS באנדרואיד: " : "Android Private DNS: "}
+              {isHe ? "התקנה והפעלה באנדרואיד: " : "Android Setup & Activation: "}
             </strong>
             {isHe
-              ? "בהגדרות הטלפון → רשת ואינטרנט → DNS פרטי, הזן:"
-              : "In Settings → Network & Internet → Private DNS, enter:"}
+              ? "לאחר הורדת האפליקציה, אם מופיעה הודעת Play Protect לחצו «פרטים נוספים» ← «להתקין בכל זאת». בתוך האפליקציה לחצו «הפעל סינון שומר+ עכשיו» לאכיפה מלאה של כל החוקים (טיקטוק, אינסטגרם, יוטיוב ואתרים מותאמים)."
+              : "On first install, if Play Protect appears, tap More details → Install anyway. Inside the app, tap Activate Shomer+ Filter Now to enforce all rules (TikTok, Instagram, YouTube & custom blocks)."}
           </div>
-          <code
-            dir="ltr"
-            style={{
-              backgroundColor: "var(--brand-soft)",
-              color: "var(--brand)",
-            }}
-            className="rounded-md px-2.5 py-1 font-mono text-[12.5px] font-semibold"
-          >
-            family.cloudflare-dns.com
-          </code>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px]" style={{ color: "var(--fg-dim)" }}>
+            <span>
+              {isHe
+                ? "אופציונלי (הגנה כפולה): הגדרות → רשת ואינטרנט → DNS פרטי:"
+                : "Optional extra layer (Settings → Network → Private DNS):"}
+            </span>
+            <code
+              dir="ltr"
+              style={{
+                backgroundColor: "var(--brand-soft)",
+                color: "var(--brand)",
+              }}
+              className="rounded-md px-2 py-0.5 font-mono text-[12px] font-semibold"
+            >
+              family.cloudflare-dns.com
+            </code>
+          </div>
         </div>
       )}
 

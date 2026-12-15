@@ -28,6 +28,12 @@ class ShomerPrefs(context: Context) {
         private const val KEY_LATEST_REQUEST_REASON = "latest_request_reason"
         private const val KEY_CHANNEL_GUARD_LABELS = "channel_guard_labels"
         private const val KEY_IS_HEBREW = "is_hebrew"
+        private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
+        private const val KEY_ALLOWED_DOMAINS = "allowed_domains"
+        private const val KEY_UPSTREAM_DNS = "upstream_dns"
+        private const val KEY_BLOCKED_COUNT = "blocked_count"
+
+        val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "1.0.0.3", "9.9.9.9")
 
         val DEFAULT_CHANNEL_GUARD_LABELS: Set<String> = setOf(
             "Channels",
@@ -129,6 +135,40 @@ class ShomerPrefs(context: Context) {
             }
         }
 
+    var blockedDomains: Set<String>
+        get() = prefs.getStringSet(KEY_BLOCKED_DOMAINS, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_BLOCKED_DOMAINS, value.toSet()).apply()
+        }
+
+    var allowedDomains: Set<String>
+        get() = prefs.getStringSet(KEY_ALLOWED_DOMAINS, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_ALLOWED_DOMAINS, value.toSet()).apply()
+        }
+
+    var upstreamDns: List<String>
+        get() {
+            val raw = prefs.getString(KEY_UPSTREAM_DNS, null) ?: return DEFAULT_UPSTREAM_DNS
+            val parsed = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            return if (parsed.isEmpty()) DEFAULT_UPSTREAM_DNS else parsed
+        }
+        set(value) {
+            if (value.isNotEmpty()) {
+                prefs.edit().putString(KEY_UPSTREAM_DNS, value.joinToString(",")).apply()
+            }
+        }
+
+    var blockedCount: Int
+        get() = prefs.getInt(KEY_BLOCKED_COUNT, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_BLOCKED_COUNT, value).apply()
+        }
+
+    fun incrementBlockedCount() {
+        prefs.edit().putInt(KEY_BLOCKED_COUNT, blockedCount + 1).apply()
+    }
+
     val isPaired: Boolean
         get() = deviceToken.isNotBlank()
 
@@ -162,6 +202,11 @@ class ShomerPrefs(context: Context) {
 
         if (result.channelGuardLabels.isNotEmpty()) {
             editor.putStringSet(KEY_CHANNEL_GUARD_LABELS, result.channelGuardLabels.toSet())
+        }
+        editor.putStringSet(KEY_BLOCKED_DOMAINS, result.blockedDomains.toSet())
+        editor.putStringSet(KEY_ALLOWED_DOMAINS, result.allowedDomains.toSet())
+        if (result.upstreamDns.isNotEmpty()) {
+            editor.putString(KEY_UPSTREAM_DNS, result.upstreamDns.joinToString(","))
         }
 
         if (result.deviceId.isNotBlank()) {
