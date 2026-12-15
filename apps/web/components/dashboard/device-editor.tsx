@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
-import { WINDOWS_INSTALLER_URL } from "@/lib/downloads";
+import { ANDROID_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { ESSENTIAL_APPS } from "@/lib/app-catalog";
 import { PlatformBrandIcon } from "@/components/brand-icons";
 import { Modal } from "@/components/ui/modal";
@@ -592,7 +592,7 @@ export function DeviceEditor({
     device.platform === "ios"
       ? `/api/ios/profile/${device.id}`
       : device.platform === "android"
-        ? `/api/android/policy/${device.id}`
+        ? ANDROID_APK_URL
         : device.platform === "macos"
           ? `/api/macos/profile/${device.id}`
           : device.platform === "linux"
@@ -606,8 +606,8 @@ export function DeviceEditor({
         : "Download iOS Profile"
       : device.platform === "android"
         ? isHe
-          ? "הורד מדיניות Android"
-          : "Download Android Policy"
+          ? "הורד אפליקציית Android (.apk)"
+          : "Download Android App (.apk)"
         : device.platform === "macos"
           ? isHe
             ? "הורד פרופיל macOS (.mobileconfig)"
