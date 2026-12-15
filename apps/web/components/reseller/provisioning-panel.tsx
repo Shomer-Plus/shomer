@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import { ProvisioningWizardModal } from "./provisioning-wizard-modal";
 import {
+  ANDROID_APK_CHECKSUM_BASE64URL,
+  ANDROID_APK_URL,
+} from "@/lib/downloads";
+import {
   buildAndroidAdbDeviceOwnerCommand,
   buildAndroidDeviceOwnerQrPayload,
 } from "@/lib/domain/android-provisioning";
@@ -139,9 +143,8 @@ export function ProvisioningPanel({
     createdResult && createdResult.session.platform === "android_device_owner"
       ? JSON.stringify(
           buildAndroidDeviceOwnerQrPayload({
-            apkDownloadUrl:
-              "https://github.com/Shomer-Plus/shomer/releases/latest/download/shomer-release.apk",
-            apkChecksumSha256: "REPLACE_WITH_RELEASE_SHA256",
+            apkDownloadUrl: ANDROID_APK_URL,
+            apkChecksumSha256: ANDROID_APK_CHECKSUM_BASE64URL,
             serverUrl:
               typeof window !== "undefined"
                 ? window.location.origin

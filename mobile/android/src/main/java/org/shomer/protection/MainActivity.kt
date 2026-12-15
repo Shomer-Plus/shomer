@@ -277,7 +277,7 @@ class MainActivity : AppCompatActivity() {
         serverCard.addView(serverUrlInput, lpWithBottomMargin(4))
         serverCard.addView(
             TextView(this).apply {
-                text = "ברירת מחדל: https://shomer.app (או כתובת השרת המשפחתי שלך)"
+                text = "ברירת מחדל: https://shomer-plus.onrender.com (או כתובת השרת המשפחתי שלך)"
                 textSize = 12f
                 setTextColor(p.textSecondary)
             },

@@ -12,7 +12,7 @@ class ShomerPrefs(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "shomer_protection_prefs"
-        const val DEFAULT_SERVER_URL = "https://shomer.app"
+        const val DEFAULT_SERVER_URL = "https://shomer-plus.onrender.com"
 
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_DEVICE_ID = "device_id"
