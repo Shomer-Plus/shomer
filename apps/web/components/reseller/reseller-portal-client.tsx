@@ -4,9 +4,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Building2,
   Check,
+  Compass,
   Lock,
   LogOut,
   Plus,
@@ -18,6 +18,7 @@ import {
 import { useLocale } from "@/lib/i18n/context";
 import { ShomerLogo } from "@/components/shomer-logo";
 import { Modal } from "@/components/ui/modal";
+import { SpotlightTour, type SpotlightStep } from "@/components/ui/spotlight-tour";
 import type { OperatorPrincipal } from "@/lib/domain/tenant-auth";
 import { ProvisioningPanel, type ProvisioningSessionDto } from "./provisioning-panel";
 
@@ -42,6 +43,47 @@ interface ResellerSummaryDto {
   }>;
 }
 
+const RESELLER_TOUR_STORAGE_KEY = "shomer_reseller_tour_v1";
+
+const RESELLER_TOUR_STEPS: SpotlightStep[] = [
+  {
+    selector: '[data-tour="reseller-seats"]',
+    titleHe: "1. מכסת המושבים של החנות (Seats)",
+    titleEn: "1. Your Shop Seat Quota",
+    bodyHe:
+      "כאן רואים בזמן אמת כמה לקוחות פעילים הקמת מתוך המכסה שלך וכמה מושבים פנויים נותרו להקצאה מיידית.",
+    bodyEn:
+      "Track in real time how many customer seats are active out of your quota and how many remain available.",
+  },
+  {
+    selector: '[data-tour="reseller-add-customer"]',
+    titleHe: "2. הקמת לקוח חדש ב-30 שניות",
+    titleEn: "2. Onboard a Customer in 30 Seconds",
+    bodyHe:
+      "לחץ כאן כשלקוח מגיע לחנות כדי לפתוח לו חשבון מבודד (אישי/עסקי או משפחתי) שאליו ישויכו המכשירים שלו.",
+    bodyEn:
+      "Click here when a walk-in arrives to create an isolated personal or family account for their devices.",
+  },
+  {
+    selector: '[data-tour="reseller-platforms"]',
+    titleHe: "3. בחירת פלטפורמה (Android / iPhone / Windows)",
+    titleEn: "3. Pick Device Platform",
+    bodyHe:
+      "בחר Android Device Owner (חוסם Play Store וערוצי וואטסאפ תוך שמירה על בנקים וביט), iPhone Supervised, או מחשב Windows.",
+    bodyEn:
+      "Select Android Device Owner (hides Play Store & WhatsApp Channels while keeping banking apps working), iPhone Supervised, or Windows.",
+  },
+  {
+    selector: '[data-tour="reseller-create-session"]',
+    titleHe: "4. יצירת טוקן התקנה, QR ופקודת ADB",
+    titleEn: "4. Generate Token, QR & ADB Command",
+    bodyHe:
+      "תן שם למכשיר ולחץ 'צור סשן התקנה' כדי לקבל טוקן חד-פעמי מאובטח, קוד QR לסריקה ופקודת ADB מוכנה להעתקה.",
+    bodyEn:
+      "Label the device and click Create Provisioning Session to get a secure one-time token, QR payload, and copy-ready ADB command.",
+  },
+];
+
 export function ResellerPortalClient() {
   const { locale } = useLocale();
   const isHe = locale === "he";
@@ -63,7 +105,7 @@ export function ResellerPortalClient() {
   // Create customer household modal
   const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(null);
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
-  const [showGuide, setShowGuide] = useState(true);
+  const [tourOpen, setTourOpen] = useState(false);
   const [custName, setCustName] = useState("");
   const [custEmail, setCustEmail] = useState("");
   const [custPassword, setCustPassword] = useState("");
@@ -94,6 +136,11 @@ export function ResellerPortalClient() {
         if (data.authenticated && data.operator) {
           setOperator(data.operator);
           await loadSummary();
+          try {
+            if (!window.localStorage.getItem(RESELLER_TOUR_STORAGE_KEY)) {
+              setTourOpen(true);
+            }
+          } catch {}
         }
       })
       .finally(() => {
@@ -133,6 +180,11 @@ export function ResellerPortalClient() {
     }
     setOperator(data.operator);
     await loadSummary();
+    try {
+      if (!window.localStorage.getItem(RESELLER_TOUR_STORAGE_KEY)) {
+        setTourOpen(true);
+      }
+    } catch {}
   };
 
   const handleLogout = async () => {
@@ -516,23 +568,26 @@ export function ResellerPortalClient() {
                 <ShieldCheck className="h-3 w-3 shrink-0" />
                 <span>{isHe ? "חנות / משווק מאומת" : "Verified Reseller"}</span>
               </span>
-              {!showGuide && (
-                <button
-                  type="button"
-                  onClick={() => setShowGuide(true)}
-                  style={{ color: "var(--fg-muted)", borderColor: "var(--border)" }}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
-                >
-                  <BookOpen className="h-3 w-3" />
-                  <span>{isHe ? "מדריך מהיר" : "Quick Guide"}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setTourOpen(true)}
+                style={{
+                  color: "var(--brand)",
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--brand-soft)",
+                }}
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold hover:opacity-85 cursor-pointer"
+              >
+                <Compass className="h-3 w-3" />
+                <span>{isHe ? "סיור מודרך" : "Interactive Tour"}</span>
+              </button>
             </div>
           </div>
 
           {/* Seat Quota Progress Meter */}
           {summary && (
             <div
+              data-tour="reseller-seats"
               style={{
                 backgroundColor: "var(--bg-card)",
                 borderColor: "var(--border)",
@@ -572,6 +627,7 @@ export function ResellerPortalClient() {
                 {isHe ? "לקוחות מנוהלים" : "Managed Customers"}
               </span>
               <button
+                data-tour="reseller-add-customer"
                 type="button"
                 onClick={() => setAddCustomerOpen(true)}
                 style={{ color: "var(--brand)" }}
@@ -648,91 +704,6 @@ export function ResellerPortalClient() {
 
         {/* Airy Main Workspace */}
         <div className="min-w-0 space-y-8">
-          {/* Dismissible 3-Step B2B Quick-Start Onboarding Guide */}
-          {showGuide && (
-            <div
-              style={{
-                backgroundColor: "var(--bg-card)",
-                borderColor: "var(--border)",
-                borderRadius: "var(--radius-card)",
-              }}
-              className="border p-5 sm:p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg"
-                  >
-                    <BookOpen className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h2 style={{ color: "var(--fg)" }} className="text-[15px] font-semibold">
-                      {isHe ? "מדריך מהיר לחנות — 3 צעדים להתקנה ללקוח" : "Shop Quick-Start — 3 Steps to Provision a Customer"}
-                    </h2>
-                    <p style={{ color: "var(--fg-dim)" }} className="text-[12.5px]">
-                      {isHe
-                        ? "כל לקוח מבודד לחלוטין ויכול לעבור לשליטה עצמאית בכל עת"
-                        : "Every customer is strictly isolated and can detach to direct B2C anytime"}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowGuide(false)}
-                  style={{ color: "var(--fg-dim)" }}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
-                >
-                  <span>{isHe ? "הסתר" : "Hide"}</span>
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3 text-[12.5px]">
-                <div
-                  style={{ backgroundColor: "var(--bg-elev)", borderColor: "var(--brand)", borderRadius: "var(--radius-control)" }}
-                  className="border p-3.5"
-                >
-                  <div className="font-semibold" style={{ color: "var(--fg)" }}>
-                    {isHe ? "1. החנות מחוברת ✓" : "1. Shop Verified ✓"}
-                  </div>
-                  <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-                    {isHe ? "מכסת המושבים שלך זמינה ומוכנה להקצאה." : "Your wholesale Seat quota is active and ready."}
-                  </p>
-                </div>
-                <div
-                  style={{
-                    backgroundColor: "var(--bg-elev)",
-                    borderColor: households.length > 0 ? "var(--brand)" : "var(--border)",
-                    borderRadius: "var(--radius-control)",
-                  }}
-                  className="border p-3.5"
-                >
-                  <div className="font-semibold" style={{ color: "var(--fg)" }}>
-                    {isHe ? "2. הקם לקוח חדש" : "2. Create Customer"}
-                  </div>
-                  <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-                    {isHe ? "לחץ 'הוסף לקוח' בתפריט הצד כדי לפתוח לו חשבון." : "Click 'Add customer' in the sidebar to onboard a walk-in."}
-                  </p>
-                </div>
-                <div
-                  style={{
-                    backgroundColor: "var(--bg-elev)",
-                    borderColor: sessions.length > 0 ? "var(--brand)" : "var(--border)",
-                    borderRadius: "var(--radius-control)",
-                  }}
-                  className="border p-3.5"
-                >
-                  <div className="font-semibold" style={{ color: "var(--fg)" }}>
-                    {isHe ? "3. התקן מכשיר ב-5 דקות" : "3. Provision in 5 Minutes"}
-                  </div>
-                  <p className="mt-1" style={{ color: "var(--fg-muted)" }}>
-                    {isHe ? "בחר Android / iPhone, צור טוקן והפעל Device Owner או Supervised." : "Pick Android/iPhone, generate a token & activate protection."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
           {selectedHousehold ? (
             <div className="space-y-6">
               {/* Selected Customer Header */}
@@ -797,6 +768,7 @@ export function ResellerPortalClient() {
                   : "Create a managed Household in seconds, then provision Android Device Owner or Supervised iPhone directly from the wizard."}
               </p>
               <button
+                data-tour="reseller-add-customer"
                 type="button"
                 onClick={() => setAddCustomerOpen(true)}
                 style={{
@@ -929,6 +901,18 @@ export function ResellerPortalClient() {
           </div>
         </form>
       </Modal>
+
+      <SpotlightTour
+        open={tourOpen}
+        isHe={isHe}
+        steps={RESELLER_TOUR_STEPS}
+        onClose={() => {
+          setTourOpen(false);
+          try {
+            window.localStorage.setItem(RESELLER_TOUR_STORAGE_KEY, "1");
+          } catch {}
+        }}
+      />
     </div>
   );
 }

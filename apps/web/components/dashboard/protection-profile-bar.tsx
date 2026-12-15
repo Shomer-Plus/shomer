@@ -26,6 +26,7 @@ export function ProtectionProfileBar({
 
   return (
     <div
+      data-tour="profile-bar"
       className="space-y-4 pb-6"
       style={{ borderBottom: "1px solid var(--border)" }}
     >
