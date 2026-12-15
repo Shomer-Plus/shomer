@@ -395,9 +395,9 @@ export function DashboardClient() {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[270px_1fr] lg:gap-10">
+      <div className="grid gap-5 lg:grid-cols-[270px_1fr] lg:gap-10">
         {/* Calm Sidebar */}
-        <aside className="min-w-0 space-y-6 lg:space-y-8">
+        <aside className="min-w-0 space-y-4 lg:space-y-8">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -412,7 +412,7 @@ export function DashboardClient() {
                 type="button"
                 onClick={handleLogout}
                 style={{ color: "var(--fg-dim)" }}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+                className="inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-full border border-transparent transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
                 title={isHe ? "התנתק" : "Sign out"}
                 aria-label={isHe ? "התנתק" : "Sign out"}
               >
@@ -426,12 +426,12 @@ export function DashboardClient() {
                   backgroundColor: "var(--brand-soft)",
                   color: "var(--brand)",
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold"
               >
                 {isPersonal ? (
-                  <User className="h-3 w-3 shrink-0" />
+                  <User className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <Users className="h-3 w-3 shrink-0" />
+                  <Users className="h-3.5 w-3.5 shrink-0" />
                 )}
                 <span>
                   {isPersonal
@@ -452,9 +452,9 @@ export function DashboardClient() {
                   color: "var(--fg-muted)",
                   borderColor: "var(--border)",
                 }}
-                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer disabled:opacity-50"
               >
-                <ArrowLeftRight className="h-3 w-3 shrink-0" />
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {switchingAccountType
                     ? isHe
@@ -478,16 +478,16 @@ export function DashboardClient() {
                   borderColor: "var(--border)",
                   backgroundColor: "var(--brand-soft)",
                 }}
-                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
               >
-                <Compass className="h-3 w-3 shrink-0" />
+                <Compass className="h-3.5 w-3.5 shrink-0" />
                 <span>{isHe ? "סיור מודרך" : "Interactive Tour"}</span>
               </button>
             </div>
           </div>
 
           <div>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
               <span style={{ color: "var(--fg-dim)" }} className="text-[12px] font-semibold">
                 {isPersonal
                   ? isHe
@@ -506,14 +506,68 @@ export function DashboardClient() {
                   setCreateError(null);
                 }}
                 style={{ color: "var(--brand)" }}
-                className="inline-flex items-center gap-1 text-[12.5px] font-semibold hover:opacity-80 cursor-pointer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors hover:bg-[var(--brand-soft)] cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span>{isHe ? "הוסף מכשיר" : "Add device"}</span>
               </button>
             </div>
 
-            <div className="space-y-1.5">
+            {/* Mobile: sleek 1-tap horizontal scrollable device pill strip */}
+            {devices.length > 0 && (
+              <div
+                role="tablist"
+                aria-label={isHe ? "בחירת מכשיר" : "Select device"}
+                className="flex overflow-x-auto gap-2 pb-1 lg:hidden"
+              >
+                {devices.map((d) => {
+                  const active = selectedDevice?.id === d.id;
+                  const synced = isRecentlySynced(d.lastSyncedAt, nowMs);
+                  const statusTitle = synced
+                    ? isHe
+                      ? "מסונכרן"
+                      : "Synced"
+                    : d.lastSyncedAt
+                      ? isHe
+                        ? "לא מקוון"
+                        : "Offline"
+                      : isHe
+                        ? "ממתין לסנכרון"
+                        : "Waiting for sync";
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedId(d.id)}
+                      style={{
+                        backgroundColor: active ? "var(--brand-soft)" : "var(--bg-card)",
+                        borderColor: active ? "var(--brand)" : "var(--border)",
+                        color: active ? "var(--fg)" : "var(--fg-muted)",
+                      }}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+                    >
+                      <PlatformBrandIcon
+                        platform={d.platform}
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: active ? "var(--brand)" : "var(--fg-dim)" }}
+                      />
+                      <span className="max-w-[160px] truncate">{d.name}</span>
+                      <span
+                        title={statusTitle}
+                        aria-label={statusTitle}
+                        style={{ backgroundColor: synced ? "var(--ok)" : "var(--warn)" }}
+                        className="h-2 w-2 shrink-0 rounded-full"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Desktop: full vertical device list */}
+            <div className="hidden space-y-1.5 lg:block">
               {devices.map((d) => {
                 const active = selectedDevice?.id === d.id;
                 const synced = isRecentlySynced(d.lastSyncedAt, nowMs);
@@ -551,7 +605,7 @@ export function DashboardClient() {
                     <span
                       title={statusTitle}
                       aria-label={statusTitle}
-                      style={{ backgroundColor: synced ? "var(--ok)" : "#f59e0b" }}
+                      style={{ backgroundColor: synced ? "var(--ok)" : "var(--warn)" }}
                       className="h-2 w-2 shrink-0 rounded-full"
                     />
                   </button>
@@ -603,7 +657,7 @@ export function DashboardClient() {
                           type="button"
                           disabled={resolvingRequest}
                           onClick={() => handleResolveRequestClick(r, "approved")}
-                          className="t3-btn-primary inline-flex flex-1 items-center justify-center gap-1 py-1.5 text-[12px] cursor-pointer disabled:opacity-60"
+                          className="t3-btn-primary inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 py-1.5 text-[12px] cursor-pointer disabled:opacity-60"
                         >
                           <Check className="h-3.5 w-3.5" />
                           <span>{isHe ? "אשר" : "Approve"}</span>
@@ -612,7 +666,7 @@ export function DashboardClient() {
                           type="button"
                           disabled={resolvingRequest}
                           onClick={() => handleResolveRequestClick(r, "denied")}
-                          className="t3-btn-ghost inline-flex flex-1 items-center justify-center gap-1 py-1.5 text-[12px] cursor-pointer disabled:opacity-60"
+                          className="t3-btn-ghost inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 py-1.5 text-[12px] cursor-pointer disabled:opacity-60"
                         >
                           <X className="h-3.5 w-3.5" />
                           <span>{isHe ? "דחה" : "Deny"}</span>

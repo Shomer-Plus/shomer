@@ -12,6 +12,7 @@ import {
 
 interface ScenarioItem {
   id: "business" | "family" | "focus";
+  step: string;
   titleHe: string;
   titleEn: string;
   subtitleHe: string;
@@ -23,54 +24,57 @@ interface ScenarioItem {
 const SCENARIOS: ScenarioItem[] = [
   {
     id: "business",
+    step: "01",
     titleHe: "טלפון עסקי ונקי — רק מה שצריך לעבודה",
-    titleEn: "Clean work phone — only what you need",
+    titleEn: "Clean work phone — only what matters",
     subtitleHe:
-      "WhatsApp לשיחות ועבודה (בלי ערוצים), Waze, בנקים וביט — בלי YouTube, בלי TikTok ובלי הסחות דעת.",
+      "WhatsApp לעבודה ולמשפחה (בלי ערוצים), Waze, בנקים וביט — בלי YouTube, בלי TikTok ובלי הסחות דעת.",
     subtitleEn:
-      "Keep WhatsApp for work (without Channels), Waze, and banking — without YouTube, TikTok, or endless feeds.",
+      "Keep WhatsApp (without Channels), Waze, and banking — without YouTube, TikTok, or endless feeds.",
     bulletsHe: [
-      "עובד בפשטות גם ב-iPhone וגם ב-Android",
-      "מונע התקנת אפליקציות חדשות בלי אישור",
-      "מתאים לבעלי עסקים, להורים ולילדים",
+      "עובד בצורה חלקה גם ב-iPhone וגם ב-Android",
+      "חוסם התקנת אפליקציות חדשות בלי אישור",
+      "מתאים לבעלי עסקים, להורים ולבני נוער",
     ],
     bulletsEn: [
-      "Works cleanly on both iPhone and Android",
-      "Blocks unauthorized app installs",
-      "Great for business owners, parents, and kids",
+      "Works seamlessly on both iPhone and Android",
+      "Prevents unauthorized app installs",
+      "Built for business owners, parents, and teens",
     ],
   },
   {
     id: "family",
+    step: "02",
     titleHe: "חשבון משפחתי אחד לכל המכשירים בבית",
     titleEn: "One family account for every device",
     subtitleHe:
-      "מתקינים אצל כולם, מחברים לחשבון אחד ומעדכנים רמת הגנה מכל מקום — בזמן שהיסטוריית הגלישה נשארת רק על המכשיר.",
+      "מתקינים בכל טלפון ומחשב, מחברים לחשבון אחד ומעדכנים הגדרות מכל מקום — כשהיסטוריית הגלישה נשארת רק על המכשיר.",
     subtitleEn:
-      "Install on every phone and laptop, connect to one account, and adjust rules anytime — while browsing history never leaves the device.",
+      "Install on every phone and laptop, link one account, and adjust rules anywhere — while browsing history never leaves the device.",
     bulletsHe: [
-      "מסנכרן רק הגדרות — היסטוריית הגלישה נשארת רק אצלכם",
+      "מסנכרן רק כללי הגנה — בלי שום היסטוריית גלישה בענן",
       "שומר הגדרות מקומית וממשיך להגן גם בלי קליטה",
-      "שינוי רמת הגנה מרחוק בלחיצה — לגמרי בחינם",
+      "שינוי רמת הגנה מרחוק בלחיצה — בחינם לתמיד",
     ],
     bulletsEn: [
       "Syncs policy rules only — zero cloud browsing logs",
-      "Cached locally so protection stays active even offline",
-      "Adjust protection levels from anywhere — completely free",
+      "Cached locally so protection stays active offline",
+      "Update protection levels remotely — free forever",
     ],
   },
   {
     id: "focus",
+    step: "03",
     titleHe: "חיפוש נקי ושקט נפשי בכל רגע",
     titleEn: "Clean search and calm focus",
     subtitleHe:
-      "חיפוש גוגל נקי בלי תמונות לא רצויות ובלי פופאפים. הסינון קורה ישירות על המכשיר, בלי להאט את האינטרנט.",
+      "חיפוש Google נקי בלי תמונות מיותרות ובלי פופאפים. הסינון רץ ישירות על המכשיר, בלי להאט את החיבור.",
     subtitleEn:
-      "Clean Google search without unwanted images or popups. Filtering runs locally on your device without slowing you down.",
+      "Clean Google Search without unwanted images or popups. Filtering runs locally on your device with zero slowdown.",
     bulletsHe: [
-      "חיפוש בטוח כפוי וחסימת תמונות לא רצויות",
-      "בלי שרת פרוקסי שמאט את האינטרנט",
-      "עובד בשקט ברקע על כל המכשיר",
+      "כופה חיפוש בטוח וחוסם תמונות לא רצויות",
+      "ללא שרת פרוקסי שמאט את הגלישה",
+      "עובד בשקט ברקע על כל המערכת",
     ],
     bulletsEn: [
       "Enforces SafeSearch and filters unwanted image feeds",
@@ -98,10 +102,16 @@ export function ScenariosShowcase() {
     <section
       id="scenarios"
       style={{ borderTop: "1px solid var(--border)" }}
-      className="scroll-mt-20 py-20"
+      className="scroll-mt-20 py-20 sm:py-24"
     >
       <div className="mx-auto max-w-[1240px] px-5 sm:px-8">
-        <div className="mb-10 max-w-[680px]">
+        <div className="mb-12 max-w-[680px]">
+          <span
+            style={{ color: "var(--brand)" }}
+            className="font-mono text-[12px] font-medium tracking-widest uppercase"
+          >
+            {isHe ? "ביומיום שלכם" : "REAL-WORLD MODES"}
+          </span>
           <h2
             style={{
               fontSize: "clamp(30px, 3.8vw, 46px)",
@@ -109,7 +119,7 @@ export function ScenariosShowcase() {
               letterSpacing: "-0.03em",
               color: "var(--fg)",
             }}
-            className="font-semibold"
+            className="mt-2 font-semibold"
           >
             {isHe
               ? "הגנה שמתאימה לחיים האמיתיים."
@@ -117,23 +127,25 @@ export function ScenariosShowcase() {
           </h2>
           <p
             style={{ color: "var(--fg-muted)" }}
-            className="mt-4 text-[17px] leading-[1.55]"
+            className="mt-4 text-[16.5px] leading-[1.6]"
           >
-            {isHe
-              ? "בלי הגדרות מסובכות. מורידים את שומר, מחברים לחשבון המשפחתי ובוחרים את הרמה שמתאימה לכם."
-              : "No technical hurdles. Install Shomer, sign in to your family account, and pick the mode that fits your day."}
+            {isHe ? (
+              <>
+                בלי הגדרות מסובכות ובלי כאב ראש. מתקינים את שומר
+                <span style={{ color: "var(--brand-plus)" }}>+</span>, מחברים לחשבון המשפחתי ובוחרים את הרמה שמתאימה לכם.
+              </>
+            ) : (
+              <>
+                No technical hurdles. Install Shomer
+                <span style={{ color: "var(--brand-plus)" }}>+</span>, connect your family account, and choose the mode that fits your day.
+              </>
+            )}
           </p>
         </div>
 
         <div className="grid items-stretch gap-6 lg:grid-cols-[1.25fr_1fr]">
           {/* Animated Live Visual Stage */}
-          <div
-            style={{
-              backgroundColor: "var(--bg-card)",
-              boxShadow: "0 0 0 1px var(--border-strong)",
-            }}
-            className="relative min-h-[340px] w-full overflow-hidden rounded-[12px] sm:min-h-[380px]"
-          >
+          <div className="astra-surface relative min-h-[350px] w-full overflow-hidden sm:min-h-[400px]">
             <AnimatePresence mode="wait">
               <motion.div
                 key={current.id}
@@ -149,35 +161,40 @@ export function ScenariosShowcase() {
               </motion.div>
             </AnimatePresence>
 
-            {/* Progress Bar */}
-            <div className="absolute inset-x-4 bottom-4 z-20 flex gap-2">
+            {/* Progress Bar — comfortable py-3 hit area wrapping thin visual track */}
+            <div className="absolute inset-x-4 bottom-1.5 z-20 flex gap-2">
               {SCENARIOS.map((item, idx) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setActiveIndex(idx)}
                   aria-label={isHe ? item.titleHe : item.titleEn}
-                  style={{ backgroundColor: "var(--border-strong)" }}
-                  className="h-1 flex-1 overflow-hidden rounded-full cursor-pointer"
+                  aria-pressed={idx === activeIndex}
+                  className="group flex flex-1 cursor-pointer items-center py-3 focus-visible:outline-none"
                 >
-                  {idx === activeIndex && (
-                    <motion.div
-                      key={`${current.id}-bar`}
-                      initial={{ width: "0%" }}
-                      animate={{ width: "100%" }}
-                      transition={{ duration: 6.5, ease: "linear" }}
-                      style={{ backgroundColor: "var(--brand)" }}
-                      className="h-full rounded-full"
-                    />
-                  )}
+                  <span
+                    style={{ backgroundColor: "var(--border-strong)" }}
+                    className="h-1 w-full overflow-hidden rounded-full transition-colors group-hover:bg-[var(--fg-dim)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--brand)]"
+                  >
+                    {idx === activeIndex && (
+                      <motion.div
+                        key={`${current.id}-bar`}
+                        initial={{ width: "0%" }}
+                        animate={{ width: "100%" }}
+                        transition={{ duration: 6.5, ease: "linear" }}
+                        style={{ backgroundColor: "var(--brand)" }}
+                        className="h-full rounded-full"
+                      />
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
           </div>
 
           {/* Interactive Scenario Selector */}
-          <div className="flex flex-col justify-between gap-4">
-            <div className="space-y-2.5">
+          <div className="flex flex-col justify-between gap-5">
+            <div className="space-y-3">
               {SCENARIOS.map((item, idx) => {
                 const active = idx === activeIndex;
                 return (
@@ -185,18 +202,33 @@ export function ScenariosShowcase() {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
+                    aria-expanded={active}
                     style={{
-                      backgroundColor: active ? "var(--bg-card)" : "transparent",
+                      backgroundColor: active ? "var(--bg-elev)" : "transparent",
                       borderColor: active ? "var(--border-strong)" : "var(--border)",
+                      borderRadius: "var(--radius-control)",
                     }}
-                    className="w-full rounded-[12px] border p-4 text-start transition-colors hover:bg-[var(--bg-card)] cursor-pointer"
+                    className="w-full cursor-pointer border p-4.5 text-start transition-colors hover:bg-[var(--bg-card)] sm:p-5"
                   >
-                    <div
-                      style={{ color: active ? "var(--fg)" : "var(--fg-muted)" }}
-                      className="text-[15px] font-semibold"
-                    >
-                      {isHe ? item.titleHe : item.titleEn}
+                    <div className="flex items-center gap-3">
+                      <span
+                        dir="ltr"
+                        style={{
+                          backgroundColor: active ? "var(--brand-soft)" : "var(--bg-subtle)",
+                          color: active ? "var(--brand)" : "var(--fg-dim)",
+                        }}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-semibold transition-colors"
+                      >
+                        {item.step}
+                      </span>
+                      <span
+                        style={{ color: active ? "var(--fg)" : "var(--fg-muted)" }}
+                        className="text-[15px] font-semibold tracking-[-0.01em] transition-colors"
+                      >
+                        {isHe ? item.titleHe : item.titleEn}
+                      </span>
                     </div>
+
                     {active && (
                       <motion.div
                         initial={{ opacity: 0, height: 0 }}
@@ -206,11 +238,11 @@ export function ScenariosShowcase() {
                       >
                         <p
                           style={{ color: "var(--fg-muted)" }}
-                          className="mt-2 text-[13.5px] leading-relaxed"
+                          className="mt-3 text-[13.5px] leading-relaxed"
                         >
                           {isHe ? item.subtitleHe : item.subtitleEn}
                         </p>
-                        <ul className="mt-3 space-y-1.5">
+                        <ul className="mt-3.5 space-y-2">
                           {(isHe ? item.bulletsHe : item.bulletsEn).map((b) => (
                             <li
                               key={b}
@@ -219,7 +251,7 @@ export function ScenariosShowcase() {
                             >
                               <Check
                                 className="h-3.5 w-3.5 shrink-0"
-                                style={{ color: "var(--ok)" }}
+                                style={{ color: "var(--brand)" }}
                               />
                               <span>{b}</span>
                             </li>

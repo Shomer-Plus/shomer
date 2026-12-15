@@ -17,14 +17,14 @@ export function EditorialShowcase() {
         {
           icon: Cpu,
           value: "< 1ms",
-          label: "בלי להאט את האינטרנט",
-          detail: "הסינון קורה ישירות על המכשיר — בלי פרוקסי איטי או שרתים בדרך.",
+          label: "בלי להאט את הגלישה",
+          detail: "הסינון רץ ישירות על המכשיר — בלי פרוקסי איטי או שרתים בדרך.",
         },
         {
           icon: HeartHandshake,
           value: "₪0",
           label: "חינם לתמיד",
-          detail: "בלי מנוי חודשי, בלי תקופת ניסיון ובלי כרטיס אשראי.",
+          detail: "בלי דמי מנוי, בלי תקופת ניסיון ובלי כרטיס אשראי.",
         },
         {
           icon: Layers,
@@ -38,7 +38,7 @@ export function EditorialShowcase() {
           icon: Cpu,
           value: "< 1ms",
           label: "Zero slowdown",
-          detail: "Filtering happens right on your device — no slow proxy servers in the middle.",
+          detail: "Filtering runs right on your device — no slow proxy servers in the middle.",
         },
         {
           icon: HeartHandshake,
@@ -50,7 +50,7 @@ export function EditorialShowcase() {
           icon: Layers,
           value: "5",
           label: "Windows · iOS · macOS · Android · Linux",
-          detail: "Consistent protection across every computer and phone in your home.",
+          detail: "Consistent protection for every computer and phone at home, under one family account.",
         },
       ];
 
@@ -58,7 +58,7 @@ export function EditorialShowcase() {
     <section
       id="editorial"
       style={{ borderTop: "1px solid var(--border)" }}
-      className="py-16 sm:py-24"
+      className="py-20 sm:py-24"
     >
       <div className="mx-auto max-w-[1240px] px-5 sm:px-8">
         {/* Section Eyebrow & Editorial Intro */}
@@ -67,7 +67,7 @@ export function EditorialShowcase() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.55, ease: EASE_OUT }}
-          className="mb-10 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end"
+          className="mb-12 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end"
         >
           <div className="max-w-[640px]">
             <span
@@ -93,11 +93,11 @@ export function EditorialShowcase() {
 
           <p
             style={{ color: "var(--fg-muted)" }}
-            className="max-w-[400px] text-[15px] leading-relaxed"
+            className="max-w-[420px] text-[15.5px] leading-relaxed"
           >
             {isHe
-              ? "עובד בשקט ברקע, שומר על חיבור מהיר ויציב, ותמיד משאיר אתכם בשליטה."
-              : "Runs silently in the background, keeps your connection fast and reliable, and always leaves you in control."}
+              ? "עובד בשקט ברקע, שומר על חיבור מהיר ויציב, ותמיד משאיר את השליטה בידיים שלכם."
+              : "Runs silently in the background, keeps your connection fast and reliable, and always keeps you in control."}
           </p>
         </motion.div>
 
@@ -109,7 +109,7 @@ export function EditorialShowcase() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.6, ease: EASE_OUT }}
-            className="astra-surface group relative overflow-hidden rounded-3xl lg:col-span-7"
+            className="astra-surface group relative overflow-hidden lg:col-span-7"
           >
             <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[16/11] lg:h-full lg:min-h-[440px]">
               <Image
@@ -125,12 +125,19 @@ export function EditorialShowcase() {
               />
 
               {/* Crisp Editorial Scrim & Inner Ring */}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
-              <div className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-inset ring-white/15" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10" />
+              <div
+                style={{ borderRadius: "var(--radius-card)" }}
+                className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/15"
+              />
 
               {/* Top Tag */}
               <div className="absolute inset-x-5 top-5 flex items-center justify-between sm:inset-x-7 sm:top-6">
-                <span className="astra-glass-media rounded-full px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-white/90 uppercase">
+                <span className="astra-glass-media inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-white/90 uppercase">
+                  <span
+                    style={{ backgroundColor: "var(--brand-plus)" }}
+                    className="h-1.5 w-1.5 rounded-full"
+                  />
                   {isHe ? "שקט בבית" : "EVERYDAY CALM"}
                 </span>
               </div>
@@ -164,7 +171,7 @@ export function EditorialShowcase() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.6, delay: 0.08, ease: EASE_OUT }}
-            className="astra-surface group relative overflow-hidden rounded-3xl lg:col-span-5"
+            className="astra-surface group relative overflow-hidden lg:col-span-5"
           >
             <div className="relative aspect-[4/3] w-full overflow-hidden lg:h-full lg:min-h-[440px]">
               <Image
@@ -180,12 +187,19 @@ export function EditorialShowcase() {
               />
 
               {/* Crisp Editorial Scrim & Inner Ring */}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/15" />
-              <div className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-inset ring-white/15" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
+              <div
+                style={{ borderRadius: "var(--radius-card)" }}
+                className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/15"
+              />
 
               {/* Top Tag */}
               <div className="absolute inset-x-5 top-5 flex items-center justify-between sm:inset-x-6 sm:top-6">
-                <span className="astra-glass-media rounded-full px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-emerald-300 uppercase">
+                <span className="astra-glass-media inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-white/90 uppercase">
+                  <span
+                    style={{ backgroundColor: "var(--brand)" }}
+                    className="h-1.5 w-1.5 rounded-full"
+                  />
                   {isHe ? "סינון מקומי על המכשיר" : "ON-DEVICE FILTERING"}
                 </span>
               </div>
@@ -202,12 +216,16 @@ export function EditorialShowcase() {
                 >
                   {isHe
                     ? "סינון מקומי בפחות ממילישנייה — ובלי ניתוקים."
-                    : "Sub-millisecond local filtering — without breaking your Wi-Fi."}
+                    : "Sub-millisecond local filtering — without breaking Wi-Fi."}
                 </h3>
-                <p className="mt-2.5 text-[14px] leading-relaxed text-white/75">
-                  {isHe
-                    ? "שומר בודק שהחיבור תקין לפני הנעילה, עובר אוטומטית לשרת גיבוי במקרה תקלה, וכולל כפתור חירום שמחזיר הכל ברגע."
-                    : "Verifies a live connection before locking, fails over automatically if a server drops, and resets your network in one click."}
+                <p className="mt-2.5 text-[14px] leading-relaxed text-white/80">
+                  {isHe ? (
+                    <>
+                      שומר<span style={{ color: "var(--brand-plus)" }}>+</span> בודק שהחיבור תקין לפני הנעילה, עובר אוטומטית לגיבוי במקרה תקלה, וכולל כפתור חירום שמחזיר הכל בלחיצה.
+                    </>
+                  ) : (
+                    "Verifies a live connection before locking, fails over automatically if an upstream drops, and resets your network in one click."
+                  )}
                 </p>
               </div>
             </div>
@@ -229,7 +247,7 @@ export function EditorialShowcase() {
                   delay: 0.06 * idx,
                   ease: EASE_OUT,
                 }}
-                className="astra-surface flex flex-col justify-between p-6"
+                className="astra-surface flex flex-col justify-between p-6 sm:p-7"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span
@@ -238,7 +256,7 @@ export function EditorialShowcase() {
                       color: "var(--fg)",
                       letterSpacing: "-0.03em",
                     }}
-                    className="font-display text-[30px] font-semibold leading-none sm:text-[34px]"
+                    className="font-display text-[30px] leading-none font-semibold tabular-nums sm:text-[34px]"
                   >
                     {item.value}
                   </span>
@@ -246,23 +264,27 @@ export function EditorialShowcase() {
                     style={{
                       backgroundColor: "var(--brand-soft)",
                       color: "var(--brand)",
+                      borderColor: "color-mix(in srgb, var(--brand) 20%, transparent)",
                     }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                 </div>
 
-                <div className="mt-4 border-t border-[var(--border)] pt-3.5">
+                <div
+                  style={{ borderTop: "1px solid var(--border)" }}
+                  className="mt-4 pt-4"
+                >
                   <div
                     style={{ color: "var(--fg)" }}
-                    className="text-[14px] font-medium"
+                    className="text-[14.5px] font-semibold tracking-[-0.01em]"
                   >
                     {item.label}
                   </div>
                   <p
                     style={{ color: "var(--fg-muted)" }}
-                    className="mt-1 text-[13px] leading-relaxed"
+                    className="mt-1.5 text-[13.5px] leading-relaxed"
                   >
                     {item.detail}
                   </p>

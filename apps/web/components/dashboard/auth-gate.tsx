@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Lock, ShieldCheck, User, Users } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Lock, ShieldCheck, User, Users } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { ShomerLogo } from "@/components/shomer-logo";
 import type { AccountType, GuardianRequestDto, PublicDevice, PublicFamily } from "./types";
@@ -131,10 +131,10 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
       className="grid min-h-[calc(100vh-64px)] lg:grid-cols-2"
     >
       {/* Clean, Airy Form Side — zero cramped outer boxes */}
-      <div className="flex flex-col justify-center px-6 py-14 sm:px-14 lg:px-20">
+      <div className="flex flex-col justify-center px-5 py-8 sm:px-14 sm:py-14 lg:px-20">
         <div className="mx-auto w-full max-w-[430px]">
-          <div className="mb-8 flex items-center gap-3">
-            <ShomerLogo className="h-8 w-8" />
+          <div className="mb-6 flex items-center gap-3 sm:mb-8">
+            <ShomerLogo className="h-8 w-8 shrink-0" />
             <span
               style={{ color: "var(--fg-muted)" }}
               className="text-[13px] font-medium"
@@ -143,9 +143,51 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
             </span>
           </div>
 
+          {/* Effortless Mode Switcher */}
+          <div
+            role="tablist"
+            aria-label={isHe ? "בחירת פעולה" : "Choose authentication mode"}
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border)",
+              borderRadius: "var(--radius-control)",
+            }}
+            className="mb-6 grid grid-cols-2 gap-1 border p-1"
+          >
+            {(
+              [
+                { id: "login" as const, he: "כניסה לחשבון", en: "Sign in" },
+                { id: "register" as const, he: "יצירת חשבון חינם", en: "Create account" },
+              ] as const
+            ).map((tab) => {
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setMode(tab.id);
+                    setError(null);
+                  }}
+                  style={{
+                    backgroundColor: active ? "var(--bg-elev)" : "transparent",
+                    color: active ? "var(--fg)" : "var(--fg-muted)",
+                    borderColor: active ? "var(--border)" : "transparent",
+                    borderRadius: "calc(var(--radius-control) - 4px)",
+                  }}
+                  className="min-h-[38px] border px-3 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer"
+                >
+                  {isHe ? tab.he : tab.en}
+                </button>
+              );
+            })}
+          </div>
+
           <h1
             style={{ color: "var(--fg)", letterSpacing: "-0.025em" }}
-            className="text-3xl font-semibold leading-tight"
+            className="text-[26px] font-semibold leading-tight sm:text-3xl"
           >
             {mode === "login"
               ? isHe
@@ -162,7 +204,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
 
           <p
             style={{ color: "var(--fg-muted)" }}
-            className="mt-2.5 text-[15px] leading-relaxed"
+            className="mt-2 text-[14.5px] leading-relaxed sm:text-[15px]"
           >
             {mode === "login"
               ? isHe
@@ -178,7 +220,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               e.preventDefault();
               void submitAuth(mode);
             }}
-            className="mt-8 space-y-4"
+            className="mt-6 space-y-4 sm:mt-7"
           >
             {mode === "register" && (
               <>
@@ -273,6 +315,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     type="text"
                     dir={dir}
                     required
+                    autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder={
@@ -284,7 +327,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                           ? "משפחת כהן"
                           : "The Cohen Family"
                     }
-                    className="shomer-input w-full px-4 py-3 text-[14px]"
+                    className="shomer-input min-h-[44px] w-full px-4 py-3 text-[14.5px]"
                   />
                 </div>
               </>
@@ -301,10 +344,11 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 type="email"
                 dir="ltr"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={isHe ? "name@example.com" : "Enter your email"}
-                className="shomer-input w-full px-4 py-3 text-[14px]"
+                className="shomer-input min-h-[44px] w-full px-4 py-3 text-[14.5px]"
               />
             </div>
 
@@ -320,21 +364,29 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 dir="ltr"
                 required
                 minLength={6}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={isHe ? "לפחות 6 תווים" : "At least 6 characters"}
-                className="shomer-input w-full px-4 py-3 text-[14px]"
+                className="shomer-input min-h-[44px] w-full px-4 py-3 text-[14.5px]"
               />
             </div>
 
             {error && (
-              <p className="text-[13px] font-medium text-red-400">{error}</p>
+              <div
+                role="alert"
+                style={{ borderRadius: "var(--radius-control)" }}
+                className="flex items-start gap-2 border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[13px] font-medium text-red-500"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="t3-btn-primary mt-2 flex w-full items-center justify-center gap-2 py-3.5 text-[15px] cursor-pointer disabled:opacity-60"
+              className="t3-btn-primary mt-2 flex min-h-[46px] w-full items-center justify-center gap-2 py-3.5 text-[15px] cursor-pointer disabled:opacity-60"
             >
               <span>
                 {mode === "login"
@@ -350,13 +402,21 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
           </form>
 
           <div className="mt-5 flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <div style={{ backgroundColor: "var(--border)" }} className="h-px flex-1" />
+              <span style={{ color: "var(--fg-dim)" }} className="text-[12px] font-medium">
+                {isHe ? "או" : "or"}
+              </span>
+              <div style={{ backgroundColor: "var(--border)" }} className="h-px flex-1" />
+            </div>
+
             <button
               type="button"
               disabled={loading}
               onClick={() => void submitAuth("demo")}
-              className="t3-btn-ghost flex w-full items-center justify-center gap-2 py-3 text-[14px] cursor-pointer disabled:opacity-60"
+              className="t3-btn-ghost flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-3 text-[14px] cursor-pointer disabled:opacity-60"
             >
-              <ShieldCheck className="h-4 w-4" style={{ color: "var(--brand)" }} />
+              <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} />
               <span>
                 {isHe
                   ? "נסה מיד עם חשבון הדגמה (ללא הרשמה)"
@@ -366,7 +426,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
 
             <div
               style={{ color: "var(--fg-muted)" }}
-              className="pt-2 text-center text-[13.5px]"
+              className="pt-1.5 text-center text-[13.5px]"
             >
               {mode === "login" ? (
                 <>
@@ -399,6 +459,24 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   </button>
                 </>
               )}
+            </div>
+
+            {/* Mobile-only calm privacy reassurance */}
+            <div
+              style={{
+                backgroundColor: "var(--bg-card)",
+                borderColor: "var(--border)",
+                borderRadius: "var(--radius-control)",
+                color: "var(--fg-muted)",
+              }}
+              className="mt-2 flex items-center justify-center gap-2 border px-3.5 py-2.5 text-center text-[12px] lg:hidden"
+            >
+              <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--brand)" }} />
+              <span>
+                {isHe
+                  ? "פרטיות מלאה • היסטוריית הגלישה לעולם לא נשמרת"
+                  : "Privacy-first • Your browsing history is never stored"}
+              </span>
             </div>
           </div>
         </div>
