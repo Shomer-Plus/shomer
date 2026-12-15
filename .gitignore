@@ -30,3 +30,6 @@ core/windows-desktop/publish*/
 # Android / Gradle Build Artifacts
 .gradle/
 mobile/android/build/
+
+core/windows-desktop.Tests/bin/
+core/windows-desktop.Tests/obj/
