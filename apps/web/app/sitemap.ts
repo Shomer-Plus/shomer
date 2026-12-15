@@ -1,21 +1,14 @@
 import type { MetadataRoute } from "next";
-
-function getBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://shomer.app").replace(
-    /\/+$/,
-    ""
-  );
-}
+import { PUBLIC_SITEMAP_ROUTES, getSiteBaseUrl } from "@/lib/domain/seo";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = getBaseUrl();
+  const baseUrl = getSiteBaseUrl();
+  const lastModified = new Date();
 
-  return [
-    {
-      url: `${baseUrl}/`,
-      lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 1,
-    },
-  ];
+  return PUBLIC_SITEMAP_ROUTES.map((route) => ({
+    url: route.path === "/" ? `${baseUrl}/` : `${baseUrl}${route.path}`,
+    lastModified,
+    changeFrequency: route.changeFrequency,
+    priority: route.priority,
+  }));
 }

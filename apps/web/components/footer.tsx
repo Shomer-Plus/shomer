@@ -130,6 +130,14 @@ export function Footer() {
             >
               <li>
                 <Link
+                  href="/guide"
+                  className="transition-colors hover:text-[var(--fg)]"
+                >
+                  {isHe ? "מדריך ושאלות נפוצות" : "Setup Guide & FAQ"}
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/reseller"
                   className="transition-colors hover:text-[var(--fg)]"
                 >
