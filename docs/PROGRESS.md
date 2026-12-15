@@ -73,10 +73,10 @@
 ---
 
 ### Part 5 — Competitive Parity & Full-Control Milestone (`v0.1.0` Track)
-**Status:** `In Progress`
+**Status:** `Completed (3/3 Delivered via Red → Green TDD)`
 
 | ADR / Issue | Capability | Status |
 |---|---|---|
-| ADR-0008 / [#35](https://github.com/Shomer-Plus/shomer/issues/35) | Quiet Hours, Study Focus & Shabbat Schedules (`lib/domain/schedules.ts`) | `In Progress` |
-| ADR-0009 / [#36](https://github.com/Shomer-Plus/shomer/issues/36) | Hermetic Android Device Owner Hardening & 0-Click Private DNS (`DeviceOwnerHardening.kt`) | `Queued` |
-| ADR-0010 / [#37](https://github.com/Shomer-Plus/shomer/issues/37) | Privacy-Preserving Aggregate Block Stats (`lib/domain/block-stats.ts`) | `Queued` |
+| ADR-0008 / [#35](https://github.com/Shomer-Plus/shomer/issues/35) | Quiet Hours, Study Focus & Shabbat Schedules (`lib/domain/schedules.ts`) | `Done (PR #39)` |
+| ADR-0009 / [#36](https://github.com/Shomer-Plus/shomer/issues/36) | Hermetic Android Device Owner Hardening & 0-Click Private DNS (`DeviceOwnerHardening.kt`) | `Done (PR #40)` |
+| ADR-0010 / [#37](https://github.com/Shomer-Plus/shomer/issues/37) | Privacy-Preserving Aggregate Block Stats (`lib/domain/block-stats.ts`) | `Done (PR #41)` |

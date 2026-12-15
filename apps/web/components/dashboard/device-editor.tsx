@@ -29,6 +29,7 @@ import {
   type ProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
 import { AppsSelector } from "./apps-selector";
+import { PrivacyStatsCard } from "./privacy-stats-card";
 import { ProtectionProfileBar } from "./protection-profile-bar";
 import { SchedulesPanel } from "./schedules-panel";
 import type { ScheduleRule } from "@/lib/domain/schedules";
@@ -1002,6 +1003,7 @@ export function DeviceEditor({
       {/* Tab 1: Rich Protection Level Cards + Safeguards + Custom Lists */}
       {tab === "protection" && (
         <div className="space-y-8">
+          <PrivacyStatsCard isHe={isHe} isDemo={isDemo} />
           <ProtectionProfileBar
             isHe={isHe}
             activePreset={profilePreset}
