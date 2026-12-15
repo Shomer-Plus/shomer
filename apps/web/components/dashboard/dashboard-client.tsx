@@ -145,12 +145,10 @@ export function DashboardClient() {
         }
       })
       .catch(() => {
-        setBannerError(
-          isHe ? "שגיאת חיבור בטעינת החשבון." : "Connection error loading account."
-        );
+        setBannerError("שגיאת חיבור בטעינת החשבון / Connection error loading account.");
       })
       .finally(() => setLoading(false));
-  }, [isHe]);
+  }, []);
 
   const handleLogout = async () => {
     try {

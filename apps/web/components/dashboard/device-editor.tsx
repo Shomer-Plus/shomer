@@ -28,6 +28,7 @@ import {
   applyProtectionProfileToPatch,
   type ProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
+import { AndroidSetupBanner } from "./android-setup-banner";
 import { AppsSelector } from "./apps-selector";
 import { PrivacyStatsCard } from "./privacy-stats-card";
 import { ProtectionProfileBar } from "./protection-profile-bar";
@@ -786,43 +787,8 @@ export function DeviceEditor({
         </div>
       )}
 
-      {/* Android Local DNS VPN & Install Guidance Banner */}
-      {device.platform === "android" && (
-        <div
-          style={{
-            backgroundColor: "var(--bg-card)",
-            borderColor: "var(--border)",
-            borderRadius: "var(--radius-control)",
-          }}
-          className="flex flex-col gap-2 border px-4 py-3 text-[13px]"
-        >
-          <div style={{ color: "var(--fg-muted)" }}>
-            <strong style={{ color: "var(--fg)" }}>
-              {isHe ? "התקנה והפעלה באנדרואיד: " : "Android Setup & Activation: "}
-            </strong>
-            {isHe
-              ? "לאחר הורדת האפליקציה, אם מופיעה הודעת Play Protect לחצו «פרטים נוספים» ← «להתקין בכל זאת». בתוך האפליקציה לחצו «הפעל סינון שומר+ עכשיו» לאכיפה מלאה של כל החוקים (טיקטוק, אינסטגרם, יוטיוב ואתרים מותאמים)."
-              : "On first install, if Play Protect appears, tap More details → Install anyway. Inside the app, tap Activate Shomer+ Filter Now to enforce all rules (TikTok, Instagram, YouTube & custom blocks)."}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px]" style={{ color: "var(--fg-dim)" }}>
-            <span>
-              {isHe
-                ? "אופציונלי (הגנה כפולה): הגדרות → רשת ואינטרנט → DNS פרטי:"
-                : "Optional extra layer (Settings → Network → Private DNS):"}
-            </span>
-            <code
-              dir="ltr"
-              style={{
-                backgroundColor: "var(--brand-soft)",
-                color: "var(--brand)",
-              }}
-              className="rounded-md px-2 py-0.5 font-mono text-[12px] font-semibold"
-            >
-              family.cloudflare-dns.com
-            </code>
-          </div>
-        </div>
-      )}
+      {/* Android Local DNS VPN & Install Guidance Banner (compact collapsible on mobile) */}
+      {device.platform === "android" && <AndroidSetupBanner isHe={isHe} />}
 
       {/* macOS Configuration Profile Guidance Banner */}
       {device.platform === "macos" && (
@@ -984,13 +950,12 @@ export function DeviceEditor({
         </div>
       )}
 
-      {/* Clean Underlined Accessible Tabs */}
+      {/* Clean Responsive Tabs: 2x2 grid on mobile (zero clipping), underlined bar on desktop */}
       <div
         data-tour="device-tabs"
         role="tablist"
         aria-label={isHe ? "הגדרות מכשיר" : "Device settings"}
-        style={{ borderBottom: "1px solid var(--border)" }}
-        className="flex items-center gap-7 overflow-x-auto"
+        className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-7 sm:border-b sm:border-[var(--border)]"
       >
         {(
           [
@@ -1002,13 +967,13 @@ export function DeviceEditor({
             },
             {
               id: "schedules",
-              he: `זמנים ושעות שקט (${schedules.filter((s) => s.enabled).length})`,
+              he: `שעות שקט (${schedules.filter((s) => s.enabled).length})`,
               en: `Schedules (${schedules.filter((s) => s.enabled).length})`,
             },
             {
               id: "lock",
-              he: "נעילה, שיתוף והסרה",
-              en: "Lock, Sharing & Uninstall",
+              he: "נעילה והסרה",
+              en: "Lock & Uninstall",
             },
           ] as const
         ).map((item) => {
@@ -1022,9 +987,10 @@ export function DeviceEditor({
               onClick={() => setTab(item.id)}
               style={{
                 color: active ? "var(--fg)" : "var(--fg-muted)",
-                borderBottomColor: active ? "var(--brand)" : "transparent",
+                backgroundColor: active ? "var(--brand-soft)" : "var(--bg-card)",
+                borderColor: active ? "var(--brand)" : "var(--border)",
               }}
-              className="whitespace-nowrap border-b-2 pb-3 text-[14px] font-semibold transition-colors hover:text-[var(--fg)] cursor-pointer"
+              className="rounded-xl border px-3 py-2.5 text-center text-[13px] font-semibold transition-colors hover:text-[var(--fg)] cursor-pointer sm:rounded-none sm:border-0 sm:border-b-2 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0 sm:text-[14px]"
             >
               {isHe ? item.he : item.en}
             </button>
@@ -1032,10 +998,9 @@ export function DeviceEditor({
         })}
       </div>
 
-      {/* Tab 1: Rich Protection Level Cards + Safeguards + Custom Lists */}
+      {/* Tab 1: Clean Single-Selector Protection Profile + Collapsible Fine-Tuning */}
       {tab === "protection" && (
-        <div className="space-y-8">
-          <PrivacyStatsCard isHe={isHe} isDemo={isDemo} />
+        <div className="space-y-6">
           <ProtectionProfileBar
             isHe={isHe}
             activePreset={profilePreset}
@@ -1045,70 +1010,79 @@ export function DeviceEditor({
             onToggleKosherTube={handleToggleKosherTube}
             onToggleBlockAllImages={setBlockGoogleImages}
           />
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {levels.map((item) => {
-              const active = level === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectLevel(item.id)}
-                  style={{
-                    backgroundColor: active
-                      ? "var(--brand-soft)"
-                      : "var(--bg-card)",
-                    borderColor: active ? "var(--brand)" : "var(--border)",
-                    borderRadius: "var(--radius-card)",
-                  }}
-                  className="flex flex-col justify-between border p-5 text-start transition-all cursor-pointer"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        style={{ color: "var(--fg)" }}
-                        className="text-[15.5px] font-semibold"
-                      >
-                        {isHe ? item.titleHe : item.titleEn}
-                      </span>
-                      {active && (
-                        <span
-                          style={{
-                            backgroundColor: "var(--brand)",
-                            color: "var(--brand-fg)",
-                          }}
-                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                        >
-                          <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      style={{ color: "var(--fg-muted)" }}
-                      className="mt-1.5 text-[13px] leading-relaxed"
-                    >
-                      {isHe ? item.descHe : item.descEn}
-                    </p>
-                  </div>
 
-                  <ul className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3.5">
-                    {(isHe ? item.bulletsHe : item.bulletsEn).map((b) => (
-                      <li
-                        key={b}
-                        style={{ color: "var(--fg-dim)" }}
-                        className="flex items-center gap-2 text-[12px]"
+          <details
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border)",
+              borderRadius: "var(--radius-card)",
+            }}
+            className="group border p-4"
+          >
+            <summary
+              style={{ color: "var(--fg)" }}
+              className="flex cursor-pointer list-none items-center justify-between text-[13.5px] font-semibold select-none"
+            >
+              <span>
+                {isHe
+                  ? "פירוט והתאמת רמת סינון מתקדמת"
+                  : "Detailed Protection Level Comparison"}
+              </span>
+              <span style={{ color: "var(--fg-dim)" }} className="text-[12px] transition-transform group-open:rotate-180">
+                ▾
+              </span>
+            </summary>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {levels.map((item) => {
+                const active = level === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectLevel(item.id)}
+                    style={{
+                      backgroundColor: active
+                        ? "var(--brand-soft)"
+                        : "var(--bg-elev)",
+                      borderColor: active ? "var(--brand)" : "var(--border)",
+                      borderRadius: "var(--radius-control)",
+                    }}
+                    className="flex flex-col justify-between border p-4 text-start transition-all cursor-pointer"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          style={{ color: "var(--fg)" }}
+                          className="text-[14.5px] font-semibold"
+                        >
+                          {isHe ? item.titleHe : item.titleEn}
+                        </span>
+                        {active && (
+                          <span
+                            style={{
+                              backgroundColor: "var(--brand)",
+                              color: "var(--brand-fg)",
+                            }}
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                          >
+                            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        style={{ color: "var(--fg-muted)" }}
+                        className="mt-1 text-[12.5px] leading-relaxed"
                       >
-                        <Check
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: "var(--ok)" }}
-                        />
-                        <span>{b}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </button>
-              );
-            })}
-          </div>
+                        {isHe ? item.descHe : item.descEn}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </details>
+
+          <PrivacyStatsCard isHe={isHe} isDemo={isDemo} />
 
           {/* Safeguard Toggle Switches */}
           <div className="space-y-1">
@@ -1733,7 +1707,7 @@ export function DeviceEditor({
         />
       )}
 
-      {/* Sticky Calm Action Footer — always reachable on Mobile without scrolling 2000px */}
+      {/* Compact Sticky Action Footer — single-row on mobile, full-width button */}
       <div
         style={{
           borderTop: "1px solid var(--border)",
@@ -1741,32 +1715,30 @@ export function DeviceEditor({
           backdropFilter: "blur(16px)",
           WebkitBackdropFilter: "blur(16px)",
         }}
-        className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:mx-0 sm:rounded-2xl sm:border sm:px-5"
+        className="sticky bottom-0 z-20 -mx-4 flex flex-col gap-2 px-4 py-3 sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:rounded-2xl sm:border sm:px-5"
       >
-        <div>
-          {statusMsg && (
-            <div
-              role={statusMsg.type === "err" ? "alert" : "status"}
-              className="inline-flex items-center gap-2 text-[13.5px] font-medium"
-              style={{
-                color: statusMsg.type === "ok" ? "var(--ok)" : "#f87171",
-              }}
-            >
-              {statusMsg.type === "err" ? (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              ) : (
-                <Check className="h-4 w-4 shrink-0" />
-              )}
-              <span>{statusMsg.text}</span>
-            </div>
-          )}
-        </div>
+        {statusMsg && (
+          <div
+            role={statusMsg.type === "err" ? "alert" : "status"}
+            className="inline-flex items-center gap-2 text-[12.5px] font-medium sm:text-[13.5px]"
+            style={{
+              color: statusMsg.type === "ok" ? "var(--ok)" : "#f87171",
+            }}
+          >
+            {statusMsg.type === "err" ? (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            ) : (
+              <Check className="h-4 w-4 shrink-0" />
+            )}
+            <span className="truncate">{statusMsg.text}</span>
+          </div>
+        )}
         <button
           data-tour="save-policy"
           type="button"
           disabled={saving}
           onClick={handleSaveClick}
-          className="t3-btn-primary inline-flex items-center gap-2 px-6 py-3 text-[14px] cursor-pointer disabled:opacity-60"
+          className="t3-btn-primary inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 text-[14px] cursor-pointer disabled:opacity-60 sm:ms-auto sm:w-auto sm:py-3"
         >
           <Save className="h-4 w-4" />
           <span>
@@ -1815,7 +1787,8 @@ export function DeviceEditor({
         >
           <input
             type="password"
-            dir={isHe ? "rtl" : "ltr"}
+            dir="ltr"
+            inputMode="numeric"
             autoFocus
             required
             value={verifyPin}
