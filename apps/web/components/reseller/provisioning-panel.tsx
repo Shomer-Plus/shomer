@@ -4,17 +4,13 @@ import React, { useState } from "react";
 import {
   Check,
   CheckCircle2,
-  ChevronDown,
-  Copy,
-  Download,
   Info,
   Laptop,
   QrCode,
   Shield,
   Smartphone,
-  Terminal,
 } from "lucide-react";
-import { QrCodeCard } from "@/components/ui/qr-code";
+import { ProvisioningWizardModal } from "./provisioning-wizard-modal";
 import {
   buildAndroidAdbDeviceOwnerCommand,
   buildAndroidDeviceOwnerQrPayload,
@@ -95,20 +91,12 @@ export function ProvisioningPanel({
     rawToken: string;
     session: ProvisioningSessionDto;
   } | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   const householdSessions = sessions.filter((s) => s.householdId === household.id);
-
-  const copyText = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 2000);
-    } catch {
-      // Clipboard unavailable in restricted context
-    }
-  };
+  const liveSession = createdResult
+    ? sessions.find((s) => s.id === createdResult.session.id) ?? createdResult.session
+    : null;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,6 +126,7 @@ export function ProvisioningPanel({
         return;
       }
       setCreatedResult({ rawToken: data.rawToken, session: data.session });
+      setWizardOpen(true);
       setDeviceName("");
       await onCreated();
     } finally {
@@ -364,330 +353,38 @@ export function ProvisioningPanel({
             </div>
           )}
 
-          {createdResult && (
+          {createdResult && liveSession && (
             <div
-              className="space-y-5 border p-6"
+              className="flex flex-wrap items-center justify-between gap-3 border px-5 py-4"
               style={{
                 borderColor: "var(--brand)",
-                backgroundColor: "var(--bg-card)",
-                borderRadius: "var(--radius-card)",
+                backgroundColor: "var(--brand-soft)",
+                borderRadius: "var(--radius-control)",
               }}
             >
-              {/* Clean Friendly Success Header */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full"
-                    style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                  >
-                    <CheckCircle2 className="h-4.5 w-4.5" />
-                  </span>
-                  <div>
-                    <h3 className="text-[15.5px] font-semibold" style={{ color: "var(--fg)" }}>
-                      {createdResult.session.platform === "windows"
-                        ? isHe
-                          ? "ההתקנה למחשב מוכנה!"
-                          : "Windows Setup Ready!"
-                        : isHe
-                          ? "מוכן לסריקה עם הטלפון החדש!"
-                          : "Ready to Scan with the Phone!"}
-                    </h3>
-                    <p className="text-[12.5px]" style={{ color: "var(--fg-dim)" }}>
-                      {isHe
-                        ? `קישור מאובטח עבור ${createdResult.session.deviceName} · תקף ל-30 דקות`
-                        : `Secure one-time link for ${createdResult.session.deviceName} · valid 30 minutes`}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => copyText("token", createdResult.rawToken)}
-                  style={{
-                    borderColor: "var(--border)",
-                    color: "var(--fg)",
-                    backgroundColor: "var(--bg-elev)",
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-                >
-                  {copiedKey === "token" ? (
-                    <Check className="h-3.5 w-3.5" style={{ color: "var(--brand)" }} />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {copiedKey === "token"
-                      ? isHe
-                        ? "קוד החיבור הועתק ✓"
-                        : "Code Copied ✓"
-                      : isHe
-                        ? "העתק קוד חיבור מהיר"
-                        : "Copy Quick Setup Code"}
-                  </span>
-                </button>
-              </div>
-
-              {/* Intuitive Visual QR + 3 Simple Human Steps (Zero Jargon!) */}
-              <div
-                className="grid items-center gap-6 rounded-2xl border p-5 sm:grid-cols-[auto_1fr]"
-                style={{
-                  backgroundColor: "var(--bg-elev)",
-                  borderColor: "var(--border)",
-                }}
-              >
-                {createdResult.session.platform !== "windows" && (
-                  <QrCodeCard
-                    value={
-                      qrPayloadJson ??
-                      `${typeof window !== "undefined" ? window.location.origin : "https://shomer-plus.onrender.com"}/dashboard?enroll=${encodeURIComponent(createdResult.rawToken)}`
-                    }
-                    size={190}
-                    caption={isHe ? "סרוק עם מצלמת הטלפון" : "Scan with phone camera"}
-                  />
-                )}
-
-                <div className="space-y-3.5">
-                  <div className="text-[13px] font-semibold" style={{ color: "var(--brand)" }}>
-                    {isHe ? "3 צעדים פשוטים — בלי שום ידע טכני:" : "3 Simple Steps — Zero Technical Skills Needed:"}
-                  </div>
-                  <ol className="space-y-2.5 text-[13.5px] leading-relaxed" style={{ color: "var(--fg-muted)" }}>
-                    {createdResult.session.platform === "android_device_owner" ? (
-                      <>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            1
-                          </span>
-                          <span>
-                            {isHe
-                              ? "הדלק את הטלפון החדש (לאחר איפוס) ובמסך 'ברוכים הבאים' הקש 6 פעמים על המסך."
-                              : "Turn on the new/reset phone and tap 6 times on the Welcome screen."}
-                          </span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            2
-                          </span>
-                          <span>
-                            {isHe
-                              ? "כוון את המצלמה אל קוד ה-QR שמופיע כאן והתחבר ל-Wi-Fi."
-                              : "Point the camera at this QR code and connect to Wi-Fi."}
-                          </span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            3
-                          </span>
-                          <span>
-                            {isHe
-                              ? "המתן כ-2 דקות — אפליקציית שומר+ תותקן ותנעל את המכשיר אוטומטית על הפרופיל שבחרת."
-                              : "Wait ~2 minutes — Shomer+ installs and activates your chosen protection profile automatically."}
-                          </span>
-                        </li>
-                      </>
-                    ) : createdResult.session.platform === "ios_supervised" ? (
-                      <>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            1
-                          </span>
-                          <span>
-                            {isHe
-                              ? "סרוק את קוד ה-QR עם מצלמת האייפון של הלקוח."
-                              : "Scan the QR code with the customer's iPhone camera."}
-                          </span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            2
-                          </span>
-                          <span>
-                            {isHe
-                              ? "אשר את הורדת פרופיל ההגנה בהגדרות האייפון (כללי ← VPN וניהול מכשירים)."
-                              : "Approve the protection profile in iPhone Settings (General → VPN & Device Management)."}
-                          </span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            3
-                          </span>
-                          <span>
-                            {isHe
-                              ? "האייפון יסתנכרן אוטומטית לחשבון הלקוח ויישאר מוגן באופן מלא."
-                              : "The iPhone syncs automatically to the customer's account and stays protected."}
-                          </span>
-                        </li>
-                      </>
-                    ) : (
-                      <>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            1
-                          </span>
-                          <span>
-                            {isHe
-                              ? "הורד והרץ את מתקין שומר+ על מחשב ה-Windows של הלקוח."
-                              : "Download and run the Shomer+ installer on the customer's Windows PC."}
-                          </span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            2
-                          </span>
-                          <span>
-                            {isHe
-                              ? "לחץ 'העתק קוד חיבור מהיר' למעלה והדבק אותו במסך הפתיחה של האפליקציה."
-                              : "Click 'Copy Quick Setup Code' above and paste it into the app."}
-                          </span>
-                        </li>
-                        <li className="flex items-start gap-2.5">
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                            style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
-                          >
-                            3
-                          </span>
-                          <span>
-                            {isHe
-                              ? "ההגנה מופעלת מיד עם כפתור איפוס חירום מובנה לשקט נפשי מלא."
-                              : "Protection activates immediately with a built-in Emergency Reset button."}
-                          </span>
-                        </li>
-                      </>
-                    )}
-                  </ol>
-
-                  {createdResult.session.platform === "windows" && (
-                    <a
-                      href="/downloads/ShomerSetup.exe"
-                      download
-                      style={{
-                        backgroundColor: "var(--inv-bg)",
-                        color: "var(--inv-fg)",
-                        borderRadius: "var(--radius-btn)",
-                      }}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold transition-opacity hover:opacity-90"
-                    >
-                      <Download className="h-4 w-4" />
-                      <span>{isHe ? "הורד מתקין ל-Windows (.exe)" : "Download Windows Installer (.exe)"}</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* Collapsed Technical Details — Hidden by default for non-technical users */}
-              <div style={{ borderTop: "1px solid var(--border)" }} className="pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced((v) => !v)}
-                  style={{ color: "var(--fg-dim)" }}
-                  className="inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors hover:text-[var(--fg)] cursor-pointer"
-                >
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 transition-transform ${showAdvanced ? "rotate-180" : ""}`}
-                  />
-                  <span>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4.5 w-4.5 shrink-0" style={{ color: "var(--brand)" }} />
+                <div className="text-[13.5px]">
+                  <span className="font-semibold" style={{ color: "var(--fg)" }}>
                     {isHe
-                      ? "אפשרויות מתקדמות לטכנאים (כבל USB / קוד JSON)"
-                      : "Advanced technician options (USB ADB / raw JSON)"}
+                      ? `אשף התקנה פעיל עבור ${liveSession.deviceName}`
+                      : `Active Setup Session for ${liveSession.deviceName}`}
                   </span>
-                </button>
-
-                {showAdvanced && (
-                  <div className="mt-3 space-y-3">
-                    {createdResult.session.platform === "android_device_owner" && (
-                      <>
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="inline-flex items-center gap-1.5 text-[12px] font-medium"
-                            style={{ color: "var(--fg-muted)" }}
-                          >
-                            <Terminal className="h-3.5 w-3.5" style={{ color: "var(--brand)" }} />
-                            {isHe ? "פקודת USB ADB (למכשיר קיים ללא איפוס):" : "USB ADB Command (existing device):"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => copyText("adb", adbCommand)}
-                            style={{ borderColor: "var(--border)", color: "var(--fg)" }}
-                            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                          >
-                            {copiedKey === "adb" ? (
-                              <Check className="h-3 w-3" style={{ color: "var(--brand)" }} />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                            {isHe ? "העתק" : "Copy"}
-                          </button>
-                        </div>
-                        <code
-                          dir="ltr"
-                          style={{ backgroundColor: "var(--bg-elev)", color: "var(--fg)" }}
-                          className="block overflow-x-auto rounded-lg border px-3.5 py-2.5 text-[11.5px] font-mono"
-                        >
-                          {adbCommand}
-                        </code>
-                      </>
-                    )}
-
-                    {qrPayloadJson && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className="inline-flex items-center gap-1.5 text-[12px] font-medium"
-                            style={{ color: "var(--fg-muted)" }}
-                          >
-                            <QrCode className="h-3.5 w-3.5" style={{ color: "var(--brand)" }} />
-                            {isHe ? "מטען QR גולמי (JSON):" : "Raw QR Payload (JSON):"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => copyText("qr", qrPayloadJson)}
-                            style={{ borderColor: "var(--border)", color: "var(--fg)" }}
-                            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                          >
-                            {copiedKey === "qr" ? (
-                              <Check className="h-3 w-3" style={{ color: "var(--brand)" }} />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                            {isHe ? "העתק JSON" : "Copy JSON"}
-                          </button>
-                        </div>
-                        <pre
-                          dir="ltr"
-                          style={{ backgroundColor: "var(--bg-elev)", color: "var(--fg-muted)" }}
-                          className="max-h-40 overflow-auto rounded-lg border p-3 text-[11px] font-mono"
-                        >
-                          {qrPayloadJson}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
-                )}
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setWizardOpen(true)}
+                style={{
+                  backgroundColor: "var(--inv-bg)",
+                  color: "var(--inv-fg)",
+                  borderRadius: "var(--radius-btn)",
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-semibold hover:opacity-90 cursor-pointer"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>{isHe ? "פתח חלון סריקת QR" : "Open QR Wizard"}</span>
+              </button>
             </div>
           )}
         </form>
@@ -749,6 +446,21 @@ export function ProvisioningPanel({
           )}
         </div>
       )}
+
+      <ProvisioningWizardModal
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        isHe={isHe}
+        session={liveSession}
+        rawToken={createdResult?.rawToken ?? ""}
+        qrValue={
+          qrPayloadJson ??
+          `${typeof window !== "undefined" ? window.location.origin : "https://shomer-plus.onrender.com"}/dashboard?enroll=${encodeURIComponent(createdResult?.rawToken ?? "")}`
+        }
+        adbCommand={adbCommand}
+        qrPayloadJson={qrPayloadJson}
+        onRefreshStatus={onCreated}
+      />
     </div>
   );
 }
