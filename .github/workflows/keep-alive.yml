@@ -14,8 +14,8 @@ jobs:
     name: Keep shomer-plus.onrender.com Warm
     runs-on: ubuntu-latest
     steps:
-      - name: Ping /api/health
+      - name: Ping /api/ping (Render keep-alive without waking Neon)
         run: |
-          echo "Pinging https://shomer-plus.onrender.com/api/health ..."
-          curl -fsSL --retry 2 --retry-delay 5 --max-time 60 "https://shomer-plus.onrender.com/api/health"
+          echo "Pinging https://shomer-plus.onrender.com/api/ping ..."
+          curl -fsSL --retry 2 --retry-delay 5 --max-time 60 "https://shomer-plus.onrender.com/api/ping"
           echo ""
