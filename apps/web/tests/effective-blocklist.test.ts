@@ -40,4 +40,27 @@ describe("deriveEffectiveDnsFilter", () => {
     expect(filter.blockedDomains).toContain("tiktok.com");
     expect(filter.allowedDomains).toContain("shomer-plus.onrender.com");
   });
+
+  it("unblocks TikTok and YouTube when switching down to basic or family level", () => {
+    const basic = deriveEffectiveDnsFilter({
+      level: "basic",
+      enabledCategories: ["adult", "malware", "phishing"],
+      blockGoogleImages: false,
+      customBlocklist: [],
+    });
+    expect(basic.blockedDomains).not.toContain("tiktok.com");
+    expect(basic.blockedDomains).not.toContain("youtube.com");
+    expect(basic.upstreamDns).toEqual(["1.1.1.2", "1.0.0.2", "9.9.9.9"]);
+
+    const family = deriveEffectiveDnsFilter({
+      level: "family",
+      enabledCategories: ["adult", "gambling", "malware", "phishing"],
+      blockGoogleImages: false,
+      customBlocklist: [],
+    });
+    expect(family.blockedDomains).not.toContain("tiktok.com");
+    expect(family.blockedDomains).not.toContain("youtube.com");
+    expect(family.blockedDomains).toContain("pornhub.com");
+    expect(family.blockedDomains).toContain("bet365.com");
+  });
 });
