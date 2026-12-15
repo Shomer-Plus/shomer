@@ -55,3 +55,16 @@ _Avoid_: Cooldown, password lock, parent lock
 **Anti-Lockout Contract**:
 The hard safety invariant requiring every Windows client to verify local DNS resolution before touching OS network settings and to guarantee full DHCP/firewall restoration on disable, crash, uninstall, or Emergency Reset.
 _Avoid_: Safe mode, fallback, network fix
+
+
+## ScheduleRule
+Time-based on-device filtering window (e.g., Bedtime, Study Focus, Shabbat & Chag) evaluated offline on the device. Never blocks `SHOMER_ALWAYS_ACCESSIBLE_DOMAINS` or emergency Israeli services.
+_Avoid_: Curfew, timer lock
+
+## DeviceOwnerHardening
+Hermetic Android `DevicePolicyManager` enforcement suite (0-click `setGlobalPrivateDnsModeSpecifiedHost`, `DISALLOW_CONFIG_PRIVATE_DNS`, `DISALLOW_SAFE_BOOT`, `DISALLOW_ADD_USER`, `DISALLOW_INSTALL_UNKNOWN_SOURCES`, opt-in `DISALLOW_FACTORY_RESET`) with guaranteed clean teardown on authorized Emergency Reset.
+_Avoid_: Root lock, MDM hack
+
+## PrivacyBlockStats
+Zero-browsing-history aggregate integer counters per blocked category (`adult`, `gambling`, `malware`, `social`, `youtube`, `images`, `custom`). Strictly forbids storing allowed domains, URLs, or search queries.
+_Avoid_: Browsing log, activity tracker
