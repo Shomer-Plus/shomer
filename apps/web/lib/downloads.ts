@@ -4,6 +4,10 @@ export const WINDOWS_INSTALLER_URL =
 
 export const WINDOWS_RESET_SCRIPT_URL = "/downloads/Reset-ShomerNetwork.ps1";
 
+export const ANDROID_STANDARD_APK_URL =
+  process.env.NEXT_PUBLIC_ANDROID_STANDARD_APK_URL?.trim() ||
+  "https://github.com/Shomer-Plus/shomer/releases/latest/download/shomer-standard.apk";
+
 export const ANDROID_APK_URL =
   process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim() ||
   "https://github.com/Shomer-Plus/shomer/releases/latest/download/shomer-release.apk";

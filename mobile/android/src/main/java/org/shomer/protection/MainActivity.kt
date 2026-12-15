@@ -622,18 +622,20 @@ class MainActivity : AppCompatActivity() {
             lpWithBottomMargin(10),
         )
 
-        val channelGuardActive = isChannelGuardServiceEnabled()
-        val channelBtnLabel = if (channelGuardActive) {
-            t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
-        } else {
-            t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
+        if (BuildConfig.HAS_CHANNEL_GUARD) {
+            val channelGuardActive = isChannelGuardServiceEnabled()
+            val channelBtnLabel = if (channelGuardActive) {
+                t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
+            } else {
+                t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
+            }
+            guardCard.addView(
+                makeSecondaryButton(channelBtnLabel, p) {
+                    openAccessibilitySettings()
+                },
+                lpWithBottomMargin(10),
+            )
         }
-        guardCard.addView(
-            makeSecondaryButton(channelBtnLabel, p) {
-                openAccessibilitySettings()
-            },
-            lpWithBottomMargin(10),
-        )
 
         guardCard.addView(
             makeSecondaryButton(t("שליחת בקשת פתיחה למנהל", "Request Unlock from Guardian"), p) {

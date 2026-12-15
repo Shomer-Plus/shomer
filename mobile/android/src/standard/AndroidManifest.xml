@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      Standard Direct-Download Flavor:
+      Strips BIND_ACCESSIBILITY_SERVICE so Google Play Protect Enhanced Fraud
+      Protection does not hard-block direct browser installs on Android 14-16.
+      Full WhatsApp Channel Guard remains in the `enterprise` Device Owner flavor.
+    -->
+    <application>
+        <service
+            android:name="org.shomer.android.ChannelGuardService"
+            tools:node="remove" />
+    </application>
+</manifest>

@@ -11,13 +11,46 @@ android {
         applicationId = "org.shomer.protection"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "0.0.2"
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("standard") {
+            dimension = "distribution"
+            buildConfigField("boolean", "HAS_CHANNEL_GUARD", "false")
+        }
+        create("enterprise") {
+            dimension = "distribution"
+            buildConfigField("boolean", "HAS_CHANNEL_GUARD", "true")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("SHOMER_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("SHOMER_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("SHOMER_KEY_ALIAS") ?: "shomer-release"
+                keyPassword = System.getenv("SHOMER_KEY_PASSWORD") ?: ""
+            }
+        }
     }
 
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = false
+            val ksPath = System.getenv("SHOMER_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
