@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   KeyRound,
+  LayoutGrid,
   LifeBuoy,
   Lock,
   Plus,
@@ -950,34 +951,48 @@ export function DeviceEditor({
         </div>
       )}
 
-      {/* Clean Responsive Tabs: 2x2 grid on mobile (zero clipping), underlined bar on desktop */}
+      {/* Sleek Unified Segmented Pill Tabs — 1 clean row on mobile & desktop, zero clunky boxes */}
       <div
         data-tour="device-tabs"
         role="tablist"
         aria-label={isHe ? "הגדרות מכשיר" : "Device settings"}
-        className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-7 sm:border-b sm:border-[var(--border)]"
+        style={{ backgroundColor: "var(--bg-subtle)" }}
+        className="grid grid-cols-4 gap-1 rounded-2xl p-1"
       >
         {(
           [
-            { id: "protection", he: "רמת הגנה", en: "Protection" },
+            {
+              id: "protection",
+              he: "הגנה",
+              en: "Protection",
+              icon: ShieldCheck,
+              badge: null,
+            },
             {
               id: "apps",
-              he: `אפליקציות (${allowedAppIds.length})`,
-              en: `Apps (${allowedAppIds.length})`,
+              he: "אפליקציות",
+              en: "Apps",
+              icon: LayoutGrid,
+              badge: allowedAppIds.length,
             },
             {
               id: "schedules",
-              he: `שעות שקט (${schedules.filter((s) => s.enabled).length})`,
-              en: `Schedules (${schedules.filter((s) => s.enabled).length})`,
+              he: "זמנים",
+              en: "Schedules",
+              icon: Clock,
+              badge: schedules.filter((s) => s.enabled).length || null,
             },
             {
               id: "lock",
-              he: "נעילה והסרה",
-              en: "Lock & Uninstall",
+              he: "נעילה",
+              en: "Lock",
+              icon: Lock,
+              badge: null,
             },
           ] as const
         ).map((item) => {
           const active = tab === item.id;
+          const Icon = item.icon;
           return (
             <button
               key={item.id}
@@ -987,12 +1002,27 @@ export function DeviceEditor({
               onClick={() => setTab(item.id)}
               style={{
                 color: active ? "var(--fg)" : "var(--fg-muted)",
-                backgroundColor: active ? "var(--brand-soft)" : "var(--bg-card)",
-                borderColor: active ? "var(--brand)" : "var(--border)",
+                backgroundColor: active ? "var(--bg-elev)" : "transparent",
+                boxShadow: active ? "0 1px 3px rgba(0, 0, 0, 0.12)" : "none",
               }}
-              className="rounded-xl border px-3 py-2.5 text-center text-[13px] font-semibold transition-colors hover:text-[var(--fg)] cursor-pointer sm:rounded-none sm:border-0 sm:border-b-2 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0 sm:text-[14px]"
+              className="flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11.5px] font-semibold transition-all hover:text-[var(--fg)] cursor-pointer sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-[13.5px]"
             >
-              {isHe ? item.he : item.en}
+              <Icon
+                className="h-4 w-4 shrink-0"
+                style={{ color: active ? "var(--brand)" : "var(--fg-dim)" }}
+              />
+              <span className="truncate">{isHe ? item.he : item.en}</span>
+              {item.badge !== null && (
+                <span
+                  style={{
+                    backgroundColor: active ? "var(--brand-soft)" : "var(--bg-card)",
+                    color: active ? "var(--brand)" : "var(--fg-dim)",
+                  }}
+                  className="hidden rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold sm:inline-block"
+                >
+                  {item.badge}
+                </span>
+              )}
             </button>
           );
         })}
