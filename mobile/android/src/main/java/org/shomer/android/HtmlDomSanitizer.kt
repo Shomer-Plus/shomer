@@ -189,8 +189,10 @@ object HtmlDomSanitizer {
             val nonceMatch = STYLE_NONCE_RE.find(out)
             val nonceAttr = if (nonceMatch != null) " nonce=\"${nonceMatch.groupValues[1]}\"" else ""
             val styleTag = "<style data-shomer-dom=\"1\"$nonceAttr>$css</style>"
-            out = if (HEAD_OPEN_RE.containsMatchIn(out)) {
-                HEAD_OPEN_RE.replaceFirst(out) { m -> "${m.groupValues[1]}$styleTag" }
+            val headMatch = HEAD_OPEN_RE.find(out)
+            out = if (headMatch != null) {
+                val idx = headMatch.range.last + 1
+                out.substring(0, idx) + styleTag + out.substring(idx)
             } else {
                 "$styleTag$out"
             }
