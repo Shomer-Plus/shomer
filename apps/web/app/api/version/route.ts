@@ -1,3 +1,4 @@
+import { ANDROID_RELEASE_MANIFEST } from "@/lib/domain/app-updates";
 import {
   ANDROID_APK_CHECKSUM_BASE64URL,
   ANDROID_APK_SHA256_HEX,
@@ -76,6 +77,7 @@ export async function GET() {
       androidApkUrl: ANDROID_APK_URL,
       androidApkSha256: ANDROID_APK_SHA256_HEX,
       androidApkChecksumBase64Url: ANDROID_APK_CHECKSUM_BASE64URL,
+      android: ANDROID_RELEASE_MANIFEST,
     },
     {
       headers: {
