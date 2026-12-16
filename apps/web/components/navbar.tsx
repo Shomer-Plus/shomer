@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Globe, Menu, Moon, Star, Sun, X } from "lucide-react";
+import { ExternalLink, Globe, Menu, Moon, ShieldCheck, Star, Sun, X } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { useTheme } from "@/lib/theme/context";
 import { ShomerLogo } from "./shomer-logo";
@@ -34,6 +34,7 @@ export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [githubModalOpen, setGithubModalOpen] = useState(false);
   const isHe = locale === "he";
   const inWorkspace = pathname?.startsWith("/dashboard") || pathname?.startsWith("/reseller");
 
@@ -44,6 +45,15 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!githubModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setGithubModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [githubModalOpen]);
+
   const navLinks = [
     { href: "/#scenarios", label: isHe ? "איך זה עובד" : "How it works" },
     { href: "/#compare", label: isHe ? "השוואה" : "Compare" },
@@ -53,14 +63,15 @@ export function Navbar() {
   ];
 
   return (
+    <>
     <header
       style={{
         backgroundColor: scrolled || mobileMenuOpen ? "var(--nav-bg)" : "transparent",
-        borderBottom: scrolled || mobileMenuOpen ? "1px solid var(--border)" : "1px solid transparent",
+        boxShadow: scrolled || mobileMenuOpen ? "inset 0 -1px 0 var(--border)" : "none",
         backdropFilter: scrolled || mobileMenuOpen ? "blur(20px)" : "none",
         WebkitBackdropFilter: scrolled || mobileMenuOpen ? "blur(20px)" : "none",
       }}
-      className="sticky top-0 z-50 transition-all duration-300"
+      className="sticky top-0 z-50 h-[64px] transition-all duration-300"
     >
       <div className="relative mx-auto flex h-[64px] max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8">
         {/* Start: Brand Logo */}
@@ -96,20 +107,18 @@ export function Navbar() {
           ))}
         </nav>
 
-        {/* End: Utility Controls (GitHub, Lang, Theme) + Divider + Primary CTA */}
+        {/* End: Utility Controls (GitHub icon-only, Lang, Theme) + Divider + Primary CTA */}
         <div className="flex shrink-0 items-center gap-1 text-[13px] sm:gap-1.5">
-          <a
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => setGithubModalOpen(true)}
             style={{ color: "var(--fg-muted)" }}
-            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] md:inline-flex"
-            aria-label={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
-            title={isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+            aria-label={isHe ? "קוד פתוח ב-GitHub" : "Open Source on GitHub"}
+            title={isHe ? "קוד פתוח ב-GitHub" : "Open Source on GitHub"}
           >
-            <GitHubSvgIcon className="h-4 w-4 shrink-0" />
-            <Star className="h-3 w-3 shrink-0" style={{ color: "var(--brand)" }} />
-          </a>
+            <GitHubSvgIcon className="h-[18px] w-[18px] shrink-0" />
+          </button>
 
           <button
             type="button"
@@ -221,22 +230,22 @@ export function Navbar() {
                   {item.label}
                 </Link>
               ))}
-              <a
-                href={GITHUB_REPO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMobileMenuOpen(false)}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setGithubModalOpen(true);
+                }}
                 style={{
                   color: "var(--fg)",
                   borderColor: "var(--border)",
                   backgroundColor: "var(--bg-card)",
                 }}
-                className="mt-2 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-[14px] font-semibold transition-colors hover:bg-[var(--bg-subtle)]"
+                className="mt-2 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-[14px] font-semibold transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
               >
                 <GitHubSvgIcon className="h-4 w-4 shrink-0" />
-                <Star className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--brand-plus)" }} />
-                <span>{isHe ? "תנו לנו כוכב ב-GitHub" : "Star us on GitHub"}</span>
-              </a>
+                <span>{isHe ? "קוד פתוח ב-GitHub" : "Open Source on GitHub"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -257,5 +266,118 @@ export function Navbar() {
         )}
       </AnimatePresence>
     </header>
+
+    {/* Sleek Centered Open-Source / GitHub Modal */}
+    <AnimatePresence>
+      {githubModalOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => setGithubModalOpen(false)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="github-modal-title"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            dir={isHe ? "rtl" : "ltr"}
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border)",
+            }}
+            className="relative w-full max-w-[420px] rounded-3xl border p-7 text-center shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setGithubModalOpen(false)}
+              style={{ color: "var(--fg-muted)" }}
+              className="absolute end-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+              aria-label={isHe ? "סגור" : "Close"}
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border)",
+                color: "var(--fg)",
+              }}
+              className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border"
+            >
+              <GitHubSvgIcon className="h-7 w-7" />
+            </div>
+
+            <h2
+              id="github-modal-title"
+              style={{ color: "var(--fg)" }}
+              className="text-[20px] font-bold tracking-[-0.02em]"
+            >
+              {isHe ? "שומר+ הוא 100% קוד פתוח" : "Shomer+ is 100% Open Source"}
+            </h2>
+
+            <p
+              style={{ color: "var(--fg-muted)" }}
+              className="mt-2 text-[14px] leading-relaxed"
+            >
+              {isHe
+                ? "כל שורת קוד שקופה ופתוחה לביקורת — ללא מנויים, ללא איסוף היסטוריית גלישה, וללא תלות בענן מסחרי. כוכב ב-GitHub עוזר לעוד משפחות לגלות את המיזם."
+                : "Every line of code is open for audit — zero subscriptions, zero browsing logs, and zero commercial lock-in. A star on GitHub helps more families discover Shomer+."}
+            </p>
+
+            <div
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border)",
+                color: "var(--fg-muted)",
+              }}
+              className="mt-4 flex items-center justify-center gap-2 rounded-2xl border px-3.5 py-2.5 text-[12.5px]"
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} />
+              <span>
+                {isHe
+                  ? "רישיון קוד פתוח · בנייה שקופה ב-GitHub Actions"
+                  : "Open-Source License · Reproducible GitHub Actions Builds"}
+              </span>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setGithubModalOpen(false)}
+                style={{
+                  backgroundColor: "var(--inv-bg)",
+                  color: "var(--inv-fg)",
+                }}
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[14.5px] font-semibold transition-opacity hover:opacity-90"
+              >
+                <Star className="h-4 w-4" style={{ color: "var(--brand-plus)" }} />
+                <span>{isHe ? "תנו לנו כוכב ב-GitHub" : "Star Shomer+ on GitHub"}</span>
+                <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setGithubModalOpen(false)}
+                style={{ color: "var(--fg-muted)" }}
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl text-[13.5px] font-medium transition-colors hover:text-[var(--fg)] cursor-pointer"
+              >
+                {isHe ? "סגור" : "Close"}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+    </>
   );
 }
