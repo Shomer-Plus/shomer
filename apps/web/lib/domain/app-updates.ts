@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 16,
-  minRequiredVersionCode: 16,
-  latestVersionName: "0.2.5",
+  latestVersionCode: 17,
+  minRequiredVersionCode: 17,
+  latestVersionName: "0.2.6",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "תיקון סנכרון חוקים מיידי בהפעלת VPN, מניעת עקיפת Chrome/DoH, וביטול הצורך בכפיית עצירה בעדכונים.",
+    "תיקון הקופסה האפורה בתחתית המסך ועדכון מיידי בזמן אמת של מונה החסימות.",
   releaseNotesEn:
-    "Fixed instant VPN rule sync on startup, hardened Chrome/DoH anti-bypass, and eliminated stale update caching.",
+    "Fixed the stretched gray divider box below Blocked on Device and made the blocked counter update in real time.",
 };
 
 export function evaluateClientUpdate(

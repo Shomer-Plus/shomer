@@ -794,7 +794,7 @@ class MainActivity : AppCompatActivity() {
                 ),
             )
         }
-        rootContainer.addView(divider(p), lpWithBottomMargin(16))
+        rootContainer.addView(divider(p, bottomMarginDp = 16))
 
         // 4. Subtle, Flat Secondary Links (no giant button stack)
         val moreToggle = TextView(this).apply {
@@ -1366,9 +1366,14 @@ class MainActivity : AppCompatActivity() {
         setPadding(0, 0, 0, dp(8))
     }
 
-    private fun divider(p: Palette): View = View(this).apply {
+    private fun divider(p: Palette, bottomMarginDp: Int = 0): View = View(this).apply {
         setBackgroundColor(p.border)
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(1),
+        ).apply {
+            if (bottomMarginDp > 0) bottomMargin = dp(bottomMarginDp)
+        }
     }
 
     private fun keyValueRow(

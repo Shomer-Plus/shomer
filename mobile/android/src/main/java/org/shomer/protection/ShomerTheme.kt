@@ -198,13 +198,15 @@ object ShomerTheme {
         }
     }
 
-    fun divider(context: Context, p: Palette): View {
+    fun divider(context: Context, p: Palette, bottomMarginDp: Int = 0): View {
         return View(context).apply {
             setBackgroundColor(p.border)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(context, 1),
-            )
+            ).apply {
+                if (bottomMarginDp > 0) bottomMargin = dp(context, bottomMarginDp)
+            }
         }
     }
 

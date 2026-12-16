@@ -120,7 +120,7 @@ object OnboardingPermissionsCard {
             ShomerTheme.lpBottom(context, 10),
         )
 
-        card.addView(ShomerTheme.divider(context, p), ShomerTheme.lpBottom(context, 10))
+        card.addView(ShomerTheme.divider(context, p, bottomMarginDp = 10))
 
         card.addView(
             stepRow(
@@ -140,7 +140,7 @@ object OnboardingPermissionsCard {
             ShomerTheme.lpBottom(context, 10),
         )
 
-        card.addView(ShomerTheme.divider(context, p), ShomerTheme.lpBottom(context, 10))
+        card.addView(ShomerTheme.divider(context, p, bottomMarginDp = 10))
 
         card.addView(
             stepRow(
