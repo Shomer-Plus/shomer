@@ -4,15 +4,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Emerald-rimmed Shomer+ Shield -->
-    <path
-        android:fillColor="#10B981"
-        android:pathData="M54,22 L78,31 L78,53 C78,68 67.5,80.5 54,86 C40.5,80.5 30,68 30,53 L30,31 Z" />
-    <path
-        android:fillColor="#0F172A"
-        android:pathData="M54,27 L73,34.2 L73,52.5 C73,64.8 64.6,75.2 54,80 C43.4,75.2 35,64.8 35,52.5 L35,34.2 Z" />
-    <!-- Signature Shomer+ Lime Plus -->
-    <path
-        android:fillColor="#A3E635"
-        android:pathData="M51,41 L57,41 L57,50 L66,50 L66,56 L57,56 L57,65 L51,65 L51,56 L42,56 L42,50 L51,50 Z" />
+    <!-- Exact 1:1 ShomerLogo from Web (40x40 scaled 1.75x and centered in 108x108 adaptive safe zone) -->
+    <group
+        android:translateX="19"
+        android:translateY="19"
+        android:scaleX="1.75"
+        android:scaleY="1.75">
+        <!-- Outer obsidian shield with emerald rim -->
+        <path
+            android:pathData="M20,3 L6.5,8.5 L6.5,19.4 C6.5,28 12.2,34.8 20,37.2 C27.8,34.8 33.5,28 33.5,19.4 L33.5,8.5 L20,3 Z"
+            android:fillColor="#0E1311"
+            android:strokeColor="#10B981"
+            android:strokeWidth="1.75" />
+        <!-- Inner translucent emerald shield -->
+        <path
+            android:pathData="M20,8.5 L11.5,12 L11.5,19.2 C11.5,24.8 15.2,29.4 20,31.2 C24.8,29.4 28.5,24.8 28.5,19.2 L28.5,12 L20,8.5 Z"
+            android:fillColor="#2410B981"
+            android:strokeColor="#6634D399"
+            android:strokeWidth="1.0" />
+        <!-- Crisp white checkmark -->
+        <path
+            android:pathData="M15.4,19.8 L18.6,23 L25,16.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
 </vector>
