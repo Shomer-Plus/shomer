@@ -1,7 +1,7 @@
 package org.shomer.android
 
 /**
- * Pure Kotlin App-Level Blocking & Google Search Tab Guard Matcher (ADR-0022).
+ * Pure Kotlin App-Level Blocking, Google Tab Guard & Sponsored/Ad-Click Matcher (ADR-0022 / ADR-0023).
  *
  * Zero Android framework imports so every rule is 100% unit-tested on JVM in CI.
  */
@@ -44,6 +44,27 @@ object AppGuardMatcher {
     private val VIDEOS_TAB_LABELS = setOf("videos", "short videos", "סרטונים", "סרטונים קצרים", "וידאו")
     private val NEWS_TAB_LABELS = setOf("news", "חדשות")
     private val AI_MODE_TAB_LABELS = setOf("ai mode", "מצב ai", "ai overview", "סקירה של ai", "סקירת ai")
+    private val SHOPPING_TAB_LABELS = setOf("shopping", "products", "קניות", "מוצרים")
+
+    private val SPONSORED_BADGE_LABELS = setOf(
+        "ממומן",
+        "מודעה",
+        "תוצאה ממומנת",
+        "מוצרים ממומנים",
+        "sponsored",
+        "ad",
+        "sponsored result",
+        "sponsored products",
+    )
+
+    private val AD_REDIRECT_HOST_MARKERS = listOf(
+        "googleadservices.com",
+        "pagead2.googlesyndication.com",
+        "adclick.g.doubleclick.net",
+        "googleads.g.doubleclick.net",
+        "ad.doubleclick.net",
+        "adservice.google.",
+    )
 
     fun shouldBlockAppPackage(packageName: String?, blockedPackages: Set<String>): Boolean {
         val pkg = packageName?.trim()?.lowercase() ?: return false
@@ -57,8 +78,17 @@ object AppGuardMatcher {
         return pkg in BROWSER_AND_SEARCH_PACKAGES
     }
 
+    fun isUrlBarViewId(viewId: String?): Boolean {
+        val id = viewId?.lowercase() ?: return false
+        return id.contains("url_bar") ||
+            id.contains("location_bar") ||
+            id.contains("omnibox") ||
+            id.contains("address_bar") ||
+            id.contains("url_field")
+    }
+
     /**
-     * Detects Google Search URLs targeting blocked tabs (Images, Videos, News, AI Mode)
+     * Detects Google Search URLs targeting blocked tabs (Images, Videos, News, AI Mode, Shopping)
      * inside browser address bars.
      */
     fun isBlockedGoogleSearchUrl(
@@ -67,6 +97,7 @@ object AppGuardMatcher {
         blockVideos: Boolean,
         blockNews: Boolean,
         blockAiMode: Boolean,
+        blockShopping: Boolean = false,
     ): Boolean {
         val url = rawUrl?.trim()?.lowercase() ?: return false
         if (!url.contains("google.")) return false
@@ -83,11 +114,36 @@ object AppGuardMatcher {
         if (blockAiMode && (url.contains("udm=50") || url.contains("gemini.google."))) {
             return true
         }
+        if (blockShopping && (url.contains("tbm=shop") || url.contains("udm=28") || url.contains("udm=3") || url.contains("shopping.google.") || url.contains("/shopping/product/"))) {
+            return true
+        }
         return false
     }
 
     /**
-     * Detects selected Google Search tab pills or AI Overview headers inside Chrome / Google App.
+     * Detects both external ad-click redirect hosts (googleadservices.com, doubleclick.net)
+     * AND first-party Google ad-click redirects (/aclk, /pagead/, adurl=).
+     * Rejects strings with whitespace to prevent false positives on search queries or body text.
+     */
+    fun isBlockedAdRedirectUrl(rawUrl: String?): Boolean {
+        val url = rawUrl?.trim()?.lowercase() ?: return false
+        if (url.isEmpty() || url.any { it.isWhitespace() }) return false
+        if (AD_REDIRECT_HOST_MARKERS.any { url.contains(it) }) {
+            // Avoid matching an organic Google search query about the ad domain itself
+            if (url.contains("/search?")) return false
+            return true
+        }
+        if (url.contains("google.") && !url.contains("/search?")) {
+            if (url.contains("/aclk") || url.contains("/pagead/") || url.contains("adurl=")) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Detects selected Google Search tab pills or AI Overview headers inside Chrome / Google App,
+     * stripping Chromium selection suffixes (", selected" / ", נבחר").
      */
     fun isBlockedGoogleTabLabel(
         rawLabel: String?,
@@ -95,11 +151,17 @@ object AppGuardMatcher {
         blockVideos: Boolean,
         blockNews: Boolean,
         blockAiMode: Boolean,
+        blockShopping: Boolean = false,
     ): Boolean {
         val normalized = rawLabel
             ?.trim()
             ?.lowercase()
             ?.replace(Regex("\\s+"), " ")
+            ?.removeSuffix(", selected")
+            ?.removeSuffix(", נבחר")
+            ?.removeSuffix(" selected")
+            ?.removeSuffix(" נבחר")
+            ?.trim()
             ?: return false
         if (normalized.isEmpty() || normalized.length > 48) return false
 
@@ -107,14 +169,30 @@ object AppGuardMatcher {
         if (blockVideos && normalized in VIDEOS_TAB_LABELS) return true
         if (blockNews && normalized in NEWS_TAB_LABELS) return true
         if (blockAiMode && normalized in AI_MODE_TAB_LABELS) return true
+        if (blockShopping && normalized in SHOPPING_TAB_LABELS) return true
         return false
+    }
+
+    /**
+     * Strict exact-token badge detector for Sponsored SERP cards ("ממומן" / "Sponsored").
+     * Never matches arbitrary sentences containing the word.
+     */
+    fun isSponsoredBadgeLabel(rawText: String?): Boolean {
+        val normalized = rawText
+            ?.trim()
+            ?.lowercase()
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim('·', '•', ':', '-')
+            ?.trim()
+            ?: return false
+        return normalized in SPONSORED_BADGE_LABELS
     }
 
     fun friendlyAppName(packageName: String, isHe: Boolean): String = when (packageName.lowercase()) {
         "com.google.android.youtube",
         "com.google.android.apps.youtube.kids",
         "com.google.android.apps.youtube.music",
-        "app.revanced.android.youtube" -> if (isHe) "YouTube" else "YouTube"
+        "app.revanced.android.youtube" -> "YouTube"
         "com.zhiliaoapp.musically",
         "com.ss.android.ugc.trill",
         "com.zhiliaoapp.musically.go" -> if (isHe) "טיקטוק" else "TikTok"

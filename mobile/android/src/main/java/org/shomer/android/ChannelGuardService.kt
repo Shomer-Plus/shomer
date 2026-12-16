@@ -9,14 +9,8 @@ import org.shomer.protection.BlockedAppActivity
 import org.shomer.protection.ShomerPrefs
 
 /**
- * Shomer+ Unified App-Level Guard, Google Tab Guard & WhatsApp Channel Guard (ADR-0014 / ADR-0022).
- *
- * 1. Instant App-Level Blocking: when the user opens a blocked app (YouTube, TikTok, Chrome,
- *    ChatGPT, etc.), immediately intercepts via `GLOBAL_ACTION_HOME` + launches `BlockedAppActivity`
- *    so zero frames of the blocked app appear.
- * 2. Google Search Tab Guard: blocks Images, Videos, News, and AI Mode tabs/URLs inside Chrome
- *    and Google App according to policy.
- * 3. WhatsApp Channel Guard: blocks the Updates / Channels tab inside WhatsApp.
+ * Shomer+ Unified App-Level Guard, Google Tab/Shopping/Sponsored Guard & WhatsApp Channel Guard
+ * (ADR-0014 / ADR-0022 / ADR-0023).
  */
 class ChannelGuardService : AccessibilityService() {
 
@@ -42,29 +36,43 @@ class ChannelGuardService : AccessibilityService() {
                     }
                     startActivity(intent)
                 } catch (_: Exception) {
-                    // Fallback: GLOBAL_ACTION_HOME already ejected the blocked app
                 }
             }
             return
         }
 
-        // 2. Google Search Tab Guard (Images / Videos / News / AI Mode inside Chrome & Google App)
+        // 2. Browser Guard: Google Tabs (Images/Videos/News/AI/Shopping), Ad-Click Redirects & Sponsored Clicks
         if (AppGuardMatcher.isBrowserOrSearchApp(pkg)) {
             val blockImages = prefs.blockGoogleImages || prefs.policyLevel.equals("kosher", true) || prefs.policyLevel.equals("strict", true)
             val blockVideos = prefs.blockGoogleVideos
             val blockNews = prefs.blockGoogleNews
             val blockAiMode = prefs.blockGoogleAiMode
+            val blockShopping = prefs.blockGoogleShopping
+            val blockAds = prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)
 
-            if (blockImages || blockVideos || blockNews || blockAiMode) {
+            // 2a. High-precision Sponsored card click interception (zero false positives on organic search)
+            if (blockAds && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                val source = event.source
+                if (source != null) {
+                    try {
+                        if (!source.isEditable && !AppGuardMatcher.isUrlBarViewId(source.viewIdResourceName)) {
+                            if (isInsideSponsoredCard(source)) {
+                                triggerBackWithDebounce(prefs)
+                                return
+                            }
+                        }
+                    } finally {
+                        safeRecycle(source)
+                    }
+                }
+            }
+
+            // 2b. URL Bar & Selected Google Tab Pill Inspection
+            if (blockImages || blockVideos || blockNews || blockAiMode || blockShopping || blockAds) {
                 val root = rootInActiveWindow ?: return
                 try {
-                    if (containsBlockedGoogleTabOrUrl(root, blockImages, blockVideos, blockNews, blockAiMode)) {
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastInterceptElapsedMs > 700L) {
-                            lastInterceptElapsedMs = now
-                            prefs.incrementBlockedCount()
-                            performGlobalAction(GLOBAL_ACTION_BACK)
-                        }
+                    if (containsBlockedBrowserState(root, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds)) {
+                        triggerBackWithDebounce(prefs)
                     }
                 } finally {
                     safeRecycle(root)
@@ -88,28 +96,89 @@ class ChannelGuardService : AccessibilityService() {
         }
     }
 
-    private fun containsBlockedGoogleTabOrUrl(
+    private fun triggerBackWithDebounce(prefs: ShomerPrefs) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastInterceptElapsedMs > 700L) {
+            lastInterceptElapsedMs = now
+            prefs.incrementBlockedCount()
+            performGlobalAction(GLOBAL_ACTION_BACK)
+        }
+    }
+
+    /**
+     * Walks up at most 3 small ancestor containers (childCount <= 12) from a clicked node
+     * to check if a direct child carries an exact "ממומן" / "Sponsored" badge.
+     */
+    private fun isInsideSponsoredCard(clicked: AccessibilityNodeInfo): Boolean {
+        if (AppGuardMatcher.isSponsoredBadgeLabel(clicked.text?.toString()) ||
+            AppGuardMatcher.isSponsoredBadgeLabel(clicked.contentDescription?.toString())
+        ) {
+            return true
+        }
+        var current = clicked.parent
+        var depth = 0
+        while (current != null && depth < 3) {
+            val childCount = current.childCount
+            if (childCount in 1..12) {
+                for (i in 0 until childCount) {
+                    val child = current.getChild(i) ?: continue
+                    try {
+                        if (AppGuardMatcher.isSponsoredBadgeLabel(child.text?.toString()) ||
+                            AppGuardMatcher.isSponsoredBadgeLabel(child.contentDescription?.toString())
+                        ) {
+                            safeRecycle(current)
+                            return true
+                        }
+                    } finally {
+                        safeRecycle(child)
+                    }
+                }
+            } else {
+                safeRecycle(current)
+                return false
+            }
+            val nextParent = current.parent
+            safeRecycle(current)
+            current = nextParent
+            depth++
+        }
+        if (current != null) safeRecycle(current)
+        return false
+    }
+
+    private fun containsBlockedBrowserState(
         node: AccessibilityNodeInfo,
         blockImages: Boolean,
         blockVideos: Boolean,
         blockNews: Boolean,
         blockAiMode: Boolean,
+        blockShopping: Boolean,
+        blockAds: Boolean,
     ): Boolean {
         val text = node.text?.toString()
         val desc = node.contentDescription?.toString()
         val viewId = node.viewIdResourceName ?: ""
 
-        // Check browser address bar URL (e.g., udm=2, tbm=isch, tbm=vid, udm=7, udm=50, tbm=nws)
-        if (viewId.contains("url_bar") || viewId.contains("location_bar") || (text != null && text.contains("google."))) {
-            if (AppGuardMatcher.isBlockedGoogleSearchUrl(text, blockImages, blockVideos, blockNews, blockAiMode)) {
+        // 1. Address bar / URL inspection (never interrupt mid-typing when URL bar is focused)
+        val isUrlNode = AppGuardMatcher.isUrlBarViewId(viewId)
+        if ((isUrlNode && !node.isFocused) || (!node.isEditable && text != null && (text.startsWith("http://") || text.startsWith("https://")))) {
+            if (blockAds && AppGuardMatcher.isBlockedAdRedirectUrl(text)) {
+                return true
+            }
+            if (AppGuardMatcher.isBlockedGoogleSearchUrl(text, blockImages, blockVideos, blockNews, blockAiMode, blockShopping)) {
+                return true
+            }
+        } else if (text != null && text.contains("google.") && !node.isEditable) {
+            if (AppGuardMatcher.isBlockedGoogleSearchUrl(text, blockImages, blockVideos, blockNews, blockAiMode, blockShopping)) {
                 return true
             }
         }
 
-        // Check selected Google Search tab pills (Images / Videos / News / AI Mode)
-        if (node.isSelected || node.isFocused) {
-            if (AppGuardMatcher.isBlockedGoogleTabLabel(text, blockImages, blockVideos, blockNews, blockAiMode) ||
-                AppGuardMatcher.isBlockedGoogleTabLabel(desc, blockImages, blockVideos, blockNews, blockAiMode)
+        // 2. Selected Google Search tab pills (including Chromium ", selected" / ", נבחר" descriptions)
+        val descIndicatesSelected = desc != null && (desc.endsWith(", selected", ignoreCase = true) || desc.endsWith(", נבחר"))
+        if (node.isSelected || node.isFocused || descIndicatesSelected) {
+            if (AppGuardMatcher.isBlockedGoogleTabLabel(text, blockImages, blockVideos, blockNews, blockAiMode, blockShopping) ||
+                AppGuardMatcher.isBlockedGoogleTabLabel(desc, blockImages, blockVideos, blockNews, blockAiMode, blockShopping)
             ) {
                 return true
             }
@@ -119,7 +188,7 @@ class ChannelGuardService : AccessibilityService() {
         for (i in 0 until count) {
             val child = node.getChild(i) ?: continue
             try {
-                if (containsBlockedGoogleTabOrUrl(child, blockImages, blockVideos, blockNews, blockAiMode)) {
+                if (containsBlockedBrowserState(child, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds)) {
                     return true
                 }
             } finally {

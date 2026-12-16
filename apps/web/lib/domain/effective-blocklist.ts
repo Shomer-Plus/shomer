@@ -41,6 +41,8 @@ export interface EffectiveBlocklistInput {
 export interface EffectiveDnsFilter {
   blockedDomains: string[];
   allowedDomains: string[];
+  /** Explicit user/emergency overrides only (excludes broad KOSHER_ESSENTIAL_ALLOWLIST parents like google.com). */
+  explicitAllowedDomains: string[];
   upstreamDns: string[];
   upstreamDohUrls: string[];
   enforceSafeSearch: boolean;
@@ -108,6 +110,7 @@ export function deriveEffectiveDnsFilter(
   );
 
   // Enforce level baselines even if enabledCategories was omitted on legacy rows
+  // ADR-0023: ads_trackers (sponsored results, Google Shopping ads, native clickbait) is ON by default on all levels
   if (level === "kosher") {
     categories.add("adult");
     categories.add("gambling");
@@ -115,6 +118,7 @@ export function deriveEffectiveDnsFilter(
     categories.add("video");
     categories.add("dating");
     categories.add("bypass");
+    categories.add("ads_trackers");
   } else if (level === "strict") {
     categories.add("adult");
     categories.add("gambling");
@@ -123,12 +127,15 @@ export function deriveEffectiveDnsFilter(
     categories.add("gaming");
     categories.add("dating");
     categories.add("bypass");
+    categories.add("ads_trackers");
   } else if (level === "family") {
     categories.add("adult");
     categories.add("gambling");
     categories.add("dating");
+    categories.add("ads_trackers");
   } else if (level === "basic") {
     categories.add("adult");
+    categories.add("ads_trackers");
   }
 
   // Evaluate Quiet Hours / Study Focus / Shabbat schedules live
@@ -237,6 +244,7 @@ export function deriveEffectiveDnsFilter(
   return {
     blockedDomains: blockedDomains.sort(),
     allowedDomains: allowedList.sort(),
+    explicitAllowedDomains: explicitOverrideList.sort(),
     upstreamDns: [...upstreamProfile.ipv4],
     upstreamDohUrls: [...upstreamProfile.dohUrls],
     enforceSafeSearch: policy.enforceSafeSearch ?? true,

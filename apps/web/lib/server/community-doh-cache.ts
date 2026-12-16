@@ -1,8 +1,9 @@
 /**
- * Server-Side RAM-Only Zero-Log Community Blocklist Cache (ADR-0021).
+ * Server-Side RAM-Only Zero-Log Community Blocklist Cache (ADR-0021 / ADR-0023).
  *
  * Enriches `/api/doh/[token]` in `cloud_zero_log_doh` mode with HaGeZi
- * open-source NSFW & Gambling domain feeds stored strictly in volatile RAM.
+ * open-source NSFW, Gambling, and Multi-Light Ads/Trackers feeds stored strictly
+ * in volatile RAM (all live-verified `wildcard/*-onlydomains.txt` URLs).
  *
  * ZERO-LOG CONTRACT:
  * - Never writes queried domains to disk, PostgreSQL, or stdout/stderr.
@@ -10,11 +11,12 @@
  * - Caps in-memory sets to stay well within Render Free 512MB RAM limits.
  */
 
-export type CommunityFeedCategory = "adult" | "gambling";
+export type CommunityFeedCategory = "adult" | "gambling" | "ads_trackers";
 
 const FEED_URLS: Record<CommunityFeedCategory, string> = {
-  adult: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/nsfw.txt",
-  gambling: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/gambling.mini.txt",
+  adult: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/nsfw-onlydomains.txt",
+  gambling: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/gambling.mini-onlydomains.txt",
+  ads_trackers: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt",
 };
 
 const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -30,6 +32,7 @@ interface FeedState {
 const feeds: Record<CommunityFeedCategory, FeedState> = {
   adult: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
   gambling: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
+  ads_trackers: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
 };
 
 /**
@@ -46,7 +49,6 @@ export function parseDomainListText(
     if (result.size >= maxDomains) break;
     const line = rawLine.trim().toLowerCase();
     if (!line || line.startsWith("#") || line.startsWith("!")) continue;
-    // Strip optional hosts-file prefix ("0.0.0.0 domain.com") or trailing dot
     const parts = line.split(/\s+/);
     const candidate = (parts.length >= 2 && (parts[0] === "0.0.0.0" || parts[0] === "127.0.0.1")
       ? parts[1]
@@ -112,7 +114,7 @@ async function refreshCategoryInBackground(category: CommunityFeedCategory): Pro
  */
 export function triggerCommunityFeedWarmup(now: number = Date.now()): void {
   if (process.env.NODE_ENV === "test") return;
-  for (const category of ["adult", "gambling"] as const) {
+  for (const category of ["adult", "gambling", "ads_trackers"] as const) {
     const state = feeds[category];
     if (!state.loading && now - state.lastLoadedAt > REFRESH_INTERVAL_MS) {
       void refreshCategoryInBackground(category);
@@ -126,12 +128,15 @@ export function triggerCommunityFeedWarmup(now: number = Date.now()): void {
  */
 export function isBlockedByCommunityFeed(
   rawDomain: string,
-  options: { adult: boolean; gambling: boolean }
+  options: { adult: boolean; gambling: boolean; ads_trackers?: boolean }
 ): boolean {
   if (options.adult && matchDomainInSet(rawDomain, feeds.adult.domains)) {
     return true;
   }
   if (options.gambling && matchDomainInSet(rawDomain, feeds.gambling.domains)) {
+    return true;
+  }
+  if (options.ads_trackers && matchDomainInSet(rawDomain, feeds.ads_trackers.domains)) {
     return true;
   }
   return false;
@@ -141,6 +146,7 @@ export function getCommunityFeedStats(): Record<CommunityFeedCategory, number> {
   return {
     adult: feeds.adult.domains.size,
     gambling: feeds.gambling.domains.size,
+    ads_trackers: feeds.ads_trackers.domains.size,
   };
 }
 
@@ -156,4 +162,5 @@ export function _setCommunityFeedForTest(
 export function _resetCommunityFeedForTest(): void {
   feeds.adult = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
   feeds.gambling = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
+  feeds.ads_trackers = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
 }

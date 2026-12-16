@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 27,
-  minRequiredVersionCode: 26,
-  latestVersionName: "0.5.2",
+  latestVersionCode: 28,
+  minRequiredVersionCode: 27,
+  latestVersionName: "0.6.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "החלפת הבאנר הירוק העליון באינדיקציית טעינה נקייה ישירות בתוך הכפתורים («מסנכרן...», «שולח...»).",
+    "חסימה מלאה של תוצאות ממומנות («ממומן» / Sponsored), קרוסלות קניות בגוגל, רשתות פרסום ישראליות ובינלאומיות, ומאגר HaGeZi Ads (91,000+ דומיינים) בענן ללא לוגים.",
   releaseNotesEn:
-    "Replaced top status banner with clean inline loading state directly inside action buttons.",
+    "Full Sponsored Results, Google Shopping, Ad-Click & Ad-Network Shield across Android VPN, AppGuard, Zero-Log Cloud DoH (HaGeZi 91k+), and Deep Proxy.",
 };
 
 export function evaluateClientUpdate(

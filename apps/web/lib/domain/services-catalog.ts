@@ -615,21 +615,86 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     "tmi.maariv.co.il",
   ],
   ads_trackers: [
+    // Google Sponsored, Shopping / PLA, AdSense, DoubleClick & AdMob
     "doubleclick.net",
     "googlesyndication.com",
     "googleadservices.com",
+    "googletagservices.com",
     "adservice.google.com",
+    "adservice.google.co.il",
+    "ads.google.com",
+    "adsense.google.com",
+    "ads.youtube.com",
+    "shopping.google.com",
+    "shopping.google.co.il",
+    "2mdn.net",
+    "dartsearch.net",
+    "googleadsserving.cn",
+    "fundingchoicesmessages.google.com",
+    "app-measurement.com",
+    "admob.com",
+    // Microsoft / Bing / Amazon / Yahoo Search Ads
+    "bat.bing.com",
+    "bat.bing.net",
+    "ads.microsoft.com",
+    "bingads.microsoft.com",
+    "amazon-adsystem.com",
+    "ads.yahoo.com",
+    "adserver.yahoo.com",
+    // Native Clickbait & Outstream Video Networks
     "taboola.com",
+    "taboolasyndication.com",
+    "tblcontent.com",
     "outbrain.com",
+    "outbrainimg.com",
+    "teads.tv",
+    "mgid.com",
+    "servenobid.com",
+    "adskeeper.com",
+    "revcontent.com",
+    "primis.tech",
+    "connatix.com",
+    "sekindo.com",
+    "artimedia.com",
+    "artipbox.net",
+    "browsi.com",
+    "browsiprod.com",
+    // Programmatic & Display Ad Networks
     "criteo.com",
+    "criteo.net",
     "adnxs.com",
     "pubmatic.com",
     "rubiconproject.com",
+    "openx.net",
+    "casalemedia.com",
+    "indexww.com",
+    "smartadserver.com",
+    "adsrvr.org",
+    "bidswitch.net",
     "popads.net",
     "propellerads.com",
     "exoclick.com",
     "juicyads.com",
     "trafficjunky.com",
+    // Mobile In-App Ad SDKs
+    "applovin.com",
+    "applvn.com",
+    "ironsrc.com",
+    "supersonicads.com",
+    "unityads.unity3d.com",
+    "vungle.com",
+    "an.facebook.com",
+    "pangle.io",
+    "pangleglobal.com",
+    // Israeli Portal Ad Servers (EasyListHebrew verified)
+    "totalmedia2.ynet.co.il",
+    "adserv.mako.co.il",
+    "a.walla.co.il",
+    "ads.one.co.il",
+    "advsnx.net",
+    "clickon.co.il",
+    "wesell.co.il",
+    "trustmedia.co.il",
   ],
 };
 
@@ -700,6 +765,8 @@ export interface GoogleTabGuardSpec {
   blockVideos: boolean;
   blockNews: boolean;
   blockAiMode: boolean;
+  blockShopping: boolean;
+  blockAds: boolean;
 }
 
 /**
@@ -786,5 +853,10 @@ export function deriveGoogleTabGuard(policy: {
       level === "strict" ||
       cats.has("ai_chat") ||
       svcs.has("chatgpt_ai"),
+    blockShopping:
+      level === "kosher" ||
+      level === "strict" ||
+      cats.has("ads_trackers"),
+    blockAds: true,
   };
 }

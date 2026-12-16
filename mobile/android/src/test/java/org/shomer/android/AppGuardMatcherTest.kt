@@ -107,7 +107,42 @@ class AppGuardMatcherTest {
                 blockVideos = true,
                 blockNews = true,
                 blockAiMode = true,
+                blockShopping = true,
             ),
         )
+    }
+
+    @Test
+    fun detectsShoppingTabsAdClickRedirectsAndSponsoredBadgesWithoutFalsePositives() {
+        assertTrue(
+            AppGuardMatcher.isBlockedGoogleSearchUrl(
+                "https://www.google.co.il/search?q=shoes&udm=28",
+                blockImages = false,
+                blockVideos = false,
+                blockNews = false,
+                blockAiMode = false,
+                blockShopping = true,
+            ),
+        )
+        assertTrue(
+            AppGuardMatcher.isBlockedGoogleTabLabel(
+                "קניות, נבחר",
+                blockImages = false,
+                blockVideos = false,
+                blockNews = false,
+                blockAiMode = false,
+                blockShopping = true,
+            ),
+        )
+        assertTrue(AppGuardMatcher.isBlockedAdRedirectUrl("https://www.googleadservices.com/pagead/aclk?sa=L"))
+        assertTrue(AppGuardMatcher.isBlockedAdRedirectUrl("https://www.google.co.il/aclk?sa=l&ai=123"))
+        assertTrue(AppGuardMatcher.isBlockedAdRedirectUrl("https://adclick.g.doubleclick.net/pcs/click"))
+        assertFalse(AppGuardMatcher.isBlockedAdRedirectUrl("https://www.google.com/search?q=googleadservices"))
+        assertFalse(AppGuardMatcher.isBlockedAdRedirectUrl("googleadservices.com is an ad network"))
+
+        assertTrue(AppGuardMatcher.isSponsoredBadgeLabel("ממומן"))
+        assertTrue(AppGuardMatcher.isSponsoredBadgeLabel("Sponsored"))
+        assertTrue(AppGuardMatcher.isSponsoredBadgeLabel("מוצרים ממומנים"))
+        assertFalse(AppGuardMatcher.isSponsoredBadgeLabel("How sponsored ads work"))
     }
 }

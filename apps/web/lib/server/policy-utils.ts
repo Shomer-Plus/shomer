@@ -66,7 +66,7 @@ export function defaultPolicy(): DevicePolicy {
     lockMode: "unlocked",
     delayHours: 48,
     guardianPinHash: null,
-    enabledCategories: ["adult", "gambling", "malware", "phishing"],
+    enabledCategories: ["adult", "gambling", "ads_trackers", "malware", "phishing"],
     blockedServices: [],
     filteringMode: "local_on_device",
     customProxyUrl: null,

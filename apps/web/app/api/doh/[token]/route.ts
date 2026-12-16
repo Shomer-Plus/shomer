@@ -20,9 +20,10 @@ import { getHouseholdService } from "@/lib/server/household-service";
 interface CachedDohPolicy {
   expiresAt: number;
   filter: EffectiveDnsFilter;
-  allowedSet: ReadonlySet<string>;
+  explicitAllowedSet: ReadonlySet<string>;
   checkAdultFeed: boolean;
   checkGamblingFeed: boolean;
+  checkAdsFeed: boolean;
 }
 
 const POLICY_CACHE_TTL_MS = 15_000;
@@ -44,6 +45,7 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
   let filter: EffectiveDnsFilter;
   let checkAdultFeed = true;
   let checkGamblingFeed = true;
+  let checkAdsFeed = true;
   try {
     const synced = await getHouseholdService().getPolicyByDeviceToken(token);
     if (synced) {
@@ -52,6 +54,7 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
       const cats = new Set(synced.policy.enabledCategories ?? []);
       checkAdultFeed = true;
       checkGamblingFeed = lvl !== "basic" || cats.has("gambling");
+      checkAdsFeed = lvl !== "custom" || cats.has("ads_trackers");
     } else {
       filter = deriveEffectiveDnsFilter({ level: "family", enforceSafeSearch: true }, new Date(now));
     }
@@ -62,9 +65,10 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
   const entry: CachedDohPolicy = {
     expiresAt: now + POLICY_CACHE_TTL_MS,
     filter,
-    allowedSet: new Set(filter.allowedDomains),
+    explicitAllowedSet: new Set(filter.explicitAllowedDomains),
     checkAdultFeed,
     checkGamblingFeed,
+    checkAdsFeed,
   };
 
   // Cap in-memory cache size to prevent unbounded growth
@@ -103,13 +107,15 @@ async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise
     return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
   }
 
-  // RAM-only HaGeZi community enrichment (unless explicitly allowed or critical Shomer domain)
+  // RAM-only HaGeZi community enrichment (explicit user overrides & Shomer critical hosts still bypass,
+  // while broad KOSHER_ESSENTIAL_ALLOWLIST parents like google.com do NOT bypass ad/NSFW feeds!)
   if (
     !isShomerCriticalDomain(parsed.qname) &&
-    !matchDomainInSet(parsed.qname, resolved.allowedSet) &&
+    !matchDomainInSet(parsed.qname, resolved.explicitAllowedSet) &&
     isBlockedByCommunityFeed(parsed.qname, {
       adult: resolved.checkAdultFeed,
       gambling: resolved.checkGamblingFeed,
+      ads_trackers: resolved.checkAdsFeed,
     })
   ) {
     return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
