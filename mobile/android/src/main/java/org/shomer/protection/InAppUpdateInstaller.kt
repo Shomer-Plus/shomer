@@ -181,11 +181,11 @@ object InAppUpdateInstaller {
 
             val isMandatory = decision.status == AppUpdateEvaluator.Status.MANDATORY_UPDATE
             val title = if (isHe) {
-                if (isMandatory) "נדרש עדכון חובה ל-Shomer+ v${decision.latestVersionName}"
-                else "עדכון חדש ל-Shomer+ v${decision.latestVersionName}"
+                if (isMandatory) "נדרש עדכון לאפליקציית שומר+"
+                else "עדכון חדש זמין לשומר+"
             } else {
-                if (isMandatory) "Required Shomer+ Update v${decision.latestVersionName}"
-                else "Shomer+ Update Available v${decision.latestVersionName}"
+                if (isMandatory) "Shomer+ Update Required"
+                else "Shomer+ Update Available"
             }
             val body = if (isHe) {
                 decision.releaseNotesHe.ifBlank { "לחץ לפתיחת שומר+ ועדכון בלחיצה אחת." }

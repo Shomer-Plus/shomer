@@ -69,8 +69,9 @@ class MainActivity : AppCompatActivity() {
     private var showAdvancedServer: Boolean = false
     private var showMoreOptions: Boolean = false
     private var pendingUpdate: AppUpdateEvaluator.Decision? = null
+    private var updateModal: InAppUpdateModal? = null
+    private var dismissedOptionalUpdateCode: Int = 0
     private var isDownloadingUpdate: Boolean = false
-    private var downloadProgressText: String? = null
     private var openedBatterySettings: Boolean = false
 
     private val isHe: Boolean
@@ -208,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        updateModal?.dismiss()
         mainHandler.removeCallbacks(periodicSyncRunnable)
         ioExecutor.shutdownNow()
         super.onDestroy()
@@ -597,8 +599,8 @@ class MainActivity : AppCompatActivity() {
         formBox.addView(
             TextView(this).apply {
                 text = t(
-                    "שומר+ v${BuildConfig.VERSION_NAME} · קוד פתוח ובחינם לתמיד",
-                    "Shomer+ v${BuildConfig.VERSION_NAME} · Free & open source",
+                    "שומר+ · קוד פתוח ובחינם לתמיד",
+                    "Shomer+ · Free & open source",
                 )
                 textSize = 11f
                 setTextColor(p.textDim)
@@ -617,23 +619,6 @@ class MainActivity : AppCompatActivity() {
         val fullyProtected = vpnLive && batteryOk && privateDnsClean
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-
-        // Progressive / Mandatory In-App Update Banner (only when a newer version is available)
-        val updateDecision = pendingUpdate
-        if (updateDecision != null && updateDecision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
-            rootContainer.addView(
-                InAppUpdateCard.build(
-                    context = this,
-                    p = ShomerTheme.palette(this),
-                    isHe = isHe,
-                    decision = updateDecision,
-                    isDownloading = isDownloadingUpdate,
-                    downloadProgressText = downloadProgressText,
-                    onUpdateNow = { startInAppUpdate(updateDecision) },
-                ),
-                lpWithBottomMargin(20),
-            )
-        }
 
         // 1. Open, Flat, Calm Shield Hero (ZERO card box around it!)
         val heroBox = LinearLayout(this).apply {
@@ -899,12 +884,12 @@ class MainActivity : AppCompatActivity() {
             rootContainer.addView(actionsBox)
         }
 
-        // 5. Tiny Discreet Footer (clean, quiet, non-intrusive)
+        // 5. Tiny Discreet Footer (clean, quiet, zero version clutter)
         rootContainer.addView(
             TextView(this).apply {
                 text = t(
-                    "שומר+ v${BuildConfig.VERSION_NAME} · סנכרון אוטומטי פעיל",
-                    "Shomer+ v${BuildConfig.VERSION_NAME} · Auto-sync active",
+                    "שומר+ · סנכרון אוטומטי פעיל",
+                    "Shomer+ · Auto-sync active",
                 )
                 textSize = 11f
                 setTextColor(p.textDim)
@@ -939,11 +924,19 @@ class MainActivity : AppCompatActivity() {
                 )
                 InAppUpdateInstaller.notifyUpdateAvailableIfNew(this, prefs, decision, isHe)
                 mainHandler.post {
-                    val changed = pendingUpdate?.latestVersionCode != decision.latestVersionCode ||
-                        pendingUpdate?.status != decision.status
                     pendingUpdate = decision
-                    if (changed && decision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
-                        renderScreen()
+                    if (decision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
+                        val isMandatory = decision.status == AppUpdateEvaluator.Status.MANDATORY_UPDATE
+                        val shouldShow = isMandatory || dismissedOptionalUpdateCode != decision.latestVersionCode
+                        if (shouldShow && updateModal?.isShowing != true && !isFinishing) {
+                            updateModal = InAppUpdateModal(
+                                activity = this,
+                                isHe = isHe,
+                                decision = decision,
+                                onUpdateNow = { startInAppUpdate(decision) },
+                                onDismissLater = { dismissedOptionalUpdateCode = decision.latestVersionCode },
+                            ).also { it.show() }
+                        }
                     }
                 }
             } catch (_: Exception) {
@@ -967,29 +960,26 @@ class MainActivity : AppCompatActivity() {
             return
         }
         isDownloadingUpdate = true
-        downloadProgressText = t("מוריד עדכון (0%)...", "Downloading update (0%)...")
-        renderScreen()
+        updateModal?.setDownloadingState(true, t("מוריד עדכון (0%)...", "Downloading update (0%)..."))
 
         ioExecutor.execute {
             try {
                 val apkFile = InAppUpdateInstaller.downloadApk(this, decision.apkUrl) { pct ->
                     mainHandler.post {
-                        downloadProgressText = t("מוריד עדכון ($pct%)...", "Downloading update ($pct%)...")
-                        renderScreen()
+                        updateModal?.setDownloadingState(true, t("מוריד עדכון ($pct%)...", "Downloading update ($pct%)..."))
                     }
                 }
                 mainHandler.post {
                     isDownloadingUpdate = false
-                    downloadProgressText = null
-                    renderScreen(t("העדכון מוכן — אשר התקנה כדי להשלים.", "Update ready — confirm install to finish."))
+                    updateModal?.setDownloadingState(false)
                     InAppUpdateInstaller.launchApkInstaller(this, apkFile)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isDownloadingUpdate = false
-                    downloadProgressText = null
-                    renderScreen(
-                        statusMessage = t("שגיאה בהורדת העדכון: ${e.message ?: "נסה שוב"}", "Update download failed: ${e.message ?: "Retry"}"),
+                    updateModal?.setDownloadingState(false)
+                    showBanner(
+                        t("שגיאה בהורדת העדכון — נסה שוב", "Update download failed — please retry"),
                         isError = true,
                     )
                 }
