@@ -57,39 +57,42 @@ if ! echo "$TOP_ACTIVITY" | grep -q "org.shomer.protection"; then
 fi
 
 log "5. Provisioning real paired Kosher + hideAppStore + locked policy into ShomerPrefs (debuggable app)"
-adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
-adb shell "run-as org.shomer.protection sh -c 'cat > shared_prefs/shomer_protection_prefs.xml << \"EOF\"
-<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>
+cat > /tmp/shomer_protection_prefs.xml <<'EOF'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
-    <string name=\"server_url\">https://shomer-plus.onrender.com</string>
-    <string name=\"device_id\">e2e-cloud-pixel6</string>
-    <string name=\"device_token\">e2e-cloud-token</string>
-    <string name=\"device_name\">Cloud Android 14 QA</string>
-    <string name=\"policy_level\">kosher</string>
-    <int name=\"policy_version\" value=\"1\" />
-    <boolean name=\"block_whatsapp_channels\" value=\"true\" />
-    <boolean name=\"enforce_safe_search\" value=\"true\" />
-    <boolean name=\"block_google_images\" value=\"true\" />
-    <boolean name=\"block_google_videos\" value=\"true\" />
-    <boolean name=\"block_google_news\" value=\"true\" />
-    <boolean name=\"block_google_ai_mode\" value=\"true\" />
-    <boolean name=\"block_google_shopping\" value=\"true\" />
-    <boolean name=\"hide_app_store\" value=\"true\" />
-    <boolean name=\"battery_confirmed_by_user\" value=\"true\" />
-    <string name=\"lock_mode\">guardian_pin</string>
-    <string name=\"filtering_mode\">local_on_device</string>
-    <set name=\"blocked_domains\">
+    <string name="server_url">https://shomer-plus.onrender.com</string>
+    <string name="device_id">e2e-cloud-pixel6</string>
+    <string name="device_token">e2e-cloud-token</string>
+    <string name="device_name">Cloud Android 14 QA</string>
+    <string name="policy_level">kosher</string>
+    <int name="policy_version" value="1" />
+    <boolean name="block_whatsapp_channels" value="true" />
+    <boolean name="enforce_safe_search" value="true" />
+    <boolean name="block_google_images" value="true" />
+    <boolean name="block_google_videos" value="true" />
+    <boolean name="block_google_news" value="true" />
+    <boolean name="block_google_ai_mode" value="true" />
+    <boolean name="block_google_shopping" value="true" />
+    <boolean name="hide_app_store" value="true" />
+    <boolean name="battery_confirmed_by_user" value="true" />
+    <string name="lock_mode">guardian_pin</string>
+    <string name="filtering_mode">local_on_device</string>
+    <set name="blocked_domains">
         <string>tiktok.com</string>
         <string>instagram.com</string>
         <string>youtube.com</string>
     </set>
-    <set name=\"blocked_app_packages\">
+    <set name="blocked_app_packages">
         <string>com.google.android.youtube</string>
         <string>com.android.vending</string>
         <string>com.google.android.googlequicksearchbox</string>
     </set>
 </map>
-EOF'"
+EOF
+adb push /tmp/shomer_protection_prefs.xml /data/local/tmp/shomer_protection_prefs.xml | tee -a "$REPORT"
+adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
+adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_protection_prefs.xml shared_prefs/shomer_protection_prefs.xml"
+adb shell "rm -f /data/local/tmp/shomer_protection_prefs.xml"
 
 # Relaunch MainActivity so DeviceOwnerHardening + Local CA silent install run with paired state
 adb shell am force-stop org.shomer.protection
