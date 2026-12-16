@@ -34,7 +34,7 @@ import java.nio.charset.StandardCharsets
  * Built-in Shomer+ Clean Browser (ADR-0025).
  *
  * Performs true PRE-RENDER HTML & DOM sanitization inside `shouldInterceptRequest`:
- * - Deletes `data:image/*;base64`, `<img>`, `<video>`, `#tads`, `.pla-unit`, `"ממומן"` / `"Sponsored"`
+ * - Deletes inline base64 images, `<img>`, `<video>`, `#tads`, `.pla-unit`, `"ממומן"` / `"Sponsored"`
  *   cards, and Google Images/Videos/Shopping/News/AI Mode tabs BEFORE Chromium parses a single DOM node.
  * - Zero flash, zero root, zero CA certificate install, zero external proxy required.
  */
