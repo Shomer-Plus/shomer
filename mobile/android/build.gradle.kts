@@ -31,6 +31,12 @@ android {
         buildConfig = true
     }
 
+    packaging {
+        resources {
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        }
+    }
+
     signingConfigs {
         create("release") {
             val ksPath = System.getenv("SHOMER_KEYSTORE_PATH")
