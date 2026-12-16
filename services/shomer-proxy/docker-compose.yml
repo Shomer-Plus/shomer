@@ -1,0 +1,19 @@
+services:
+  shomer-proxy:
+    build: .
+    container_name: shomer-deep-proxy
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SHOMER_SERVER_URL: "${SHOMER_SERVER_URL:-https://shomer-plus.onrender.com}"
+      SHOMER_DEVICE_TOKEN: "${SHOMER_DEVICE_TOKEN:-}"
+      SHOMER_SYNC_INTERVAL_SEC: "60"
+      SHOMER_BLOCK_IMAGES: "true"
+      SHOMER_BLOCK_VIDEOS: "true"
+      SHOMER_BLOCK_AI_MODE: "true"
+    volumes:
+      - shomer_proxy_ca:/home/mitmproxy/.mitmproxy
+
+volumes:
+  shomer_proxy_ca:

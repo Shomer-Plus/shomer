@@ -316,6 +316,7 @@ class ShomerVpnService : VpnService() {
                     context = this,
                     level = synced.policy.level,
                     hideAppStore = synced.policy.hideAppStore,
+                    blockedAppPackages = synced.blockedAppPackages.toSet(),
                 )
                 if (isVpnActive) {
                     restartLocalDnsVpn()

@@ -3,6 +3,10 @@ import { deriveAndroidHardeningSpec } from "@/lib/domain/android-hardening";
 import { DEFAULT_WHATSAPP_CHANNEL_SELECTORS } from "@/lib/domain/android-provisioning";
 import { deriveEffectiveDnsFilter } from "@/lib/domain/effective-blocklist";
 import { SHOMER_ALWAYS_ACCESSIBLE_DOMAINS } from "@/lib/domain/emergency-allowlist";
+import {
+  deriveGoogleTabGuard,
+  resolveBlockedAndroidPackages,
+} from "@/lib/domain/services-catalog";
 import { getHouseholdService, ServiceError } from "@/lib/server/household-service";
 
 function extractBearerToken(req: Request): string {
@@ -17,6 +21,8 @@ function buildSyncPayload(synced: NonNullable<Awaited<ReturnType<ReturnType<type
     androidHardening: deriveAndroidHardeningSpec(synced.policy),
     alwaysAccessibleDomains: SHOMER_ALWAYS_ACCESSIBLE_DOMAINS,
     effectiveDnsFilter: deriveEffectiveDnsFilter(synced.policy),
+    blockedAppPackages: resolveBlockedAndroidPackages(synced.policy),
+    googleTabGuard: deriveGoogleTabGuard(synced.policy),
   });
   res.headers.set("Cache-Control", "no-store");
   return res;

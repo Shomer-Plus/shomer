@@ -844,8 +844,8 @@ class MainActivity : AppCompatActivity() {
             val channelGuardActive = isChannelGuardServiceEnabled()
             rootContainer.addView(
                 makeSecondaryButton(
-                    if (channelGuardActive) t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
-                    else t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard"),
+                    if (channelGuardActive) t("חסימת אפליקציות, טאבים וערוצי WhatsApp פעילה ✓", "App Guard & Tab Blocker Active ✓")
+                    else t("הפעל חסימת אפליקציות וטאבים (חובה ליוטיוב/דפדפן)", "Enable App Guard & Tab Blocker"),
                     p,
                 ) {
                     openAccessibilitySettings()

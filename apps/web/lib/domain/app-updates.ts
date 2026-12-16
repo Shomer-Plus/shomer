@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 24,
-  minRequiredVersionCode: 23,
-  latestVersionName: "0.4.0",
+  latestVersionCode: 25,
+  minRequiredVersionCode: 24,
+  latestVersionName: "0.5.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "בחירת מצב סינון כפול: סינון מקומי במכשיר או ענן ללא לוגים (Zero-Log DoH) עם מאגרי HaGeZi וגיבוי אוטומטי מלא.",
+    "חסימת אפליקציות ברמת מערכת (YouTube, Chrome, TikTok, AI), חסימת טאבים בגוגל (תמונות, סרטונים, חדשות, מצב AI), והרחבת חסימת וידאו ו-AI.",
   releaseNotesEn:
-    "Dual Filtering Modes: switch seamlessly between On-Device Local filtering and Zero-Log Cloud DoH with HaGeZi feeds and automatic failover.",
+    "App-level blocking (YouTube, Chrome, TikTok, AI apps), Google Search Tab Guard (Images, Videos, News, AI Mode), and expanded video/AI/news coverage.",
 };
 
 export function evaluateClientUpdate(

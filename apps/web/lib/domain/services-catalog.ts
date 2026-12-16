@@ -27,7 +27,9 @@ export type ServiceId =
   | "spotify"
   | "pinterest"
   | "whatsapp_channels"
-  | "shein";
+  | "shein"
+  | "news_portals"
+  | "chrome_browser";
 
 export type CategoryId =
   | "adult"
@@ -47,6 +49,7 @@ export interface ServiceDefinition {
   nameHe: string;
   nameEn: string;
   domains: readonly string[];
+  androidPackages?: readonly string[];
 }
 
 export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
@@ -76,6 +79,11 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "ibyteimg.com",
       "byteimg.com",
     ],
+    androidPackages: [
+      "com.zhiliaoapp.musically",
+      "com.ss.android.ugc.trill",
+      "com.zhiliaoapp.musically.go",
+    ],
   },
   {
     id: "instagram",
@@ -89,6 +97,11 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "instagr.am",
       "igcdn.com",
       "threads.net",
+    ],
+    androidPackages: [
+      "com.instagram.android",
+      "com.instagram.barcelona",
+      "com.instagram.lite",
     ],
   },
   {
@@ -106,6 +119,11 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "messenger.com",
       "m.me",
     ],
+    androidPackages: [
+      "com.facebook.katana",
+      "com.facebook.lite",
+      "com.facebook.orca",
+    ],
   },
   {
     id: "youtube",
@@ -119,7 +137,19 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "yt.be",
       "googlevideo.com",
       "ytimg.com",
+      "s.ytimg.com",
       "yt3.ggpht.com",
+      "yt3.googleusercontent.com",
+      "jnn-pa.googleapis.com",
+      "youtube-nocookie.com",
+      "youtubekids.com",
+      "music.youtube.com",
+    ],
+    androidPackages: [
+      "com.google.android.youtube",
+      "com.google.android.apps.youtube.kids",
+      "com.google.android.apps.youtube.music",
+      "app.revanced.android.youtube",
     ],
   },
   {
@@ -134,6 +164,7 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "sc-cdn.net",
       "bitmoji.com",
     ],
+    androidPackages: ["com.snapchat.android"],
   },
   {
     id: "x_twitter",
@@ -145,8 +176,10 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "x.com",
       "t.co",
       "twimg.com",
+      "video.twimg.com",
       "grok.com",
     ],
+    androidPackages: ["com.twitter.android", "com.twitter.android.lite"],
   },
   {
     id: "reddit",
@@ -156,9 +189,11 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
     domains: [
       "reddit.com",
       "redd.it",
+      "v.redd.it",
       "redditmedia.com",
       "redditstatic.com",
     ],
+    androidPackages: ["com.reddit.frontpage"],
   },
   {
     id: "telegram",
@@ -173,6 +208,11 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "telesco.pe",
       "cdn-telegram.org",
     ],
+    androidPackages: [
+      "org.telegram.messenger",
+      "org.telegram.messenger.web",
+      "org.thunderdog.challegram",
+    ],
   },
   {
     id: "discord",
@@ -185,6 +225,7 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "discordapp.com",
       "discordapp.net",
     ],
+    androidPackages: ["com.discord"],
   },
   {
     id: "twitch",
@@ -197,6 +238,7 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "jtvnw.net",
       "kick.com",
     ],
+    androidPackages: ["tv.twitch.android.app", "com.kick.mobile"],
   },
   {
     id: "netflix",
@@ -211,6 +253,17 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "disneyplus.com",
       "hulu.com",
       "primevideo.com",
+      "hbomax.com",
+      "max.com",
+      "screenil.com",
+      "13tv.co.il",
+      "reshet.tv",
+      "keshet-tv.com",
+    ],
+    androidPackages: [
+      "com.netflix.mediaclient",
+      "com.disney.disneyplus",
+      "com.amazon.avod.thirdpartyclient",
     ],
   },
   {
@@ -223,12 +276,13 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "rbx.com",
       "rbxcdn.com",
     ],
+    androidPackages: ["com.roblox.client"],
   },
   {
     id: "chatgpt_ai",
     category: "ai_chat",
-    nameHe: "צ'אטבוטים AI",
-    nameEn: "AI Chatbots",
+    nameHe: "כלי AI וצ'אטבוטים (Gemini / ChatGPT)",
+    nameEn: "AI Assistants & Mode (Gemini / ChatGPT)",
     domains: [
       "character.ai",
       "beta.character.ai",
@@ -243,6 +297,35 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "crushon.ai",
       "chatgpt.com",
       "chat.openai.com",
+      "openai.com",
+      "gemini.google.com",
+      "bard.google.com",
+      "aistudio.google.com",
+      "notebooklm.google.com",
+      "claude.ai",
+      "perplexity.ai",
+      "copilot.microsoft.com",
+      "meta.ai",
+      "grok.com",
+      "x.ai",
+      "deepseek.com",
+      "chat.deepseek.com",
+      "mistral.ai",
+      "chat.mistral.ai",
+      "pi.ai",
+      "you.com",
+      "suno.com",
+      "midjourney.com",
+    ],
+    androidPackages: [
+      "com.openai.chatgpt",
+      "com.anthropic.claude",
+      "com.google.android.apps.bard",
+      "ai.perplexity.app.android",
+      "com.microsoft.copilot",
+      "ai.character.app",
+      "com.poe.android",
+      "com.deepseek.chat",
     ],
   },
   {
@@ -255,6 +338,7 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "scdn.co",
       "spoti.fi",
     ],
+    androidPackages: ["com.spotify.music", "com.spotify.lite"],
   },
   {
     id: "pinterest",
@@ -266,6 +350,7 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "pinimg.com",
       "pin.it",
     ],
+    androidPackages: ["com.pinterest"],
   },
   {
     id: "whatsapp_channels",
@@ -290,6 +375,67 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "sheincdn.com",
       "ltwebstatic.com",
       "shein.co.uk",
+    ],
+    androidPackages: ["com.zzkko"],
+  },
+  {
+    id: "news_portals",
+    category: "news_gossip",
+    nameHe: "חדשות ופידים (Google News / Ynet / Mako)",
+    nameEn: "News & Discover Feeds",
+    domains: [
+      "news.google.com",
+      "discover.google.com",
+      "ynet.co.il",
+      "mako.co.il",
+      "walla.co.il",
+      "n12.co.il",
+      "kan.org.il",
+      "haaretz.co.il",
+      "israelhayom.co.il",
+      "maariv.co.il",
+      "rotter.net",
+      "cnn.com",
+      "bbc.com",
+      "nytimes.com",
+      "foxnews.com",
+      "msn.com",
+      "news.yahoo.com",
+      "flipboard.com",
+      "smartnews.com",
+    ],
+    androidPackages: [
+      "com.google.android.apps.magazines",
+      "com.ynet.ynet",
+      "com.mako.mako",
+      "il.co.walla.android",
+      "com.n12.news",
+      "flipboard.app",
+    ],
+  },
+  {
+    id: "chrome_browser",
+    category: "bypass",
+    nameHe: "חסימת דפדפנים (Chrome / Firefox / Brave)",
+    nameEn: "Block Web Browsers (Chrome / Firefox / Brave)",
+    domains: [
+      "chromewebstore.google.com",
+      "addons.mozilla.org",
+      "microsoftedge.microsoft.com",
+    ],
+    androidPackages: [
+      "com.android.chrome",
+      "com.chrome.beta",
+      "com.chrome.dev",
+      "com.chrome.canary",
+      "org.mozilla.firefox",
+      "com.opera.browser",
+      "com.opera.mini.native",
+      "com.brave.browser",
+      "com.microsoft.emmx",
+      "com.sec.android.app.sbrowser",
+      "com.mi.globalbrowser",
+      "com.android.browser",
     ],
   },
 ] as const;
@@ -341,10 +487,15 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     ...SERVICES_BY_ID.twitch.domains,
     ...SERVICES_BY_ID.netflix.domains,
     "vimeo.com",
+    "vimeocdn.com",
     "dailymotion.com",
+    "dmcdn.net",
     "rumble.com",
     "bitchute.com",
     "odysee.com",
+    "v.redd.it",
+    "video.twimg.com",
+    "video.xx.fbcdn.net",
   ],
   gaming: [
     ...SERVICES_BY_ID.roblox.domains,
@@ -453,15 +604,13 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     ...SERVICES_BY_ID.chatgpt_ai.domains,
   ],
   news_gossip: [
+    ...SERVICES_BY_ID.news_portals.domains,
     "tmz.com",
     "dailymail.co.uk",
     "thesun.co.uk",
     "nypost.com",
     "pagesix.com",
     "buzzfeed.com",
-    "mako.co.il",
-    "walla.co.il",
-    "ynet.co.il",
     "pplus.ynet.co.il",
     "tmi.maariv.co.il",
   ],
@@ -544,4 +693,98 @@ export function resolveCatalogDomains(input: {
   }
 
   return Array.from(domains);
+}
+
+export interface GoogleTabGuardSpec {
+  blockImages: boolean;
+  blockVideos: boolean;
+  blockNews: boolean;
+  blockAiMode: boolean;
+}
+
+/**
+ * Pure domain resolver: derives the exact set of Android package names to block
+ * at the OS / App-Launch level (Accessibility AppGuard + Device Owner) from policy.
+ */
+export function resolveBlockedAndroidPackages(policy: {
+  level?: string;
+  blockedServices?: Iterable<string>;
+  enabledCategories?: Iterable<string>;
+  allowKosherTube?: boolean;
+}): string[] {
+  const packages = new Set<string>();
+  const level = (policy.level ?? "family").toLowerCase();
+  const enabledCats = new Set(Array.from(policy.enabledCategories ?? [], (c) => c.toLowerCase()));
+  const blockedSvcs = new Set(Array.from(policy.blockedServices ?? [], (s) => s.toLowerCase()));
+
+  // Strict & Kosher automatically block social, video, and AI apps at the app level
+  if (level === "kosher" || level === "strict") {
+    for (const svc of SERVICES_CATALOG) {
+      if (
+        svc.category === "social" ||
+        svc.category === "video" ||
+        svc.category === "ai_chat" ||
+        (level === "kosher" && svc.category === "news_gossip")
+      ) {
+        if (svc.id === "youtube" && policy.allowKosherTube) continue;
+        for (const pkg of svc.androidPackages ?? []) {
+          packages.add(pkg);
+        }
+      }
+    }
+  }
+
+  // Category-level app blocking
+  for (const svc of SERVICES_CATALOG) {
+    if (enabledCats.has(svc.category)) {
+      if (svc.id === "youtube" && policy.allowKosherTube) continue;
+      for (const pkg of svc.androidPackages ?? []) {
+        packages.add(pkg);
+      }
+    }
+  }
+
+  // Explicit per-service app blocking (including chrome_browser, youtube, news_portals, etc.)
+  for (const svcId of blockedSvcs) {
+    if (isValidServiceId(svcId)) {
+      for (const pkg of SERVICES_BY_ID[svcId].androidPackages ?? []) {
+        packages.add(pkg);
+      }
+    }
+  }
+
+  return Array.from(packages);
+}
+
+/**
+ * Pure domain resolver: determines which Google Search tabs (Images, Videos, News, AI Mode)
+ * should be blocked on Android and in Slice 3 Deep Proxy.
+ */
+export function deriveGoogleTabGuard(policy: {
+  level?: string;
+  blockGoogleImages?: boolean;
+  blockedServices?: Iterable<string>;
+  enabledCategories?: Iterable<string>;
+}): GoogleTabGuardSpec {
+  const level = (policy.level ?? "family").toLowerCase();
+  const cats = new Set(Array.from(policy.enabledCategories ?? [], (c) => c.toLowerCase()));
+  const svcs = new Set(Array.from(policy.blockedServices ?? [], (s) => s.toLowerCase()));
+
+  return {
+    blockImages: Boolean(policy.blockGoogleImages) || level === "kosher" || level === "strict",
+    blockVideos:
+      level === "kosher" ||
+      level === "strict" ||
+      cats.has("video") ||
+      svcs.has("youtube"),
+    blockNews:
+      level === "kosher" ||
+      cats.has("news_gossip") ||
+      svcs.has("news_portals"),
+    blockAiMode:
+      level === "kosher" ||
+      level === "strict" ||
+      cats.has("ai_chat") ||
+      svcs.has("chatgpt_ai"),
+  };
 }
