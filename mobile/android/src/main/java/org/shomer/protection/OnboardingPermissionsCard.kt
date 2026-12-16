@@ -70,7 +70,11 @@ object OnboardingPermissionsCard {
             }
         }
 
-        val card = ShomerTheme.makeCard(context, p, isHe)
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+            setPadding(ShomerTheme.dp(context, 4), ShomerTheme.dp(context, 8), ShomerTheme.dp(context, 4), ShomerTheme.dp(context, 8))
+        }
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL

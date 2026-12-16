@@ -1,15 +1,18 @@
 package org.shomer.android
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import org.shomer.protection.MainActivity
 import org.shomer.protection.ShomerApiClient
@@ -154,9 +157,35 @@ class ShomerVpnService : VpnService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Keep VPN protection alive when user swipes the app away from Recents
-        if (ShomerPrefs(this).isPaired && prepare(this) == null && !isVpnActive) {
-            startLocalDnsVpn()
+        // Keep VPN protection alive when user swipes the app away from Recents (critical on Xiaomi/Poco MIUI/HyperOS)
+        if (ShomerPrefs(this).isPaired && prepare(this) == null) {
+            if (!isVpnActive) {
+                startLocalDnsVpn()
+            }
+            try {
+                val restartIntent = Intent(applicationContext, ShomerVpnService::class.java).apply {
+                    action = ACTION_START
+                }
+                val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PendingIntent.getForegroundService(
+                        applicationContext,
+                        1099,
+                        restartIntent,
+                        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                } else {
+                    PendingIntent.getService(
+                        applicationContext,
+                        1099,
+                        restartIntent,
+                        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                }
+                val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                am?.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 1200L, pi)
+            } catch (_: Exception) {
+                // Best-effort OEM process-kill recovery
+            }
         }
         super.onTaskRemoved(rootIntent)
     }
