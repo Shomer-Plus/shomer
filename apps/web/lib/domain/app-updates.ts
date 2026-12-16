@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 26,
-  minRequiredVersionCode: 25,
-  latestVersionName: "0.5.1",
+  latestVersionCode: 27,
+  minRequiredVersionCode: 26,
+  latestVersionName: "0.5.2",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "עיצוב מחדש של כל המודלים (בקשת פתיחה, החלפת מצב, איפוס) וכפתורי הפעולה המהירים + בדיקת עדכון אוטומטית בכל סנכרון.",
+    "החלפת הבאנר הירוק העליון באינדיקציית טעינה נקייה ישירות בתוך הכפתורים («מסנכרן...», «שולח...»).",
   releaseNotesEn:
-    "Redesigned all Android modals (unlock request, mode switch, reset) and flat action pills + automatic update check on manual sync.",
+    "Replaced top status banner with clean inline loading state directly inside action buttons.",
 };
 
 export function evaluateClientUpdate(

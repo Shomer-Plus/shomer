@@ -65,6 +65,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootScroll: ScrollView
     private lateinit var rootContainer: LinearLayout
     private var statusBanner: TextView? = null
+    private var syncBtnView: TextView? = null
+    private var unlockBtnView: TextView? = null
+    private var modePillView: TextView? = null
     private var isBusy: Boolean = false
     private var pairingTab: Int = 1 // 1 = Account Sign In (default, matches Web), 0 = Pairing Code
     private var showAdvancedServer: Boolean = false
@@ -360,7 +363,8 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(langPill)
         rootContainer.addView(topBar)
 
-        // Status / Error Banner
+        // Status / Error Banner (ONLY on Pairing/Login screen or actual errors — NEVER a green box above the Dashboard shield!)
+        val shouldShowBanner = !statusMessage.isNullOrBlank() && (!prefs.isPaired || isError)
         val banner = TextView(this).apply {
             textSize = 13f
             setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -370,8 +374,8 @@ class MainActivity : AppCompatActivity() {
                 radiusDp = 14,
             )
             setTextColor(if (isError) p.dangerText else p.brand)
-            visibility = if (statusMessage.isNullOrBlank()) View.GONE else View.VISIBLE
-            text = statusMessage ?: ""
+            visibility = if (shouldShowBanner) View.VISIBLE else View.GONE
+            text = if (shouldShowBanner) (statusMessage ?: "") else ""
         }
         statusBanner = banner
         rootContainer.addView(banner, lpWithBottomMargin(14))
@@ -680,33 +684,34 @@ class MainActivity : AppCompatActivity() {
         )
 
         // Subtle Filtering Mode Pill (Local vs Zero-Log Cloud DoH — 1-tap toggle when unlocked)
+        modePillView = null
         if (fullyProtected) {
             val isCloud = prefs.filteringMode == "cloud_zero_log_doh"
-            heroBox.addView(
-                TextView(this).apply {
-                    text = if (isCloud) {
-                        t("מצב סינון: ענן ללא לוגים (DoH)  ⇄", "Mode: Zero-Log Cloud DoH  ⇄")
-                    } else {
-                        t("מצב סינון: מקומי במכשיר  ⇄", "Mode: Local On-Device  ⇄")
-                    }
-                    textSize = 12.5f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(if (isCloud) p.brand else p.textMuted)
-                    setPadding(dp(16), dp(8), dp(16), dp(8))
-                    background = roundedRect(
-                        fillColor = if (isCloud) p.brandSoft else p.cardSubtle,
-                        strokeColor = if (isCloud) p.brand else p.border,
-                        radiusDp = 20,
-                    )
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply {
-                        bottomMargin = dp(20)
-                    }
-                    setOnClickListener { showFilteringModeDialog() }
-                },
-            )
+            val pill = TextView(this).apply {
+                text = if (isCloud) {
+                    t("מצב סינון: ענן ללא לוגים (DoH)  ⇄", "Mode: Zero-Log Cloud DoH  ⇄")
+                } else {
+                    t("מצב סינון: מקומי במכשיר  ⇄", "Mode: Local On-Device  ⇄")
+                }
+                textSize = 12.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (isCloud) p.brand else p.textMuted)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = roundedRect(
+                    fillColor = if (isCloud) p.brandSoft else p.cardSubtle,
+                    strokeColor = if (isCloud) p.brand else p.border,
+                    radiusDp = 20,
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    bottomMargin = dp(20)
+                }
+                setOnClickListener { showFilteringModeDialog() }
+            }
+            modePillView = pill
+            heroBox.addView(pill)
         }
 
         // Primary CTA: Activate VPN -> Allow Background Battery -> Manage on Web
@@ -846,6 +851,8 @@ class MainActivity : AppCompatActivity() {
         val unlockBtn = makeActionPill(t("בקשת פתיחה", "Request Unlock"), addEndMargin = false) {
             showUnlockRequestDialog()
         }
+        syncBtnView = syncBtn
+        unlockBtnView = unlockBtn
         quickRow.addView(syncBtn)
         quickRow.addView(unlockBtn)
         rootContainer.addView(quickRow, lpWithBottomMargin(16))
@@ -965,7 +972,10 @@ class MainActivity : AppCompatActivity() {
     private fun applyFilteringModePatch(targetMode: String) {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
-        showBanner(t("מעדכן מצב סינון...", "Updating filtering mode..."))
+        modePillView?.apply {
+            text = t("מעדכן מצב...", "Updating mode...")
+            alpha = 0.6f
+        }
         val server = prefs.serverUrl
         val token = prefs.deviceToken
         ioExecutor.execute {
@@ -1195,7 +1205,10 @@ class MainActivity : AppCompatActivity() {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
         if (!silent) {
-            showBanner(t("מסנכרן מדיניות...", "Syncing policy..."))
+            syncBtnView?.apply {
+                text = t("מסנכרן...", "Syncing...")
+                alpha = 0.6f
+            }
         }
         val server = prefs.serverUrl
         val token = prefs.deviceToken
@@ -1226,6 +1239,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: ShomerApiException) {
                 mainHandler.post {
                     isBusy = false
+                    renderScreen()
                     if (!silent) {
                         ShomerStatusModal.show(
                             activity = this,
@@ -1239,6 +1253,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
+                    renderScreen()
                     if (!silent) {
                         ShomerStatusModal.show(
                             activity = this,
@@ -1345,7 +1360,10 @@ class MainActivity : AppCompatActivity() {
     private fun submitUnlockRequest(reason: String) {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
-        showBanner(t("שולח בקשה...", "Submitting request..."))
+        unlockBtnView?.apply {
+            text = t("שולח...", "Sending...")
+            alpha = 0.6f
+        }
         val server = prefs.serverUrl
         val token = prefs.deviceToken
         ioExecutor.execute {
@@ -1369,6 +1387,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
+                    renderScreen()
                     ShomerStatusModal.show(
                         activity = this,
                         isHe = isHe,
