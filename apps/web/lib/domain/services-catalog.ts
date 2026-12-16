@@ -770,6 +770,24 @@ export interface GoogleTabGuardSpec {
 }
 
 /**
+ * Android App Store & third-party APK store packages locked when `hideAppStore` is enabled (ADR-0027).
+ */
+export const ANDROID_APP_STORE_PACKAGES: readonly string[] = [
+  "com.android.vending", // Google Play Store
+  "com.xiaomi.mipicks", // Xiaomi / Poco GetApps
+  "com.xiaomi.market", // Xiaomi Market (CN/Global)
+  "com.sec.android.app.samsungapps", // Samsung Galaxy Store
+  "com.huawei.appmarket", // Huawei AppGallery
+  "com.hihonor.appmarket", // Honor App Market
+  "com.heytap.market", // Oppo / Realme / OnePlus App Market
+  "com.amazon.venezia", // Amazon Appstore
+  "org.fdroid.fdroid", // F-Droid
+  "com.aurora.store", // Aurora Store
+  "cm.aptoide.pt", // Aptoide
+  "com.apkpure.aegon", // APKPure
+];
+
+/**
  * Pure domain resolver: derives the exact set of Android package names to block
  * at the OS / App-Launch level (Accessibility AppGuard + Device Owner) from policy.
  */
@@ -778,6 +796,7 @@ export function resolveBlockedAndroidPackages(policy: {
   blockedServices?: Iterable<string>;
   enabledCategories?: Iterable<string>;
   allowKosherTube?: boolean;
+  hideAppStore?: boolean;
 }): string[] {
   const packages = new Set<string>();
   const level = (policy.level ?? "family").toLowerCase();
@@ -817,6 +836,13 @@ export function resolveBlockedAndroidPackages(policy: {
       for (const pkg of SERVICES_BY_ID[svcId].androidPackages ?? []) {
         packages.add(pkg);
       }
+    }
+  }
+
+  // ADR-0027: Lock Google Play Store + OEM & third-party app stores when hideAppStore is enabled
+  if (policy.hideAppStore) {
+    for (const pkg of ANDROID_APP_STORE_PACKAGES) {
+      packages.add(pkg);
     }
   }
 

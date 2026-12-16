@@ -42,8 +42,14 @@ class ChannelGuardService : AccessibilityService() {
         val prefs = ShomerPrefs(this)
         if (!prefs.isPaired) return
 
-        // 1. Instant App-Level Blocking (YouTube, TikTok, Instagram, Chrome, AI apps, etc.)
-        if (AppGuardMatcher.shouldBlockAppPackage(pkg, prefs.blockedAppPackages)) {
+        // 1. Instant Offline + Online App-Level & App Store Blocking (YouTube, TikTok, Play Store, etc.)
+        val syncedPackages = prefs.blockedAppPackages
+        val effectiveBlockedPackages = syncedPackages + AppGuardMatcher.defaultOfflineBlockedPackages(
+            policyLevel = prefs.policyLevel,
+            hideAppStore = prefs.hideAppStore,
+            hasSyncedServerPackages = syncedPackages.isNotEmpty(),
+        )
+        if (AppGuardMatcher.shouldBlockAppPackage(pkg, effectiveBlockedPackages)) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastInterceptElapsedMs > 350L) {
                 lastInterceptElapsedMs = now
@@ -60,6 +66,23 @@ class ChannelGuardService : AccessibilityService() {
                 }
             }
             return
+        }
+
+        // 1b. Zero-Lockout Settings Anti-Tamper Guard (ADR-0027: ONLY when locked + explicit Shomer+ tamper screen)
+        if (prefs.lockMode != "unlocked" && SettingsTamperGuardMatcher.isMonitoredSystemPackage(pkg)) {
+            val root = rootInActiveWindow
+            if (root != null) {
+                try {
+                    val tokens = ArrayList<String>(64)
+                    collectVisibleTextTokens(root, tokens, maxTokens = 120)
+                    if (SettingsTamperGuardMatcher.shouldBlockSettingsTamper(pkg, prefs.lockMode, tokens)) {
+                        triggerBackWithShield(prefs)
+                        return
+                    }
+                } finally {
+                    safeRecycle(root)
+                }
+            }
         }
 
         // 2. Browser Guard: Google Tabs (Images/Videos/News/AI/Shopping), Ad-Click Redirects & Sponsored Clicks
@@ -325,6 +348,27 @@ class ChannelGuardService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun collectVisibleTextTokens(
+        node: AccessibilityNodeInfo,
+        out: MutableList<String>,
+        maxTokens: Int,
+    ) {
+        if (out.size >= maxTokens) return
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+        if (out.size >= maxTokens) return
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+        val count = node.childCount
+        for (i in 0 until count) {
+            if (out.size >= maxTokens) return
+            val child = node.getChild(i) ?: continue
+            try {
+                collectVisibleTextTokens(child, out, maxTokens)
+            } finally {
+                safeRecycle(child)
+            }
+        }
     }
 
     @Suppress("DEPRECATION")

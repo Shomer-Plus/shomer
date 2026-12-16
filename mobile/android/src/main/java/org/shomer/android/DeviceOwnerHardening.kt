@@ -117,9 +117,11 @@ object DeviceOwnerHardening {
             .toSet()
 
         return try {
-            try {
-                dpm.setApplicationHidden(admin, PLAY_STORE_PACKAGE, hideAppStore)
-            } catch (_: Exception) {
+            for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
+                try {
+                    dpm.setApplicationHidden(admin, storePkg, hideAppStore)
+                } catch (_: Exception) {
+                }
             }
             val managed = (SOCIAL_AND_VIDEO_PACKAGES + normalizedBlocked).distinct()
             for (pkg in managed) {
@@ -226,7 +228,9 @@ object DeviceOwnerHardening {
 
         val admin = adminComponent(context)
         return try {
-            try { dpm.setApplicationHidden(admin, PLAY_STORE_PACKAGE, false) } catch (_: Exception) {}
+            for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
+                try { dpm.setApplicationHidden(admin, storePkg, false) } catch (_: Exception) {}
+            }
             for (pkg in CHROMIUM_BROWSER_PACKAGES) {
                 try { dpm.setApplicationRestrictions(admin, pkg, Bundle()) } catch (_: Exception) {}
             }

@@ -1,0 +1,4 @@
+Shomer+ v1.0.0:
+- True offline + online app-level blocking (YouTube, social apps) and App Store lock (Google Play, Xiaomi GetApps, Samsung Galaxy Store, F-Droid, Aurora) when hideAppStore is enabled.
+- Clean 1-tap Device Admin uninstall protection (zero scary wipe-data permissions).
+- Zero-lockout Settings Anti-Tamper Guard across AOSP/Pixel, Xiaomi/Poco MIUI & HyperOS, Samsung One UI, and VPN dialogs (never blocks Wi-Fi, Bluetooth, Display, or other apps).
