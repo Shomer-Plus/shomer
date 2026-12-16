@@ -126,11 +126,7 @@ adb install -r -g "$APK_PATH" | tee -a "$LOG"
 adb shell pm grant org.shomer.protection android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell appops set org.shomer.protection ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
 adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || true
-
-# Enable AccessibilityService AFTER install & restricted-settings grant
-adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
-adb shell settings put secure accessibility_enabled 1
-sleep 2
+sleep 1
 
 # 2. Launch Shomer+ fresh (shows Login/Pairing screen briefly)
 log "STEP 2: Opening Shomer+ fresh (Login Screen)..."
@@ -176,10 +172,13 @@ adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
 adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_prefs.xml shared_prefs/shomer_protection_prefs.xml"
 adb shell "rm -f /data/local/tmp/shomer_prefs.xml"
 
-# Relaunch MainActivity FIRST, THEN re-enable AccessibilityService so force-stop never kills ChannelGuardService!
+# Relaunch MainActivity FIRST, THEN cleanly bind AccessibilityService (never before force-stop!)
 adb shell am force-stop org.shomer.protection
 adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$LOG"
 sleep 2
+adb shell settings put secure enabled_accessibility_services ""
+adb shell settings put secure accessibility_enabled 0
+sleep 1
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
 adb shell settings put secure accessibility_enabled 1
 sleep 3
