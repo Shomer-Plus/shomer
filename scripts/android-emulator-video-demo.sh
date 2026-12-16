@@ -182,16 +182,12 @@ sleep 4
 # 4. ACTIVATE LOCAL VPN PROTECTION (and VERIFY tun0 is UP!)
 log "STEP 4: Activating Local VPN Protection via real UI tap..."
 tap_by_text "הפעל הגנה עכשיו" || tap_by_text "Activate Protection" || tap_by_text "הפעל" || fail "Could not find Activate Protection button!"
-sleep 3
-# Accept Android system VPN confirmation dialog ("OK" on English emulator / "אישור" on Hebrew)
-tap_by_text "OK" || tap_by_text "אישור" || true
-sleep 4
-
-if ! adb shell "ip addr show" | grep -q "tun0"; then
-  log "Retrying VPN tap..."
-  tap_by_text "OK" || tap_by_text "אישור" || true
+for attempt in 1 2 3; do
   sleep 3
-fi
+  if adb shell "ip addr show" | grep -q "tun0"; then break; fi
+  tap_by_text "OK" || tap_by_text "אישור" || adb shell input tap 894 1520 || true
+done
+sleep 3
 if ! adb shell "ip addr show" | grep -q "tun0"; then
   fail "VPN interface tun0 is NOT active after clicking Activate Protection!"
 fi
