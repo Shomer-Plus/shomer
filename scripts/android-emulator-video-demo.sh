@@ -39,9 +39,11 @@ try:
 except Exception:
     sys.exit(1)
 for node in tree.iter("node"):
+    if node.attrib.get("clickable") != "true":
+        continue
     txt = (node.attrib.get("text") or "").strip()
     desc = (node.attrib.get("content-desc") or "").strip()
-    if needle in txt.lower() or needle in desc.lower():
+    if needle == txt.lower() or needle in txt.lower() or needle in desc.lower():
         b = node.attrib.get("bounds", "")
         m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b)
         if m:
@@ -182,11 +184,11 @@ sleep 4
 # 4. ACTIVATE LOCAL VPN PROTECTION (and VERIFY tun0 is UP!)
 log "STEP 4: Activating Local VPN Protection via real UI tap..."
 sleep 2
-tap_by_text "הפעל הגנה עכשיו" || tap_by_text "Activate Protection" || tap_by_text "הפעל" || { log "Fallback tapping Activate button at (540, 978)"; adb shell input tap 540 978; }
+tap_by_text "הפעל הגנה עכשיו" || tap_by_text "Activate Protection" || { log "Fallback tapping Activate button at (540, 978)"; adb shell input tap 540 978; }
 for attempt in 1 2 3; do
   sleep 3
   if adb shell "ip addr show" | grep -q "tun0"; then break; fi
-  tap_by_text "OK" || tap_by_text "אישור" || adb shell input tap 894 1520 || true
+  tap_by_text "ok" || adb shell input tap 894 1520 || true
 done
 sleep 3
 if ! adb shell "ip addr show" | grep -q "tun0"; then
