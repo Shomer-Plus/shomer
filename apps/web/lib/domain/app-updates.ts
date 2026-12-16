@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 34,
-  minRequiredVersionCode: 33,
-  latestVersionName: "0.9.2",
+  latestVersionCode: 35,
+  minRequiredVersionCode: 34,
+  latestVersionName: "0.9.3",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "ממשק אנדרואיד מינימליסטי ונקי במיוחד (ללא קוביות מיותרות, כפתורי סנכרון ↻ ובקשה + עדינים בכותרת), התקנה שקטה אוטומטית של תעודת ההגנה ב-Device Owner, ואייקוני SVGL בדשבורד.",
+    "אייקוני Vector ממורכזים ומלוטשים בכותרת העליונה (סנכרון עם אנימציית סיבוב + בקשת פתיחה) והסרת כפתור התעודה מהמסך הראשי.",
   releaseNotesEn:
-    "Ultra-clean centered Android UI (removed stat boxes, moved Sync ↻ & Request + to subtle top-bar icons), silent auto-CA install on Device Owner, and crisp SVGL brand icons in the Web Dashboard.",
+    "Crisp pixel-centered vector icons in the top bar (animated Sync & Plus) and removed Chrome/CA button from the main screen.",
 };
 
 export function evaluateClientUpdate(

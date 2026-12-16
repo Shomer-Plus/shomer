@@ -28,6 +28,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -66,8 +67,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootScroll: ScrollView
     private lateinit var rootContainer: LinearLayout
     private var statusBanner: TextView? = null
-    private var syncBtnView: TextView? = null
-    private var unlockBtnView: TextView? = null
+    private var syncBtnView: View? = null
+    private var unlockBtnView: View? = null
     private var modePillView: TextView? = null
     private var isBusy: Boolean = false
     private var pairingTab: Int = 1 // 1 = Account Sign In (default, matches Web), 0 = Pairing Code
@@ -362,30 +363,30 @@ class MainActivity : AppCompatActivity() {
         }
         topBar.addView(brandView)
 
-        // Subtle, Gentle Top-Bar Icon Buttons (Sync ↻ & Request Unlock +) when paired — ZERO clutter in main hero!
+        // Crisp, Mathematically Centered Vector Icon Buttons (Sync & Request Unlock) when paired
         syncBtnView = null
         unlockBtnView = null
         if (prefs.isPaired) {
-            fun makeTopIcon(symbol: String, contentDesc: String, onClick: () -> Unit): TextView {
-                return TextView(this).apply {
-                    text = symbol
-                    textSize = 17f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(p.textMuted)
-                    gravity = Gravity.CENTER
+            fun makeTopVectorIcon(drawableRes: Int, contentDesc: String, onClick: () -> Unit): ImageView {
+                return ImageView(this).apply {
+                    setImageResource(drawableRes)
+                    setColorFilter(p.textMuted)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    val iconPad = dp(9)
+                    setPadding(iconPad, iconPad, iconPad, iconPad)
                     contentDescription = contentDesc
-                    background = roundedRect(fillColor = p.card, strokeColor = p.border, radiusDp = 18)
-                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    background = roundedRect(fillColor = p.card, strokeColor = p.border, radiusDp = 19)
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
                         marginEnd = dp(8)
                     }
                     setOnClickListener { onClick() }
                 }
             }
-            val topSyncIcon = makeTopIcon("↻", t("סנכרן עכשיו", "Sync Now")) {
+            val topSyncIcon = makeTopVectorIcon(R.drawable.ic_sync_clean, t("סנכרן עכשיו", "Sync Now")) {
                 syncPolicy(silent = false)
                 checkForAppUpdates(forceShow = true)
             }
-            val topPlusIcon = makeTopIcon("+", t("בקשת פתיחה", "Request Unlock")) {
+            val topPlusIcon = makeTopVectorIcon(R.drawable.ic_plus_clean, t("בקשת פתיחה", "Request Unlock")) {
                 showUnlockRequestDialog()
             }
             syncBtnView = topSyncIcon
@@ -830,25 +831,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 3. Minimalist Setup Pills — ONLY shown when an optional/system protection step is not yet active!
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
-            val caInstalled = caMgr.isInstalledInAndroidTrustStore()
-            if (!caInstalled) {
-                val caPill = TextView(this).apply {
-                    text = t("הפעל סינון מלא ב-Chrome", "Enable Deep Chrome Protection")
-                    textSize = 13.5f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(p.textPrimary)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(16), dp(13), dp(16), dp(13))
-                    background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
-                    setOnClickListener { launchLocalCaInstall(caMgr) }
-                }
-                rootContainer.addView(caPill, lpWithBottomMargin(12))
-            }
-        }
-
+        // 3. Only show Accessibility Guard pill if NOT yet enabled (ZERO Chrome/CA buttons on screen!)
         if (BuildConfig.HAS_CHANNEL_GUARD && !isChannelGuardServiceEnabled()) {
             val guardPill = TextView(this).apply {
                 text = t("הפעל חסימת אפליקציות וטאבים", "Enable App & Tab Guard")
@@ -1198,8 +1181,8 @@ class MainActivity : AppCompatActivity() {
         isBusy = true
         if (!silent) {
             syncBtnView?.apply {
-                text = "…"
-                alpha = 0.5f
+                alpha = 0.4f
+                animate().rotationBy(360f).setDuration(700L).start()
             }
         }
         val server = prefs.serverUrl
@@ -1391,8 +1374,7 @@ class MainActivity : AppCompatActivity() {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
         unlockBtnView?.apply {
-            text = "…"
-            alpha = 0.5f
+            alpha = 0.4f
         }
         val server = prefs.serverUrl
         val token = prefs.deviceToken

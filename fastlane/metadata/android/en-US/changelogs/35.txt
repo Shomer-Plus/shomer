@@ -1,0 +1,2 @@
+- Replaced Unicode top-bar icons with mathematically centered Lucide-style Android Vector Drawables (with smooth 360-degree spin on sync).
+- Removed Chrome/CA button from the main screen for a completely calm, centered dashboard.
