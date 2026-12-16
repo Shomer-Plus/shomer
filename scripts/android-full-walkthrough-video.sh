@@ -190,6 +190,40 @@ cdp_wait_and_click() {
   return 1
 }
 
+cdp_close_tour() {
+  adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
+  local js="(() => {
+    const btn = document.querySelector('button[aria-label=\"סגור סיור\"], button[aria-label=\"Close tour\"]');
+    if (btn) { btn.click(); return 'TOUR_CLOSED'; }
+    return 'NO_TOUR';
+  })()"
+  local res
+  res=$(python3 /tmp/cdp_eval.py "$js" "shomer-plus" 2>&1 || echo "CDP_ERR")
+  log "CDP close tour -> $res"
+}
+
+cdp_set_device_name_and_android() {
+  local dev_name="$1"
+  adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
+  local js="(() => {
+    const name = $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$dev_name");
+    const inp = document.querySelector('input[type=\"text\"]');
+    if (inp) {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(inp, name);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const sel = document.querySelector('button[aria-label=\"מערכת הפעלה\"], button[aria-label=\"Platform\"]');
+    if (sel) { sel.click(); return 'OPENED_PLATFORM'; }
+    return 'NO_SEL';
+  })()"
+  local res
+  res=$(python3 /tmp/cdp_eval.py "$js" "shomer-plus" 2>&1 || echo "CDP_ERR")
+  log "CDP set name '$dev_name' & open platform -> $res"
+  sleep 1
+  cdp_click_text "Android" || cdp_click_text "אנדרואיד" || true
+}
+
 cdp_read_pairing_code() {
   adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
   local js="(() => {
@@ -274,15 +308,19 @@ for i in $(seq 1 20); do
 done
 sleep 3
 
+DEVICE_NAME="Pixel 6 $(date +%H%M)"
+
 log "STEP 2: Waiting for & clicking 'נסה מיד עם חשבון הדגמה' on Web Dashboard..."
 cdp_wait_and_click "חשבון הדגמה" "Demo Account" 15 || true
-sleep 4
+sleep 5
+cdp_close_tour
+sleep 2
 
-log "STEP 3: Clicking 'הוסף מכשיר' -> Android -> 'צור קוד חיבור'..."
+log "STEP 3: Clicking 'הוסף מכשיר' -> naming '$DEVICE_NAME' -> Android -> 'צור קוד חיבור'..."
 cdp_wait_and_click "הוסף מכשיר" "Add device" 12 || true
 sleep 2
-cdp_wait_and_click "Android" "אנדרואיד" 6 || true
-sleep 1
+cdp_set_device_name_and_android "$DEVICE_NAME"
+sleep 2
 cdp_wait_and_click "צור קוד חיבור" "Generate code" 8 || true
 sleep 4
 
@@ -348,44 +386,62 @@ if adb pull /data/data/org.shomer.protection/files/shomer_ca/ShomerLocalCA.crt /
 fi
 
 # ==============================================================================
-# SEGMENT 2: Live Web Dashboard Control -> Toggle TikTok ON (Blocked) ->
-#            Verify tiktok.com BLOCKED -> Toggle TikTok OFF -> Verify tiktok.com OPENS!
+# SEGMENT 2: Default Kosher Blocks TikTok -> Live Web Dashboard Switch to Basic
+#            -> TikTok OPENS -> Toggle TikTok ON in Apps Tab -> TikTok BLOCKED!
 # ==============================================================================
 rotate_segment
 
-log "STEP 8: Switching to Chrome Web Dashboard -> Toggling TikTok ON (Blocked) & Saving..."
+log "STEP 8: Opening tiktok.com right after pairing (default Kosher level MUST BLOCK IT)..."
+adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
+sleep 7
+
+log "STEP 9: Switching to Web Dashboard -> Selecting '$DEVICE_NAME' -> Switching to 'הגנה בסיסית' (Allow Social) & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
+sleep 6
+cdp_close_tour
+sleep 1
+cdp_wait_and_click "$DEVICE_NAME" "$DEVICE_NAME" 10 || true
+sleep 2
+cdp_wait_and_click "הגנה בסיסית" "Essential Safety" 10 || true
+sleep 2
+cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
+sleep 4
+
+log "STEP 10: Opening Shomer+ & tapping Sync -> dismissing modal -> opening tiktok.com (MUST NOW OPEN!)..."
+adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
+sleep 3
+adb shell input tap 415 215 || true
 sleep 5
+tap_android_node "אישור" clickable || tap_android_node "OK" clickable || adb shell input tap 540 1320 || true
+sleep 2
+adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
+sleep 12
+
+log "STEP 11: Switching back to Web Dashboard -> Selecting '$DEVICE_NAME' -> Apps Tab -> Toggling TikTok ON (Blocked!) & Saving..."
+adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
+sleep 6
+cdp_close_tour
+sleep 1
+cdp_wait_and_click "$DEVICE_NAME" "$DEVICE_NAME" 10 || true
+sleep 2
+cdp_wait_and_click "אפליקציות" "Apps" 10 || true
+sleep 2
 cdp_wait_and_click "טיקטוק" "TikTok" 12 || true
 sleep 2
 cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
 sleep 4
 
-log "STEP 9: Opening Shomer+ & tapping Sync -> then opening tiktok.com in Chrome (MUST BE BLOCKED)..."
+log "STEP 12: Syncing Shomer+ -> dismissing modal -> opening tiktok.com (MUST BE BLOCKED AGAIN!)..."
 adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
-sleep 4
+sleep 3
 adb shell input tap 415 215 || true
 sleep 5
+tap_android_node "אישור" clickable || tap_android_node "OK" clickable || adb shell input tap 540 1320 || true
+sleep 2
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 8
 
-log "STEP 10: Switching back to Web Dashboard -> Toggling TikTok OFF (Unblocked!) & Saving..."
-adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
-sleep 5
-cdp_wait_and_click "טיקטוק" "TikTok" 12 || true
-sleep 2
-cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
-sleep 4
-
-log "STEP 11: Syncing Shomer+ -> then opening tiktok.com in Chrome (MUST NOW OPEN!)..."
-adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
-sleep 4
-adb shell input tap 415 215 || true
-sleep 5
-adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
-sleep 10
-
-log "STEP 12: Enabling ChannelGuardService & demonstrating Google Images (udm=2) + AI Mode (udm=50) block..."
+log "STEP 13: Enabling ChannelGuardService & demonstrating Google Images (udm=2) + AI Mode (udm=50) block..."
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
 adb shell settings put secure accessibility_enabled 1
 sleep 2
