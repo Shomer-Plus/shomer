@@ -121,6 +121,9 @@ class ShomerVpnService : VpnService() {
     private var enforceSafeSearch: Boolean = true
 
     @Volatile
+    private var allowlistOnly: Boolean = false
+
+    @Volatile
     private var criticalServerHost: String = "shomer-plus.onrender.com"
 
     @Volatile
@@ -257,6 +260,7 @@ class ShomerVpnService : VpnService() {
             val prevBlocked = blockedDomains
             val prevAllowed = allowedDomains
             val prevSafeSearch = enforceSafeSearch
+            val prevAllowlistOnly = allowlistOnly
             val prevVersion = lastAppliedPolicyVersion
 
             prefs.savePolicySync(synced)
@@ -264,12 +268,14 @@ class ShomerVpnService : VpnService() {
             val newAllowed = DnsPacketProcessor.normalizeDomainSet(synced.allowedDomains.toSet())
             val newUpstreams = synced.upstreamDns.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
             val newSafeSearch = synced.policy.enforceSafeSearch
+            val newAllowlistOnly = synced.allowlistOnly
 
             val policyChanged =
                 synced.policyVersion != prevVersion ||
                     newBlocked != prevBlocked ||
                     newAllowed != prevAllowed ||
                     newSafeSearch != prevSafeSearch ||
+                    newAllowlistOnly != prevAllowlistOnly ||
                     newUpstreams != upstreamServers
 
             blockedDomains = newBlocked
@@ -277,6 +283,7 @@ class ShomerVpnService : VpnService() {
             allowedDomains = newAllowed
             upstreamServers = newUpstreams
             enforceSafeSearch = newSafeSearch
+            allowlistOnly = newAllowlistOnly
             criticalServerHost = extractHost(prefs.serverUrl)
             lastAppliedPolicyVersion = synced.policyVersion
 
@@ -313,6 +320,7 @@ class ShomerVpnService : VpnService() {
         val newAllowed = DnsPacketProcessor.normalizeDomainSet(prefs.allowedDomains)
         val newUpstreams = prefs.upstreamDns
         val newSafeSearch = prefs.enforceSafeSearch
+        val newAllowlistOnly = prefs.allowlistOnly && newAllowed.isNotEmpty()
         val newVersion = prefs.policyVersion
 
         val changed =
@@ -320,6 +328,7 @@ class ShomerVpnService : VpnService() {
                 newBlocked != blockedDomains ||
                 newAllowed != allowedDomains ||
                 newSafeSearch != enforceSafeSearch ||
+                newAllowlistOnly != allowlistOnly ||
                 newUpstreams != upstreamServers
 
         blockedDomains = newBlocked
@@ -327,6 +336,7 @@ class ShomerVpnService : VpnService() {
         allowedDomains = newAllowed
         upstreamServers = newUpstreams
         enforceSafeSearch = newSafeSearch
+        allowlistOnly = newAllowlistOnly
         criticalServerHost = extractHost(prefs.serverUrl)
         lastAppliedPolicyVersion = newVersion
         return changed
@@ -478,6 +488,7 @@ class ShomerVpnService : VpnService() {
             normalizedBlocked = blockedDomains,
             normalizedAllowed = allowedDomains,
             criticalServerHost = criticalServerHost,
+            allowlistOnly = allowlistOnly,
         )
 
         val dnsResponse: ByteArray = if (isBlocked) {

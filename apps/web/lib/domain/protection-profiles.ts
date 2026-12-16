@@ -22,6 +22,19 @@ export const GOOGLE_NO_IMAGES_DOMAINS: readonly string[] = [
   "encrypted-tbn1.gstatic.com",
   "encrypted-tbn2.gstatic.com",
   "encrypted-tbn3.gstatic.com",
+  "t0.gstatic.com",
+  "t1.gstatic.com",
+  "t2.gstatic.com",
+  "t3.gstatic.com",
+  "lh3.googleusercontent.com",
+  "lh4.googleusercontent.com",
+  "lh5.googleusercontent.com",
+  "lh6.googleusercontent.com",
+  "i.ytimg.com",
+  "s.ytimg.com",
+  "yt3.ggpht.com",
+  "ggpht.com",
+  "img.youtube.com",
 ] as const;
 
 export const STANDARD_YOUTUBE_DOMAINS: readonly string[] = [

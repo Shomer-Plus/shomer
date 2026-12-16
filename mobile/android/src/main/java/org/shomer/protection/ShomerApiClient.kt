@@ -52,6 +52,7 @@ data class PolicySyncResult(
     val blockedDomains: List<String> = emptyList(),
     val allowedDomains: List<String> = emptyList(),
     val upstreamDns: List<String> = emptyList(),
+    val allowlistOnly: Boolean = false,
 )
 
 class ShomerApiException(
@@ -177,6 +178,7 @@ object ShomerApiClient {
         val blockedDomains = parseStringArray(dnsFilterObj?.optJSONArray("blockedDomains"))
         val allowedDomains = parseStringArray(dnsFilterObj?.optJSONArray("allowedDomains"))
         val upstreamDns = parseStringArray(dnsFilterObj?.optJSONArray("upstreamDns"))
+        val allowlistOnly = dnsFilterObj?.optBoolean("allowlistOnly", policy.level.equals("kosher", ignoreCase = true)) ?: false
         return PolicySyncResult(
             deviceId = deviceId,
             policyVersion = policyVersion,
@@ -186,6 +188,7 @@ object ShomerApiClient {
             blockedDomains = blockedDomains,
             allowedDomains = allowedDomains,
             upstreamDns = upstreamDns,
+            allowlistOnly = allowlistOnly,
         )
     }
 

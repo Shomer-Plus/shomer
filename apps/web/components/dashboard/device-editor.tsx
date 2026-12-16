@@ -34,6 +34,7 @@ import {
 import { AnalyticsView } from "./analytics-view";
 import { AndroidSetupBanner } from "./android-setup-banner";
 import { AppsSelector } from "./apps-selector";
+import { PolicyDomainSearch } from "./policy-domain-search";
 import { ProtectionProfileBar } from "./protection-profile-bar";
 import { SchedulesPanel } from "./schedules-panel";
 import { ServicesToggleGrid } from "./services-toggle-grid";
@@ -1075,6 +1076,25 @@ export function DeviceEditor({
             onSelectPreset={handleSelectProfilePreset}
             onToggleKosherTube={handleToggleKosherTube}
             onToggleBlockAllImages={setBlockGoogleImages}
+          />
+
+          <PolicyDomainSearch
+            isHe={isHe}
+            level={level}
+            enabledCategories={enabledCategories}
+            blockedServices={blockedServices}
+            blockGoogleImages={blockGoogleImages}
+            allowKosherTube={allowKosherTube}
+            customBlocklist={customBlocklist}
+            customAllowlist={customAllowlist}
+            onAllowDomain={(domain) => {
+              setCustomAllowlist((prev) => (prev.includes(domain) ? prev : [...prev, domain]));
+              setCustomBlocklist((prev) => prev.filter((d) => d !== domain));
+            }}
+            onBlockDomain={(domain) => {
+              setCustomBlocklist((prev) => (prev.includes(domain) ? prev : [...prev, domain]));
+              setCustomAllowlist((prev) => prev.filter((d) => d !== domain));
+            }}
           />
 
           <ServicesToggleGrid

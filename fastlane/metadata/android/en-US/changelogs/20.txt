@@ -1,0 +1,5 @@
+Shomer+ v0.3.0 — True Default-Deny Kosher Allowlist Mode & Live Dashboard Search
+- Kosher Business profile now enforces true Default-Deny (allowlistOnly=true): every unapproved site on the internet is blocked by default except curated Israeli Kosher Essentials + user customAllowlist
+- Expanded Google Images & Video thumbnail blocking (t0..3.gstatic.com, lh3..6.googleusercontent.com, ggpht.com, ytimg.com)
+- Expanded WhatsApp Channel Guard selectors + direct Full APK download in Dashboard
+- Added Live Site Lookup & 1-Tap Allow/Block search bar + Open-Source Community Blocklist Feeds (HaGeZi, OISD) in Dashboard

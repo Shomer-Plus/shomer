@@ -20,6 +20,8 @@ object ChannelGuardMatcher {
         "ערוצים",
         "חיפוש ערוצים",
         "גילוי ערוצים",
+        "גלה ערוצים",
+        "עקוב אחרי ערוצים",
         "עדכונים",
     )
 
@@ -27,9 +29,12 @@ object ChannelGuardMatcher {
         "find channels",
         "explore channels",
         "create channel",
+        "stay updated on topics",
         "חיפוש ערוצים",
         "גילוי ערוצים",
+        "גלה ערוצים",
         "יצירת ערוץ",
+        "עקוב אחרי ערוצים",
     )
 
     fun isBlockedTabLabel(

@@ -149,22 +149,33 @@ object DnsPacketProcessor {
 
     /**
      * O(labels) HashSet suffix matcher (~3-5 lookups per DNS packet).
+     * Supports both Blacklist mode (`allowlistOnly = false`) and Kosher Default-Deny
+     * Allowlist mode (`allowlistOnly = true`, where everything is blocked unless allowed).
      */
     fun shouldBlockDomain(
         rawDomain: String,
         normalizedBlocked: Set<String>,
         normalizedAllowed: Set<String>,
         criticalServerHost: String = "shomer-plus.onrender.com",
+        allowlistOnly: Boolean = false,
     ): Boolean {
         val domain = rawDomain.trim().trimEnd('.').lowercase(Locale.US)
-        if (domain.isEmpty() || normalizedBlocked.isEmpty()) return false
+        if (domain.isEmpty()) return false
 
         val cleanCritical = criticalServerHost.trim().trimEnd('.').lowercase(Locale.US)
         if (cleanCritical.isNotEmpty() && (domain == cleanCritical || domain.endsWith(".$cleanCritical"))) {
             return false
         }
 
-        // Walk suffixes once against allowedSet, then blockedSet
+        if (allowlistOnly) {
+            // In Default-Deny Kosher mode, explicit sub-blocks (e.g. images.google.com,
+            // encrypted-tbn0.gstatic.com, channels.whatsapp.com) still block even if a parent
+            // domain is in the Kosher allowlist. Everything else is blocked unless in normalizedAllowed.
+            if (matchesAnySuffix(domain, normalizedBlocked)) return true
+            return !matchesAnySuffix(domain, normalizedAllowed)
+        }
+
+        if (normalizedBlocked.isEmpty()) return false
         if (matchesAnySuffix(domain, normalizedAllowed)) return false
         return matchesAnySuffix(domain, normalizedBlocked)
     }
