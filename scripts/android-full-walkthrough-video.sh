@@ -361,11 +361,15 @@ if [ -n "$PAIR_CODE" ]; then
 fi
 
 log "STEP 6: Activating Local VPN Protection via real UI tap..."
-tap_android_node "הפעל הגנה עכשיו" clickable || tap_android_node "Activate Protection" clickable || adb shell input tap 540 978
-for attempt in 1 2 3; do
-  sleep 3
+for attempt in 1 2 3 4 5; do
   if adb shell "ip addr show" | grep -q "tun0"; then break; fi
-  tap_android_node "ok" clickable || adb shell input tap 894 1520 || true
+  if tap_android_node "ok" clickable; then
+    sleep 3
+  elif tap_android_node "הפעל הגנה עכשיו" clickable || tap_android_node "Activate Protection" clickable; then
+    sleep 3
+  else
+    sleep 3
+  fi
 done
 sleep 3
 if ! adb shell "ip addr show" | grep -q "tun0"; then
