@@ -21,13 +21,16 @@ class LocalCaManagerTest {
             val leafCtx = mgr.getSslContextForHost("www.google.co.il")
             assertNotNull(leafCtx)
 
-            // Strictly search engines ONLY — never banking or messaging!
-            assertTrue(LocalCaManager.isSearchEngineMitmTarget("www.google.co.il"))
-            assertTrue(LocalCaManager.isSearchEngineMitmTarget("www.google.com"))
-            assertTrue(LocalCaManager.isSearchEngineMitmTarget("www.bing.com"))
-            assertFalse(LocalCaManager.isSearchEngineMitmTarget("www.bankhapoalim.co.il"))
-            assertFalse(LocalCaManager.isSearchEngineMitmTarget("web.whatsapp.com"))
-            assertFalse(LocalCaManager.isSearchEngineMitmTarget("shomer-plus.onrender.com"))
+            // Universal web protection for ALL general websites — while NEVER touching banking, gov.il, auth, or WhatsApp!
+            assertTrue(LocalCaManager.shouldInspectTlsHost("www.google.co.il"))
+            assertTrue(LocalCaManager.shouldInspectTlsHost("www.ynet.co.il"))
+            assertTrue(LocalCaManager.shouldInspectTlsHost("en.wikipedia.org"))
+            assertTrue(LocalCaManager.shouldInspectTlsHost("www.example.com"))
+            assertFalse(LocalCaManager.shouldInspectTlsHost("www.bankhapoalim.co.il"))
+            assertFalse(LocalCaManager.shouldInspectTlsHost("www.gov.il"))
+            assertFalse(LocalCaManager.shouldInspectTlsHost("accounts.google.com"))
+            assertFalse(LocalCaManager.shouldInspectTlsHost("web.whatsapp.com"))
+            assertFalse(LocalCaManager.shouldInspectTlsHost("shomer-plus.onrender.com"))
         } finally {
             tmpDir.deleteRecursively()
         }

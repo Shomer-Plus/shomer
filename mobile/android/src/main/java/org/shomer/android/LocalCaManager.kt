@@ -42,16 +42,55 @@ class LocalCaManager(private val storageDir: File) {
         private const val PUBLIC_CERT_FILE = "ShomerLocalCA.crt"
         private val STORE_PASS = "shomer-local-ca-store".toCharArray()
 
-        private val SEARCH_MITM_REGEX =
-            Regex("^(www\\.|m\\.|search\\.)?(google\\.[a-z]{2,3}(\\.[a-z]{2})?|bing\\.com)$")
+        /**
+         * Hosts that MUST NEVER be TLS-inspected (banking, government, payments,
+         * auth, Play Store, WhatsApp, Shomer+ recovery). Every other general web
+         * host IS inspected in Chrome for universal zero-flash protection (ADR-0027).
+         */
+        private val NEVER_MITM_SUFFIXES = setOf(
+            "shomer-plus.onrender.com",
+            "github.com",
+            "githubusercontent.com",
+            "accounts.google.com",
+            "play.google.com",
+            "android.clients.google.com",
+            "fcm.googleapis.com",
+            "firebaseinstallations.googleapis.com",
+            "whatsapp.com",
+            "whatsapp.net",
+            "apple.com",
+            "icloud.com",
+            "gov.il",
+            "bankhapoalim.co.il",
+            "leumi.co.il",
+            "discountbank.co.il",
+            "mizrahi-tefahot.co.il",
+            "fibi.co.il",
+            "bankotsar.co.il",
+            "bankjerusalem.co.il",
+            "onezero.co.il",
+            "isracard.co.il",
+            "cal-online.co.il",
+            "max.co.il",
+            "bitpay.co.il",
+            "payboxapp.com",
+            "paypal.com",
+            "stripe.com",
+        )
 
         /**
-         * Strictly scope local TLS HTML sanitization to search engines ONLY.
-         * Banking, WhatsApp, Gmail, and all other hosts remain 100% raw TLS passthrough.
+         * Returns true for general web hosts (universal Rimon-style protection in Chrome),
+         * and false for banking, auth, government, messaging, and Shomer+ recovery hosts.
          */
-        fun isSearchEngineMitmTarget(rawHost: String): Boolean {
+        fun shouldInspectTlsHost(rawHost: String): Boolean {
             val host = rawHost.trim().lowercase(Locale.US).trimEnd('.')
-            return SEARCH_MITM_REGEX.matches(host)
+            if (host.isEmpty() || !host.contains('.')) return false
+            // Never MITM raw IP literals
+            if (host.all { it.isDigit() || it == '.' || it == ':' }) return false
+            for (suffix in NEVER_MITM_SUFFIXES) {
+                if (host == suffix || host.endsWith(".$suffix")) return false
+            }
+            return true
         }
     }
 

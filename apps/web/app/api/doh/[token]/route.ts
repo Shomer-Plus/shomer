@@ -116,6 +116,7 @@ async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise
       adult: resolved.checkAdultFeed,
       gambling: resolved.checkGamblingFeed,
       ads_trackers: resolved.checkAdsFeed,
+      malware: true,
     })
   ) {
     return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));

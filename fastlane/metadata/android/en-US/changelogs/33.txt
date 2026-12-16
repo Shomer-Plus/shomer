@@ -1,0 +1,2 @@
+- Universal Rimon-style web protection across ALL websites in Chrome (not just search query params): blocks raw image/* and video/* streams and sanitizes HTML before render on every general site, with automatic self-healing bypass for banking, government, WhatsApp, and certificate-pinned apps.
+- Added HaGeZi Cyber/Phishing/Malware Threat Intelligence Feed (TIF) to Zero-Log Cloud DoH.

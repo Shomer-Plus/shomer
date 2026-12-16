@@ -40,6 +40,7 @@ class LocalFilteringProxy(
     }
 
     private val running = AtomicBoolean(false)
+    private val autoBypassHosts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
@@ -145,9 +146,14 @@ class LocalFilteringProxy(
             return
         }
 
-        // 2. Selective Local TLS HTML Sanitization ONLY for search engines when CA is installed
-        if (port == 443 && LocalCaManager.isSearchEngineMitmTarget(host) && isCaTrustedProvider()) {
-            handleLocalSearchMitm(client, clientOut, host, cfg)
+        // 2. Universal Rimon-style Local TLS Filtering across ALL general web hosts in Chrome
+        //    (banking, auth, gov.il, WhatsApp & auto-learned pinned apps bypass cleanly!)
+        if (port == 443 &&
+            isCaTrustedProvider() &&
+            LocalCaManager.shouldInspectTlsHost(host) &&
+            host !in autoBypassHosts
+        ) {
+            handleLocalWebMitm(client, clientOut, host, cfg)
             return
         }
 
@@ -176,7 +182,7 @@ class LocalFilteringProxy(
         }
     }
 
-    private fun handleLocalSearchMitm(
+    private fun handleLocalWebMitm(
         client: Socket,
         rawOut: OutputStream,
         host: String,
@@ -191,7 +197,14 @@ class LocalFilteringProxy(
             soTimeout = SOCKET_TIMEOUT_MS
         }
         try {
-            sslSocket.startHandshake()
+            try {
+                sslSocket.startHandshake()
+            } catch (_: Exception) {
+                // Self-healing: if a certificate-pinned Android app rejects our User CA,
+                // automatically bypass this host on subsequent retries so zero apps ever break!
+                autoBypassHosts.add(host)
+                return
+            }
             val tlsIn = BufferedInputStream(sslSocket.inputStream)
             val tlsOut = sslSocket.outputStream
 
@@ -212,12 +225,18 @@ class LocalFilteringProxy(
                 }
             }
 
-            // Pre-Fetch URL Check: block Google Images/Videos/Shopping/AI Mode & /aclk BEFORE fetching!
-            val blockReason = HtmlDomSanitizer.getBlockReasonForUrl(fullUrl, cfg, isMainFrame = true)
+            // Pre-Fetch URL Check across ALL websites (ads, blocked tabs, image/video extensions)
+            val acceptHdr = reqHeaders.entries.firstOrNull { it.key.equals("accept", true) }?.value ?: ""
+            val isMain = acceptHdr.contains("text/html", ignoreCase = true)
+            val blockReason = HtmlDomSanitizer.getBlockReasonForUrl(fullUrl, cfg, isMainFrame = isMain)
             if (blockReason != null) {
                 onBlockedEvent()
-                val html = HtmlDomSanitizer.renderBlockedPageHtml(blockReason, isHebrewProvider())
-                writeHttpResponse(tlsOut, 403, "Forbidden", "text/html; charset=utf-8", html.toByteArray(StandardCharsets.UTF_8))
+                if (isMain) {
+                    val html = HtmlDomSanitizer.renderBlockedPageHtml(blockReason, isHebrewProvider())
+                    writeHttpResponse(tlsOut, 403, "Forbidden", "text/html; charset=utf-8", html.toByteArray(StandardCharsets.UTF_8))
+                } else {
+                    writeHttpResponse(tlsOut, 204, "No Content", "text/plain", ByteArray(0))
+                }
                 return
             }
 
@@ -270,6 +289,7 @@ class LocalFilteringProxy(
             val status = conn.responseCode
             val statusMsg = conn.responseMessage ?: "OK"
             val contentType = conn.contentType ?: "application/octet-stream"
+            val lowerCt = contentType.lowercase(Locale.US)
             val location = conn.getHeaderField("Location")
 
             if (status in 300..399 && !location.isNullOrBlank()) {
@@ -279,10 +299,22 @@ class LocalFilteringProxy(
                 return
             }
 
+            // Universal Pre-Render Binary Media Blocking across ANY website (0 pixels reach Chrome!)
+            if (cfg.blockImages && lowerCt.startsWith("image/")) {
+                onBlockedEvent()
+                writeHttpResponse(out, 204, "No Content", "text/plain", ByteArray(0))
+                return
+            }
+            if (cfg.blockVideos && (lowerCt.startsWith("video/") || lowerCt.contains("mpegurl") || lowerCt.contains("dash+xml"))) {
+                onBlockedEvent()
+                writeHttpResponse(out, 204, "No Content", "text/plain", ByteArray(0))
+                return
+            }
+
             val bodyStream = if (status in 200..399) conn.inputStream else conn.errorStream
             val rawBytes = bodyStream?.use { readBoundedBytes(it, 6 * 1024 * 1024) } ?: ByteArray(0)
 
-            val finalBytes = if (contentType.lowercase(Locale.US).contains("text/html") && rawBytes.isNotEmpty()) {
+            val finalBytes = if (lowerCt.contains("text/html") && rawBytes.isNotEmpty()) {
                 val rawHtml = String(rawBytes, StandardCharsets.UTF_8)
                 HtmlDomSanitizer.sanitizeHtml(rawHtml, cfg).toByteArray(StandardCharsets.UTF_8)
             } else {
