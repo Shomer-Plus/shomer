@@ -89,7 +89,9 @@ object AppGuardMatcher {
             result.addAll(THIRD_PARTY_APP_STORE_PACKAGES)
         }
         val level = policyLevel?.trim()?.lowercase() ?: ""
-        if (!hasSyncedServerPackages && (level == "kosher" || level == "strict")) {
+        // ADR-0029: On kosher/strict, ALWAYS keep core social/video/Google-App packages locked
+        // even when the server sends a partial custom package list.
+        if (level == "kosher" || level == "strict") {
             result.addAll(OFFLINE_STRICT_AND_KOSHER_PACKAGES)
         }
         return result

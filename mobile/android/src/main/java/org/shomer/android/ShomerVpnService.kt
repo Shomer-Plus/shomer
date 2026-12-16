@@ -133,6 +133,9 @@ class ShomerVpnService : VpnService() {
     private var allowlistOnly: Boolean = false
 
     @Volatile
+    private var lastProgressiveUpdateCheckMs: Long = 0L
+
+    @Volatile
     private var filteringMode: String = "local_on_device"
 
     @Volatile
@@ -354,6 +357,29 @@ class ShomerVpnService : VpnService() {
                     restartLocalDnsVpn()
                 } else {
                     updateForegroundNotification()
+                }
+            }
+
+            // ADR-0029: Progressive app-update check every 15 minutes even when user never opens UI
+            val nowMs = System.currentTimeMillis()
+            if (ProgressiveSyncPolicy.shouldRunUpdateCheck(lastProgressiveUpdateCheckMs, nowMs)) {
+                lastProgressiveUpdateCheckMs = nowMs
+                try {
+                    val manifest = ShomerApiClient.fetchAndroidUpdateManifest(prefs.serverUrl)
+                    if (manifest != null) {
+                        val decision = AppUpdateEvaluator.evaluate(
+                            currentVersionCode = org.shomer.protection.BuildConfig.VERSION_CODE,
+                            isEnterpriseFlavor = org.shomer.protection.BuildConfig.HAS_CHANNEL_GUARD,
+                            manifest = manifest,
+                        )
+                        org.shomer.protection.InAppUpdateInstaller.notifyUpdateAvailableIfNew(
+                            context = this,
+                            prefs = prefs,
+                            decision = decision,
+                            isHe = prefs.isHebrew,
+                        )
+                    }
+                } catch (_: Exception) {
                 }
             }
         } catch (e: Exception) {
