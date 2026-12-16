@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 33,
-  minRequiredVersionCode: 32,
-  latestVersionName: "0.9.1",
+  latestVersionCode: 34,
+  minRequiredVersionCode: 33,
+  latestVersionName: "0.9.2",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "שמירה כללית מלאה על כל אתר ב-Chrome (ללא תלות ב-query params) + חסימת image/* ו-video/* לפני רינדור + הגנת סייבר ופישינג (HaGeZi TIF) + עקיפה אוטומטית לבנקים ואפליקציות.",
+    "ממשק אנדרואיד מינימליסטי ונקי במיוחד (ללא קוביות מיותרות, כפתורי סנכרון ↻ ובקשה + עדינים בכותרת), התקנה שקטה אוטומטית של תעודת ההגנה ב-Device Owner, ואייקוני SVGL בדשבורד.",
   releaseNotesEn:
-    "Universal web-wide Chrome protection across all websites (binary image/video blocking + pre-render HTML sanitization + auto-bypass for pinned apps/banking) + HaGeZi Cyber/Phishing TIF feed.",
+    "Ultra-clean centered Android UI (removed stat boxes, moved Sync ↻ & Request + to subtle top-bar icons), silent auto-CA install on Device Owner, and crisp SVGL brand icons in the Web Dashboard.",
 };
 
 export function evaluateClientUpdate(

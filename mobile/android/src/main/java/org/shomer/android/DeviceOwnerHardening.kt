@@ -136,6 +136,22 @@ object DeviceOwnerHardening {
     }
 
     /**
+     * Silently installs Shomer's per-device Local CA into Android's trust store when
+     * Device Owner is active — zero user prompts, zero technical jargon.
+     * Safe no-op (returns false) on non-Device-Owner devices.
+     */
+    fun installLocalCaSilently(context: Context, certBytes: ByteArray): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return false
+        return try {
+            dpm.installCaCert(adminComponent(context), certBytes)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
      * Pushes Managed Chromium Enterprise Policies (ADR-0024) when Device Owner is active.
      * Blocks Google Images/Videos/Shopping/AI Mode/Ad-clicks, disables QUIC & Chrome Secure DNS,
      * and enforces SafeSearch BEFORE Chrome sends a single network byte (zero flash!).

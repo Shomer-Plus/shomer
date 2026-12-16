@@ -193,6 +193,19 @@ class MainActivity : AppCompatActivity() {
                 context = this,
                 lockFactoryReset = prefs.lockMode != "unlocked",
             )
+            // Silently generate & auto-install Local CA on Device Owner phones (zero prompts)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ioExecutor.execute {
+                    try {
+                        val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+                        val cert = caMgr.ensureInitialized()
+                        if (!caMgr.isInstalledInAndroidTrustStore()) {
+                            DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
             startSafeProtectionService()
         }
     }
@@ -348,6 +361,38 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         topBar.addView(brandView)
+
+        // Subtle, Gentle Top-Bar Icon Buttons (Sync ↻ & Request Unlock +) when paired — ZERO clutter in main hero!
+        syncBtnView = null
+        unlockBtnView = null
+        if (prefs.isPaired) {
+            fun makeTopIcon(symbol: String, contentDesc: String, onClick: () -> Unit): TextView {
+                return TextView(this).apply {
+                    text = symbol
+                    textSize = 17f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(p.textMuted)
+                    gravity = Gravity.CENTER
+                    contentDescription = contentDesc
+                    background = roundedRect(fillColor = p.card, strokeColor = p.border, radiusDp = 18)
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                        marginEnd = dp(8)
+                    }
+                    setOnClickListener { onClick() }
+                }
+            }
+            val topSyncIcon = makeTopIcon("↻", t("סנכרן עכשיו", "Sync Now")) {
+                syncPolicy(silent = false)
+                checkForAppUpdates(forceShow = true)
+            }
+            val topPlusIcon = makeTopIcon("+", t("בקשת פתיחה", "Request Unlock")) {
+                showUnlockRequestDialog()
+            }
+            syncBtnView = topSyncIcon
+            unlockBtnView = topPlusIcon
+            topBar.addView(topSyncIcon)
+            topBar.addView(topPlusIcon)
+        }
 
         val langPill = TextView(this).apply {
             text = if (isHe) "English" else "עברית"
@@ -785,130 +830,37 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 3. Sleek 2-Column Minimalist Stat Tiles (ZERO boring horizontal divider lines!)
-        val activeRules = maxOf(ShomerVpnService.activeBlockedDomainCount, prefs.blockedDomains.size)
-        val statsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = dir
-            setPadding(0, dp(12), 0, dp(18))
-        }
-        fun makeStatTile(value: String, label: String, accent: Boolean = false, addEndMargin: Boolean = false): LinearLayout {
-            return LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                background = roundedRect(fillColor = p.cardSubtle, strokeColor = p.border, radiusDp = 18)
-                setPadding(dp(14), dp(18), dp(14), dp(18))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (addEndMargin) marginEnd = dp(10)
-                }
-                addView(
-                    TextView(this@MainActivity).apply {
-                        text = value
-                        textSize = 24f
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(if (accent) p.brand else p.textPrimary)
-                        gravity = Gravity.CENTER
-                    },
-                )
-                addView(
-                    TextView(this@MainActivity).apply {
-                        text = label
-                        textSize = 12f
-                        setTextColor(p.textMuted)
-                        gravity = Gravity.CENTER
-                        setPadding(0, dp(4), 0, 0)
-                    },
-                )
-            }
-        }
-        statsRow.addView(makeStatTile(prefs.blockedCount.toString(), t("חסימות במכשיר", "Blocked"), accent = true, addEndMargin = true))
-        statsRow.addView(makeStatTile(activeRules.toString(), t("חוקים פעילים", "Active Rules"), accent = false, addEndMargin = false))
-        rootContainer.addView(statsRow)
-
-        // 4. Sleek, Flat 2-Column Quick Action Pills (matching Stat Tiles & Web Dashboard — ZERO stock Android Button shadow!)
-        val quickRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = dir
-        }
-        fun makeActionPill(label: String, addEndMargin: Boolean, onClick: () -> Unit): TextView {
-            return TextView(this).apply {
-                text = label
-                textSize = 14f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(p.textPrimary)
-                gravity = Gravity.CENTER
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (addEndMargin) marginEnd = dp(10)
-                }
-                setOnClickListener { onClick() }
-            }
-        }
-        val syncBtn = makeActionPill(t("סנכרן עכשיו", "Sync Now"), addEndMargin = true) {
-            syncPolicy(silent = false)
-            checkForAppUpdates(forceShow = true)
-        }
-        val unlockBtn = makeActionPill(t("בקשת פתיחה", "Request Unlock"), addEndMargin = false) {
-            showUnlockRequestDialog()
-        }
-        syncBtnView = syncBtn
-        unlockBtnView = unlockBtn
-        quickRow.addView(syncBtn)
-        quickRow.addView(unlockBtn)
-        rootContainer.addView(quickRow, lpWithBottomMargin(12))
-
-        // 4b. Rimon-Style Local CA Certificate Setup for Zero-Flash Pre-Render Chrome Filtering (ADR-0026)
+        // 3. Minimalist Setup Pills — ONLY shown when an optional/system protection step is not yet active!
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
             val caInstalled = caMgr.isInstalledInAndroidTrustStore()
-            val caPill = TextView(this).apply {
-                text = if (caInstalled) {
-                    t("סינון עמוק בתוך Chrome (ללא הבהוב) פעיל ✓", "Deep Pre-Render Chrome Filter Active ✓")
-                } else {
-                    t("התקן תעודת אבטחה מקומית לסינון עמוק ב-Chrome", "Install Local CA for Zero-Flash Chrome Filter")
+            if (!caInstalled) {
+                val caPill = TextView(this).apply {
+                    text = t("הפעל סינון מלא ב-Chrome", "Enable Deep Chrome Protection")
+                    textSize = 13.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(p.textPrimary)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(13), dp(16), dp(13))
+                    background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
+                    setOnClickListener { launchLocalCaInstall(caMgr) }
                 }
-                textSize = 13.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(if (caInstalled) p.brand else p.textPrimary)
-                gravity = Gravity.CENTER
-                setPadding(dp(14), dp(13), dp(14), dp(13))
-                background = roundedRect(
-                    fillColor = if (caInstalled) p.brandSoft else p.card,
-                    strokeColor = if (caInstalled) p.brand else p.borderStrong,
-                    radiusDp = 16,
-                )
-                setOnClickListener {
-                    if (caInstalled) {
-                        ShomerStatusModal.show(
-                            activity = this@MainActivity,
-                            isHe = isHe,
-                            title = t("סינון עמוק ב-Chrome פעיל", "Deep Chrome Filter Active"),
-                            subtitle = t(
-                                "תעודת האבטחה המקומית מותקנת — תמונות base64, תוצאות ממומנות וטאבים חסומים נמחקים בתוך Chrome הרגיל לפני הרינדור.",
-                                "Local CA is installed — base64 images, Sponsored ads, and blocked tabs are stripped inside normal Chrome before paint.",
-                            ),
-                        )
-                    } else {
-                        launchLocalCaInstall(caMgr)
-                    }
-                }
+                rootContainer.addView(caPill, lpWithBottomMargin(12))
             }
-            rootContainer.addView(caPill, lpWithBottomMargin(14))
         }
 
-        if (BuildConfig.HAS_CHANNEL_GUARD) {
-            val channelGuardActive = isChannelGuardServiceEnabled()
-            rootContainer.addView(
-                makeSecondaryButton(
-                    if (channelGuardActive) t("חסימת אפליקציות, טאבים וערוצי WhatsApp פעילה ✓", "App Guard & Tab Blocker Active ✓")
-                    else t("הפעל חסימת אפליקציות וטאבים (חובה ליוטיוב/דפדפן)", "Enable App Guard & Tab Blocker"),
-                    p,
-                ) {
-                    openAccessibilitySettings()
-                },
-                lpWithBottomMargin(14),
-            )
+        if (BuildConfig.HAS_CHANNEL_GUARD && !isChannelGuardServiceEnabled()) {
+            val guardPill = TextView(this).apply {
+                text = t("הפעל חסימת אפליקציות וטאבים", "Enable App & Tab Guard")
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(13), dp(16), dp(13))
+                background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
+                setOnClickListener { openAccessibilitySettings() }
+            }
+            rootContainer.addView(guardPill, lpWithBottomMargin(14))
         }
 
         // 5. Quiet, Airy Bottom Links (ZERO divider lines, ZERO clutter)
@@ -1246,8 +1198,8 @@ class MainActivity : AppCompatActivity() {
         isBusy = true
         if (!silent) {
             syncBtnView?.apply {
-                text = t("מסנכרן...", "Syncing...")
-                alpha = 0.6f
+                text = "…"
+                alpha = 0.5f
             }
         }
         val server = prefs.serverUrl
@@ -1439,8 +1391,8 @@ class MainActivity : AppCompatActivity() {
         if (!prefs.isPaired || isBusy) return
         isBusy = true
         unlockBtnView?.apply {
-            text = t("שולח...", "Sending...")
-            alpha = 0.6f
+            text = "…"
+            alpha = 0.5f
         }
         val server = prefs.serverUrl
         val token = prefs.deviceToken

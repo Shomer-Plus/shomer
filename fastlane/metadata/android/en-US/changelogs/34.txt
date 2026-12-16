@@ -1,0 +1,3 @@
+- Ultra-clean centered Android dashboard: removed stat boxes and heavy Sync/Request buttons; moved Sync (↻) and Request Unlock (+) into subtle top-bar icon buttons.
+- Automatic silent Local CA installation on Device Owner devices (zero user prompts) and jargon-free setup pill when needed.
+- Added crisp SVGL brand icons across all 19 services in the Web Dashboard.
