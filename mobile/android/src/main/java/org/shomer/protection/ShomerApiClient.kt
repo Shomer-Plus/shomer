@@ -196,7 +196,7 @@ object ShomerApiClient {
     fun fetchAndroidUpdateManifest(serverUrl: String): AppUpdateEvaluator.Manifest? {
         val response = executeJsonRequest(
             method = "GET",
-            url = "${normalizeBaseUrl(serverUrl)}/api/version",
+            url = "${normalizeBaseUrl(serverUrl)}/api/version?t=${System.currentTimeMillis()}",
             body = null,
             bearerToken = null,
         )
