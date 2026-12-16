@@ -668,16 +668,46 @@ class MainActivity : AppCompatActivity() {
             TextView(this).apply {
                 val devName = prefs.deviceName.ifBlank { t("מכשיר אנדרואיד", "Android Device") }
                 text = if (fullyProtected) {
-                    t("${formatPolicyLevel(prefs.policyLevel)} · $devName", "${formatPolicyLevel(prefs.policyLevel)} · $devName")
+                    "${formatPolicyLevel(prefs.policyLevel)} · ${formatFilteringModeShort(prefs.filteringMode)} · $devName"
                 } else {
                     t("השלם את הדרישות למטה כדי שההגנה תמשיך לפעול גם כשהאפליקציה סגורה.", "Complete the required steps below so protection stays active in the background.")
                 }
                 textSize = 14f
                 setTextColor(p.textMuted)
                 gravity = Gravity.CENTER
-                setPadding(dp(12), dp(6), dp(12), dp(24))
+                setPadding(dp(12), dp(6), dp(12), dp(16))
             },
         )
+
+        // Subtle Filtering Mode Pill (Local vs Zero-Log Cloud DoH — 1-tap toggle when unlocked)
+        if (fullyProtected) {
+            val isCloud = prefs.filteringMode == "cloud_zero_log_doh"
+            heroBox.addView(
+                TextView(this).apply {
+                    text = if (isCloud) {
+                        t("מצב סינון: ענן ללא לוגים (DoH)  ⇄", "Mode: Zero-Log Cloud DoH  ⇄")
+                    } else {
+                        t("מצב סינון: מקומי במכשיר  ⇄", "Mode: Local On-Device  ⇄")
+                    }
+                    textSize = 12.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(if (isCloud) p.brand else p.textMuted)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    background = roundedRect(
+                        fillColor = if (isCloud) p.brandSoft else p.cardSubtle,
+                        strokeColor = if (isCloud) p.brand else p.border,
+                        radiusDp = 20,
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        bottomMargin = dp(20)
+                    }
+                    setOnClickListener { showFilteringModeDialog() }
+                },
+            )
+        }
 
         // Primary CTA: Activate VPN -> Allow Background Battery -> Manage on Web
         when {
@@ -873,6 +903,111 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0, dp(10), 0, dp(8))
             },
         )
+    }
+
+    private fun formatFilteringModeShort(mode: String): String = when (mode.lowercase()) {
+        "cloud_zero_log_doh" -> t("ענן ללא לוגים", "Zero-Log Cloud")
+        "cloud_deep_proxy" -> t("פרוקסי עמוק", "Deep Proxy")
+        else -> t("סינון מקומי", "Local Filter")
+    }
+
+    private fun showFilteringModeDialog() {
+        if (prefs.lockMode != "unlocked") {
+            ShomerStatusModal.show(
+                activity = this,
+                isHe = isHe,
+                title = t("המכשיר נעול לשינויים", "Device Locked"),
+                subtitle = t(
+                    "כדי להחליף בין סינון מקומי לענן ללא לוגים, בצע את השינוי מדשבורד האינטרנט עם קוד האפוטרופוס.",
+                    "To switch filtering modes while locked, update the setting from the web dashboard.",
+                ),
+                isError = true,
+            )
+            return
+        }
+
+        val currentIsCloud = prefs.filteringMode == "cloud_zero_log_doh"
+        val targetMode = if (currentIsCloud) "local_on_device" else "cloud_zero_log_doh"
+        val title = t("החלפת מצב סינון", "Switch Filtering Mode")
+        val msg = if (targetMode == "cloud_zero_log_doh") {
+            t(
+                "עבור למצב «ענן ללא לוגים (Zero-Log DoH)»?\n\nהשאילתות יסוננו בזיכרון RAM בלבד מול מאגרי HaGeZi (ללא שמירת היסטוריה או לוגים בשום מקום), עם גיבוי אוטומטי למקומי אם השרת לא זמין.",
+                "Switch to Zero-Log Cloud DoH?\n\nQueries are filtered in RAM-only against HaGeZi feeds (zero history or logs stored anywhere), with automatic local failover.",
+            )
+        } else {
+            t(
+                "עבור למצב «סינון מקומי במכשיר»?\n\nכל הסינון מתבצע ישירות בטלפון שלך ללא מעבר בשרתי שומר+, לפרטיות מקסימלית ומהירות מיידית.",
+                "Switch to Local On-Device filtering?\n\nAll filtering runs directly on your phone without routing through Shomer+ servers.",
+            )
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(msg)
+            .setPositiveButton(
+                if (targetMode == "cloud_zero_log_doh") t("הפעל ענן ללא לוגים", "Enable Cloud DoH")
+                else t("עבור לסינון מקומי", "Use Local Filter"),
+            ) { _, _ ->
+                applyFilteringModePatch(targetMode)
+            }
+            .setNegativeButton(t("ביטול", "Cancel"), null)
+            .show()
+    }
+
+    private fun applyFilteringModePatch(targetMode: String) {
+        if (!prefs.isPaired || isBusy) return
+        isBusy = true
+        showBanner(t("מעדכן מצב סינון...", "Updating filtering mode..."))
+        val server = prefs.serverUrl
+        val token = prefs.deviceToken
+        ioExecutor.execute {
+            try {
+                val patch = JSONObject().put("filteringMode", targetMode)
+                val synced = ShomerApiClient.patchPolicy(server, token, patch)
+                prefs.savePolicySync(synced)
+                mainHandler.post {
+                    isBusy = false
+                    startSafeProtectionService()
+                    renderScreen()
+                    ShomerStatusModal.show(
+                        activity = this,
+                        isHe = isHe,
+                        title = t("מצב הסינון עודכן", "Filtering Mode Updated"),
+                        subtitle = if (targetMode == "cloud_zero_log_doh") {
+                            t("ענן ללא לוגים (Zero-Log DoH) פעיל כעת במכשיר ומסונכרן לאתר.", "Zero-Log Cloud DoH is now active and synced with the web dashboard.")
+                        } else {
+                            t("סינון מקומי במכשיר פעיל כעת ומסונכרן לאתר.", "Local On-Device filtering is now active and synced with the web dashboard.")
+                        },
+                    )
+                }
+            } catch (e: ShomerApiException) {
+                mainHandler.post {
+                    isBusy = false
+                    ShomerStatusModal.show(
+                        activity = this,
+                        isHe = isHe,
+                        title = t("לא ניתן לשנות מצב", "Mode Update Blocked"),
+                        subtitle = if (e.errorCode == "DEVICE_LOCKED") {
+                            t("המכשיר נעול — יש לשנות מצב מהאתר.", "Device is locked — change mode from the web dashboard.")
+                        } else {
+                            t("השרת לא היה זמין כרגע. נסה שוב בעוד רגע.", "Could not reach server. Please retry shortly.")
+                        },
+                        isError = true,
+                    )
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    isBusy = false
+                    ShomerStatusModal.show(
+                        activity = this,
+                        isHe = isHe,
+                        title = t("העדכון נכשל", "Update Failed"),
+                        subtitle = t("בדוק את חיבור האינטרנט ונסה שוב.", "Check your connection and try again."),
+                        isError = true,
+                    )
+                }
+            }
+        }
     }
 
     private fun openVpnSettings() {

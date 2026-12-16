@@ -34,10 +34,12 @@ import {
 import { AnalyticsView } from "./analytics-view";
 import { AndroidSetupBanner } from "./android-setup-banner";
 import { AppsSelector } from "./apps-selector";
+import { FilteringModeSelector } from "./filtering-mode-selector";
 import { PolicyDomainSearch } from "./policy-domain-search";
 import { ProtectionProfileBar } from "./protection-profile-bar";
 import { SchedulesPanel } from "./schedules-panel";
 import { ServicesToggleGrid } from "./services-toggle-grid";
+import type { FilteringMode } from "@/lib/domain/filtering-mode";
 import type { ScheduleRule } from "@/lib/domain/schedules";
 import type { ServiceId } from "@/lib/domain/services-catalog";
 import type { LockMode, PolicyLevel, PublicDevice } from "./types";
@@ -130,6 +132,12 @@ export function DeviceEditor({
   );
   const [blockedServices, setBlockedServices] = useState<string[]>(
     device.policy.blockedServices ?? []
+  );
+  const [filteringMode, setFilteringMode] = useState<FilteringMode>(
+    device.policy.filteringMode ?? "local_on_device"
+  );
+  const [customProxyUrl, setCustomProxyUrl] = useState<string>(
+    device.policy.customProxyUrl ?? ""
   );
   const [schedules, setSchedules] = useState<ScheduleRule[]>(
     device.policy.schedules ?? []
@@ -412,6 +420,8 @@ export function DeviceEditor({
             level,
             enabledCategories,
             blockedServices,
+            filteringMode,
+            customProxyUrl: filteringMode === "cloud_deep_proxy" ? (customProxyUrl.trim() || null) : null,
             allowedAppIds,
             hideAppStore,
             blockGoogleImages,
@@ -1076,6 +1086,14 @@ export function DeviceEditor({
             onSelectPreset={handleSelectProfilePreset}
             onToggleKosherTube={handleToggleKosherTube}
             onToggleBlockAllImages={setBlockGoogleImages}
+          />
+
+          <FilteringModeSelector
+            isHe={isHe}
+            filteringMode={filteringMode}
+            customProxyUrl={customProxyUrl}
+            onChangeMode={setFilteringMode}
+            onChangeCustomProxyUrl={setCustomProxyUrl}
           />
 
           <PolicyDomainSearch

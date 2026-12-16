@@ -37,6 +37,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_LAST_NOTIFIED_VERSION_CODE = "last_notified_version_code"
         private const val KEY_BATTERY_CONFIRMED = "battery_confirmed_by_user"
         private const val KEY_ALLOWLIST_ONLY = "allowlist_only"
+        private const val KEY_FILTERING_MODE = "filtering_mode"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -200,6 +201,13 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_ALLOWLIST_ONLY, value).apply()
         }
 
+    var filteringMode: String
+        get() = prefs.getString(KEY_FILTERING_MODE, "local_on_device")?.ifBlank { "local_on_device" }
+            ?: "local_on_device"
+        set(value) {
+            prefs.edit().putString(KEY_FILTERING_MODE, value.ifBlank { "local_on_device" }).apply()
+        }
+
     fun incrementBlockedCount() {
         prefs.edit().putInt(KEY_BLOCKED_COUNT, blockedCount + 1).apply()
     }
@@ -221,6 +229,7 @@ class ShomerPrefs(context: Context) {
             .putBoolean(KEY_BLOCK_GOOGLE_IMAGES, result.policy.blockGoogleImages)
             .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
+            .putString(KEY_FILTERING_MODE, result.policy.filteringMode)
             .putLong(KEY_LAST_SYNCED_AT, now)
             .remove(KEY_LATEST_REQUEST_STATUS)
             .remove(KEY_LATEST_REQUEST_REASON)
@@ -237,6 +246,7 @@ class ShomerPrefs(context: Context) {
             .putBoolean(KEY_BLOCK_GOOGLE_IMAGES, result.policy.blockGoogleImages)
             .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
+            .putString(KEY_FILTERING_MODE, result.policy.filteringMode)
             .putLong(KEY_LAST_SYNCED_AT, now)
 
         if (result.channelGuardLabels.isNotEmpty()) {
