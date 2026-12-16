@@ -43,6 +43,8 @@ describe("ADR-0022 App-Level Package Mapping & Expanded AI/Video/News/Browser Ca
       blockVideos: true,
       blockNews: true,
       blockAiMode: true,
+      blockShopping: true,
+      blockAds: true,
     });
 
     expect(
@@ -56,6 +58,8 @@ describe("ADR-0022 App-Level Package Mapping & Expanded AI/Video/News/Browser Ca
       blockVideos: true,
       blockNews: false,
       blockAiMode: true,
+      blockShopping: false,
+      blockAds: true,
     });
   });
 

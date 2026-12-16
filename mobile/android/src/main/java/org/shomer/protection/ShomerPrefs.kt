@@ -42,6 +42,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_BLOCK_GOOGLE_VIDEOS = "block_google_videos"
         private const val KEY_BLOCK_GOOGLE_NEWS = "block_google_news"
         private const val KEY_BLOCK_GOOGLE_AI_MODE = "block_google_ai_mode"
+        private const val KEY_BLOCK_GOOGLE_SHOPPING = "block_google_shopping"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -236,6 +237,12 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_AI_MODE, value).apply()
         }
 
+    var blockGoogleShopping: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_GOOGLE_SHOPPING, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_SHOPPING, value).apply()
+        }
+
     fun incrementBlockedCount() {
         prefs.edit().putInt(KEY_BLOCKED_COUNT, blockedCount + 1).apply()
     }
@@ -287,6 +294,7 @@ class ShomerPrefs(context: Context) {
         editor.putBoolean(KEY_BLOCK_GOOGLE_VIDEOS, result.blockGoogleVideos)
         editor.putBoolean(KEY_BLOCK_GOOGLE_NEWS, result.blockGoogleNews)
         editor.putBoolean(KEY_BLOCK_GOOGLE_AI_MODE, result.blockGoogleAiMode)
+        editor.putBoolean(KEY_BLOCK_GOOGLE_SHOPPING, result.blockGoogleShopping)
         if (result.upstreamDns.isNotEmpty()) {
             editor.putString(KEY_UPSTREAM_DNS, result.upstreamDns.joinToString(","))
         }

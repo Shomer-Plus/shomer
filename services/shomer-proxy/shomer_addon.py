@@ -34,6 +34,7 @@ class ShomerDeepProxyAddon:
             block_videos=os.environ.get("SHOMER_BLOCK_VIDEOS", "true").lower() == "true",
             block_news=os.environ.get("SHOMER_BLOCK_NEWS", "false").lower() == "true",
             block_ai_mode=os.environ.get("SHOMER_BLOCK_AI_MODE", "true").lower() == "true",
+            block_ads=os.environ.get("SHOMER_BLOCK_ADS", "true").lower() == "true",
         )
         self._lock = threading.Lock()
         if self.device_token:
@@ -60,6 +61,7 @@ class ShomerDeepProxyAddon:
                 block_videos=bool(tabs.get("blockVideos", False)),
                 block_news=bool(tabs.get("blockNews", False)),
                 block_ai_mode=bool(tabs.get("blockAiMode", False)),
+                block_ads=bool(tabs.get("blockAds", True)),
                 allowlist_only=bool(dns.get("allowlistOnly", False)),
                 blocked_domains=frozenset(d.lower() for d in dns.get("blockedDomains", [])),
                 allowed_domains=frozenset(d.lower() for d in dns.get("allowedDomains", [])),
@@ -78,6 +80,25 @@ class ShomerDeepProxyAddon:
         policy = self._get_policy()
         blocked, reason = should_block_request(flow.request.pretty_url, flow.request.pretty_host, policy)
         if blocked:
+            if reason.startswith("ad_"):
+                if flow.request.path.lower().endswith(".js"):
+                    flow.response = http.Response.make(
+                        200,
+                        b"/* blocked by shomer+ */",
+                        {
+                            "Content-Type": "application/javascript; charset=utf-8",
+                            "Cache-Control": "no-store",
+                            "X-Shomer-Zero-Log": "true",
+                        },
+                    )
+                else:
+                    flow.response = http.Response.make(
+                        204,
+                        b"",
+                        {"Cache-Control": "no-store", "X-Shomer-Zero-Log": "true"},
+                    )
+                return
+
             flow.response = http.Response.make(
                 403,
                 render_blocked_html(reason).encode("utf-8"),

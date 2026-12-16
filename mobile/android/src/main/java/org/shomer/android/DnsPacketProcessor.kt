@@ -152,6 +152,35 @@ object DnsPacketProcessor {
      * Supports both Blacklist mode (`allowlistOnly = false`) and Kosher Default-Deny
      * Allowlist mode (`allowlistOnly = true`, where everything is blocked unless allowed).
      */
+    /**
+     * Dedicated Sponsored/Ad-click redirect & Google Shopping domains (ADR-0023).
+     * Safe to block across all levels without impacting organic Google Search.
+     */
+    val GOOGLE_AD_AND_SHOPPING_DOMAINS: Set<String> = setOf(
+        "googleadservices.com",
+        "partner.googleadservices.com",
+        "googlesyndication.com",
+        "pagead2.googlesyndication.com",
+        "tpc.googlesyndication.com",
+        "afs.googlesyndication.com",
+        "doubleclick.net",
+        "adclick.g.doubleclick.net",
+        "googleads.g.doubleclick.net",
+        "ad.doubleclick.net",
+        "adservice.google.com",
+        "adservice.google.co.il",
+        "ads.google.com",
+        "adsense.google.com",
+        "shopping.google.com",
+        "shopping.google.co.il",
+        "2mdn.net",
+        "taboola.com",
+        "taboolasyndication.com",
+        "outbrain.com",
+        "outbrainimg.com",
+        "mgid.com",
+    )
+
     fun shouldBlockDomain(
         rawDomain: String,
         normalizedBlocked: Set<String>,
@@ -176,8 +205,23 @@ object DnsPacketProcessor {
         }
 
         if (normalizedBlocked.isEmpty()) return false
-        if (matchesAnySuffix(domain, normalizedAllowed)) return false
-        return matchesAnySuffix(domain, normalizedBlocked)
+        val allowDepth = longestMatchingSuffixLength(domain, normalizedAllowed)
+        val blockDepth = longestMatchingSuffixLength(domain, normalizedBlocked)
+        if (blockDepth == 0) return false
+        // Equal-length match favors explicit allowlist; more-specific sub-block (e.g. adservice.google.com) wins over parent allowlist (google.com)
+        return blockDepth > allowDepth
+    }
+
+    private fun longestMatchingSuffixLength(domain: String, domainSet: Set<String>): Int {
+        if (domainSet.isEmpty()) return 0
+        if (domain in domainSet) return domain.length
+        var dotIdx = domain.indexOf('.')
+        while (dotIdx != -1 && dotIdx < domain.length - 1) {
+            val suffix = domain.substring(dotIdx + 1)
+            if (suffix in domainSet) return suffix.length
+            dotIdx = domain.indexOf('.', dotIdx + 1)
+        }
+        return 0
     }
 
     /**

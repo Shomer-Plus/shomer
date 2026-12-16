@@ -1,0 +1,3 @@
+- ADR-0023 Zero-Sponsored & Ad-Network Shield: blocks Sponsored ad clicks (/aclk, googleadservices, doubleclick), Google Shopping (tbm=shop, udm=28), native clickbait (Taboola/Outbrain/MGID), mobile ad SDKs, and Israeli portal ad servers by default on all levels.
+- Android AppGuard intercepts clicks on Sponsored cards ("ממומן" / "Sponsored") and Google Shopping tabs with zero regression on organic search.
+- Zero-Log Cloud DoH now loads HaGeZi Multi-Light (91,597 ad/tracker domains) in RAM-only.

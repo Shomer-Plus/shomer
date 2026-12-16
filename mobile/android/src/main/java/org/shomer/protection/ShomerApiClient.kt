@@ -59,6 +59,7 @@ data class PolicySyncResult(
     val blockGoogleVideos: Boolean = false,
     val blockGoogleNews: Boolean = false,
     val blockGoogleAiMode: Boolean = false,
+    val blockGoogleShopping: Boolean = true,
 )
 
 class ShomerApiException(
@@ -190,6 +191,7 @@ object ShomerApiClient {
         val blockGoogleVideos = googleTabsObj?.optBoolean("blockVideos", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
         val blockGoogleNews = googleTabsObj?.optBoolean("blockNews", policy.level.equals("kosher", true)) ?: false
         val blockGoogleAiMode = googleTabsObj?.optBoolean("blockAiMode", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
+        val blockGoogleShopping = googleTabsObj?.optBoolean("blockShopping", true) ?: true
         return PolicySyncResult(
             deviceId = deviceId,
             policyVersion = policyVersion,
@@ -204,6 +206,7 @@ object ShomerApiClient {
             blockGoogleVideos = blockGoogleVideos,
             blockGoogleNews = blockGoogleNews,
             blockGoogleAiMode = blockGoogleAiMode,
+            blockGoogleShopping = blockGoogleShopping,
         )
     }
 

@@ -278,7 +278,12 @@ class ShomerVpnService : VpnService() {
             val prevVersion = lastAppliedPolicyVersion
 
             prefs.savePolicySync(synced)
-            val newBlocked = DnsPacketProcessor.normalizeDomainSet(synced.blockedDomains.toSet())
+            val rawBlocked = DnsPacketProcessor.normalizeDomainSet(synced.blockedDomains.toSet())
+            val newBlocked = if (synced.policy.enforceSafeSearch || !synced.policy.level.equals("custom", true)) {
+                rawBlocked + DnsPacketProcessor.GOOGLE_AD_AND_SHOPPING_DOMAINS
+            } else {
+                rawBlocked
+            }
             val newAllowed = DnsPacketProcessor.normalizeDomainSet(synced.allowedDomains.toSet())
             val newUpstreams = synced.upstreamDns.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
             val newSafeSearch = synced.policy.enforceSafeSearch
@@ -332,10 +337,15 @@ class ShomerVpnService : VpnService() {
     private fun reloadPolicyFromPrefs(): Boolean {
         val prefs = ShomerPrefs(this)
         val storedBlocked = DnsPacketProcessor.normalizeDomainSet(prefs.blockedDomains)
-        val newBlocked = if (storedBlocked.isNotEmpty()) {
+        val baseBlocked = if (storedBlocked.isNotEmpty()) {
             storedBlocked
         } else {
             defaultFallbackBlocklistForLevel(prefs.policyLevel)
+        }
+        val newBlocked = if (prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)) {
+            baseBlocked + DnsPacketProcessor.GOOGLE_AD_AND_SHOPPING_DOMAINS
+        } else {
+            baseBlocked
         }
         val newAllowed = DnsPacketProcessor.normalizeDomainSet(prefs.allowedDomains)
         val newUpstreams = prefs.upstreamDns
@@ -678,6 +688,7 @@ class ShomerVpnService : VpnService() {
             "use-application-dns.net", "mask.icloud.com", "dns.google", "one.one.one.one",
             "cloudflare-dns.com", "chrome.cloudflare-dns.com",
         )
+        base.addAll(DnsPacketProcessor.GOOGLE_AD_AND_SHOPPING_DOMAINS)
         val lvl = level.trim().lowercase()
         if (lvl == "kosher" || lvl == "strict") {
             base.addAll(
