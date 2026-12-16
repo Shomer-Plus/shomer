@@ -749,153 +749,118 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 3. Quiet Flat Status Rows (hairline dividers only — ZERO heavy card boxes)
-        rootContainer.addView(divider(p))
-        rootContainer.addView(
-            keyValueRow(
-                t("מצב הגנה", "Status"),
-                if (fullyProtected) t("פעילה ברקע", "Active in Background") else t("ממתין להרשאה", "Setup Required"),
-                p,
-                highlightValue = fullyProtected,
-            ),
-        )
-        rootContainer.addView(divider(p))
-        rootContainer.addView(
-            keyValueRow(
-                t("רמת סינון (מהאתר)", "Protection Level (Web)"),
-                formatPolicyLevel(prefs.policyLevel),
-                p,
-            ),
-        )
-        rootContainer.addView(divider(p))
+        // 3. Sleek 2-Column Minimalist Stat Tiles (ZERO boring horizontal divider lines!)
         val activeRules = maxOf(ShomerVpnService.activeBlockedDomainCount, prefs.blockedDomains.size)
-        rootContainer.addView(
-            keyValueRow(
-                t("חוקים פעילים", "Active Rules"),
-                activeRules.toString(),
-                p,
-            ),
-        )
-        rootContainer.addView(divider(p))
-        rootContainer.addView(
-            keyValueRow(
-                t("חסימות במכשיר", "Blocked on Device"),
-                "${prefs.blockedCount} (${ShomerVpnService.totalDnsQueriesSeen})",
-                p,
-            ),
-        )
-        if (prefs.latestRequestStatus.isNotBlank()) {
-            rootContainer.addView(divider(p))
-            rootContainer.addView(
-                keyValueRow(
-                    t("בקשת פתיחה", "Unlock Request"),
-                    formatRequestStatus(prefs.latestRequestStatus),
-                    p,
-                ),
-            )
+        val statsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = dir
+            setPadding(0, dp(12), 0, dp(18))
         }
-        rootContainer.addView(divider(p, bottomMarginDp = 16))
-
-        // 4. Subtle, Flat Secondary Links (no giant button stack)
-        val moreToggle = TextView(this).apply {
-            text = if (showMoreOptions) {
-                t("הסתר אפשרויות נוספות", "Hide More Options")
-            } else {
-                t("אפשרויות נוספות, Always-On VPN וחירום", "More Options, Always-On VPN & Emergency")
-            }
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(p.textDim)
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener {
-                showMoreOptions = !showMoreOptions
-                renderScreen()
-            }
-        }
-        rootContainer.addView(moreToggle, lpWithBottomMargin(8))
-
-        if (showMoreOptions) {
-            val actionsBox = LinearLayout(this).apply {
+        fun makeStatTile(value: String, label: String, accent: Boolean = false, addEndMargin: Boolean = false): LinearLayout {
+            return LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutDirection = dir
-            }
-
-            fun flatActionRow(label: String, isDanger: Boolean = false, onClick: () -> Unit): LinearLayout {
-                return LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutDirection = dir
-                    setPadding(dp(4), dp(14), dp(4), dp(14))
-                    setOnClickListener { onClick() }
-                    addView(
-                        TextView(this@MainActivity).apply {
-                            text = label
-                            textSize = 14f
-                            textDirection = txtDir
-                            setTypeface(typeface, if (isDanger) Typeface.BOLD else Typeface.NORMAL)
-                            setTextColor(if (isDanger) p.dangerText else p.textPrimary)
-                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        },
-                    )
-                    addView(
-                        TextView(this@MainActivity).apply {
-                            text = if (isHe) "‹" else "›"
-                            textSize = 18f
-                            setTextColor(if (isDanger) p.dangerText else p.textDim)
-                            setPadding(dp(6), 0, dp(6), 0)
-                        },
-                    )
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = roundedRect(fillColor = p.cardSubtle, strokeColor = p.border, radiusDp = 18)
+                setPadding(dp(14), dp(18), dp(14), dp(18))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (addEndMargin) marginEnd = dp(10)
                 }
-            }
-
-            actionsBox.addView(divider(p))
-            actionsBox.addView(
-                flatActionRow(t("VPN תמיד-פעיל (מומלץ ל-Xiaomi / Poco)", "Always-On VPN (Xiaomi / Poco)")) {
-                    openVpnSettings()
-                },
-            )
-
-            if (BuildConfig.HAS_CHANNEL_GUARD) {
-                actionsBox.addView(divider(p))
-                val channelGuardActive = isChannelGuardServiceEnabled()
-                val channelBtnLabel = if (channelGuardActive) {
-                    t("חסימת ערוצי WhatsApp (פעילה ✓)", "WhatsApp Channel Guard (Active ✓)")
-                } else {
-                    t("הפעלת חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
-                }
-                actionsBox.addView(
-                    flatActionRow(channelBtnLabel) {
-                        openAccessibilitySettings()
+                addView(
+                    TextView(this@MainActivity).apply {
+                        text = value
+                        textSize = 24f
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(if (accent) p.brand else p.textPrimary)
+                        gravity = Gravity.CENTER
+                    },
+                )
+                addView(
+                    TextView(this@MainActivity).apply {
+                        text = label
+                        textSize = 12f
+                        setTextColor(p.textMuted)
+                        gravity = Gravity.CENTER
+                        setPadding(0, dp(4), 0, 0)
                     },
                 )
             }
+        }
+        statsRow.addView(makeStatTile(prefs.blockedCount.toString(), t("חסימות במכשיר", "Blocked"), accent = true, addEndMargin = true))
+        statsRow.addView(makeStatTile(activeRules.toString(), t("חוקים פעילים", "Active Rules"), accent = false, addEndMargin = false))
+        rootContainer.addView(statsRow)
 
-            actionsBox.addView(divider(p))
-            actionsBox.addView(
-                flatActionRow(t("בקשת פתיחה למנהל החשבון", "Request Unlock from Guardian")) {
-                    showUnlockRequestDialog()
-                },
-            )
+        // 4. Clean 2-Button Quick Actions Row (Sync Now | Request Unlock)
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = dir
+        }
+        val syncBtn = makeSecondaryButton(t("סנכרן עכשיו", "Sync Now"), p) {
+            syncPolicy(silent = false)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10)
+            }
+        }
+        val unlockBtn = makeSecondaryButton(t("בקשת פתיחה", "Request Unlock"), p) {
+            showUnlockRequestDialog()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        quickRow.addView(syncBtn)
+        quickRow.addView(unlockBtn)
+        rootContainer.addView(quickRow, lpWithBottomMargin(18))
 
-            actionsBox.addView(divider(p))
-            actionsBox.addView(
-                flatActionRow(t("סנכרון הגדרות עכשיו", "Sync Rules Now")) {
-                    syncPolicy(silent = false)
+        if (BuildConfig.HAS_CHANNEL_GUARD) {
+            val channelGuardActive = isChannelGuardServiceEnabled()
+            rootContainer.addView(
+                makeSecondaryButton(
+                    if (channelGuardActive) t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
+                    else t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard"),
+                    p,
+                ) {
+                    openAccessibilitySettings()
                 },
+                lpWithBottomMargin(14),
             )
-
-            actionsBox.addView(divider(p))
-            actionsBox.addView(
-                flatActionRow(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), isDanger = true) {
-                    confirmDisconnectAndReset()
-                },
-            )
-            actionsBox.addView(divider(p))
-            rootContainer.addView(actionsBox)
         }
 
-        // 5. Tiny Discreet Footer (clean, quiet, zero version clutter)
+        // 5. Quiet, Airy Bottom Links (ZERO divider lines, ZERO clutter)
+        val linksRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = dir
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        linksRow.addView(
+            TextView(this).apply {
+                text = t("VPN תמיד-פעיל", "Always-On VPN")
+                textSize = 12.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.textMuted)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { openVpnSettings() }
+            },
+        )
+        linksRow.addView(
+            TextView(this).apply {
+                text = "·"
+                textSize = 13f
+                setTextColor(p.textDim)
+            },
+        )
+        linksRow.addView(
+            TextView(this).apply {
+                text = t("ניתוק ואיפוס", "Reset")
+                textSize = 12.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.dangerText)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { confirmDisconnectAndReset() }
+            },
+        )
+        rootContainer.addView(linksRow)
+
+        // 6. Tiny Discreet Footer
         rootContainer.addView(
             TextView(this).apply {
                 text = t(
@@ -905,7 +870,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 11f
                 setTextColor(p.textDim)
                 gravity = Gravity.CENTER
-                setPadding(0, dp(16), 0, dp(8))
+                setPadding(0, dp(10), 0, dp(8))
             },
         )
     }
@@ -1102,21 +1067,43 @@ class MainActivity : AppCompatActivity() {
                         lockFactoryReset = prefs.lockMode != "unlocked",
                     )
                     startSafeProtectionService()
-                    val msg = if (silent) null else t("המדיניות סונכרנה בהצלחה (v${synced.policyVersion})", "Policy synced (v${synced.policyVersion})")
-                    renderScreen(statusMessage = msg, isError = false)
+                    renderScreen()
+                    if (!silent) {
+                        ShomerStatusModal.show(
+                            activity = this,
+                            isHe = isHe,
+                            title = t("המדיניות סונכרנה בהצלחה", "Policy Synced"),
+                            subtitle = t(
+                                "כל ההגדרות העדכניות מהאתר פעילות כעת במכשיר.",
+                                "All latest rules from your web dashboard are now active on this device.",
+                            ),
+                        )
+                    }
                 }
             } catch (e: ShomerApiException) {
                 mainHandler.post {
                     isBusy = false
                     if (!silent) {
-                        showBanner(t("שגיאת סנכרון (${e.statusCode})", "Sync error (${e.statusCode})"), isError = true)
+                        ShomerStatusModal.show(
+                            activity = this,
+                            isHe = isHe,
+                            title = t("הסנכרון נכשל", "Sync Failed"),
+                            subtitle = t("לא הצלחנו להתחבר כרגע לשרת. נסה שוב בעוד רגע.", "Could not reach server right now. Please try again."),
+                            isError = true,
+                        )
                     }
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
                     if (!silent) {
-                        showBanner(t("שגיאת רשת — נסה שוב", "Network error — please retry"), isError = true)
+                        ShomerStatusModal.show(
+                            activity = this,
+                            isHe = isHe,
+                            title = t("אין חיבור לרשת", "Network Error"),
+                            subtitle = t("בדוק את החיבור לאינטרנט ונסה שוב.", "Please check your internet connection and retry."),
+                            isError = true,
+                        )
                     }
                 }
             }

@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 20,
+  latestVersionCode: 21,
   minRequiredVersionCode: 20,
-  latestVersionName: "0.3.0",
+  latestVersionName: "0.3.1",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "מצב עסקי כשר אמיתי (הכל חסום כברירת מחדל ופותחים רק מה שמותר), חיפוש אתרים חי בדאשבורד, והקשחת חסימת תמונות וסרטונים בגוגל.",
+    "מודאל סנכרון נקי כמו מודאל העדכון, והחלפת הפסים המשעממים באריחי סטטיסטיקה ופעולות מעוצבים.",
   releaseNotesEn:
-    "True Kosher Default-Deny allowlist mode, live Dashboard site search, tighter Google Images/Video blocking, and expanded WhatsApp Channel Guard.",
+    "Added sleek centered sync confirmation modal and replaced divider rows with modern 2-column stat tiles and clean action pills.",
 };
 
 export function evaluateClientUpdate(
