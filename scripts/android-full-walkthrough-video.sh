@@ -170,7 +170,7 @@ cdp_click_text() {
     return 'CLICKED:' + Math.round(r.left + r.width/2) + ',' + Math.round(r.top + r.height/2);
   })()"
   local res
-  res=$(python3 /tmp/cdp_eval.py "$js" "$url_hint" 2>/dev/null || echo "CDP_ERR")
+  res=$(python3 /tmp/cdp_eval.py "$js" "$url_hint" 2>&1 || echo "CDP_ERR")
   log "CDP click '$needle' -> $res"
   [[ "$res" == CLICKED:* ]]
 }
@@ -245,7 +245,8 @@ adb shell input keyevent 82 || true
 adb shell wm dismiss-keyguard || true
 # VISIBLE WHITE TOUCH CURSOR ON EVERY SINGLE TAP & SWIPE!
 adb shell settings put system show_touches 1
-adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run --remote-debugging-port=9222' > /data/local/tmp/chrome-command-line" || true
+adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run --remote-debugging-port=9222 --remote-allow-origins=*' > /data/local/tmp/chrome-command-line" || true
+adb shell "chmod 644 /data/local/tmp/chrome-command-line" || true
 adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 
