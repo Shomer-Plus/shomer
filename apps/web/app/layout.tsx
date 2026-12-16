@@ -54,6 +54,12 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   keywords: [...SEO_KEYWORDS],
+  applicationName: SITE_NAME,
+  appleWebApp: {
+    capable: true,
+    title: "שומר+",
+    statusBarStyle: "black-translucent",
+  },
   alternates: buildAlternates("/"),
   verification: {
     google:

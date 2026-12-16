@@ -34,6 +34,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_ALLOWED_DOMAINS = "allowed_domains"
         private const val KEY_UPSTREAM_DNS = "upstream_dns"
         private const val KEY_BLOCKED_COUNT = "blocked_count"
+        private const val KEY_LAST_NOTIFIED_VERSION_CODE = "last_notified_version_code"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -177,6 +178,12 @@ class ShomerPrefs(context: Context) {
         get() = prefs.getInt(KEY_BLOCKED_COUNT, 0)
         set(value) {
             prefs.edit().putInt(KEY_BLOCKED_COUNT, value).apply()
+        }
+
+    var lastNotifiedVersionCode: Int
+        get() = prefs.getInt(KEY_LAST_NOTIFIED_VERSION_CODE, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_LAST_NOTIFIED_VERSION_CODE, value).apply()
         }
 
     fun incrementBlockedCount() {

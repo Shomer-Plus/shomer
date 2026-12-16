@@ -1,0 +1,4 @@
+Shomer+ v0.2.0 — Progressive In-App Updates & Mandatory Security Update Gate
+- Added automatic in-app update checker via /api/version (optional banner + once-per-version notification + mandatory security update gate)
+- Added 1-tap seamless in-place APK downloader & Android FileProvider installer (zero manual browser hunting, preserves active pairing & VPN)
+- Added Web Dashboard PWA manifest for 1-tap "Add to Home Screen" installation

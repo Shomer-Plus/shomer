@@ -39,6 +39,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import org.shomer.android.AppUpdateEvaluator
 import org.shomer.android.ChannelGuardService
 import org.shomer.android.DeviceOwnerHardening
 import org.shomer.android.ShomerVpnService
@@ -67,6 +68,9 @@ class MainActivity : AppCompatActivity() {
     private var pairingTab: Int = 0 // 0 = Pairing Code, 1 = Account Sign In
     private var showAdvancedServer: Boolean = false
     private var showMoreOptions: Boolean = false
+    private var pendingUpdate: AppUpdateEvaluator.Decision? = null
+    private var isDownloadingUpdate: Boolean = false
+    private var downloadProgressText: String? = null
 
     private val isHe: Boolean
         get() = prefs.isHebrew
@@ -190,6 +194,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         renderScreen()
         mainHandler.removeCallbacks(periodicSyncRunnable)
+        checkForAppUpdates()
         if (prefs.isPaired) {
             syncPolicy(silent = true)
             mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
@@ -552,6 +557,23 @@ class MainActivity : AppCompatActivity() {
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
+        // Progressive / Mandatory In-App Update Card (top of screen, non-destructive)
+        val updateDecision = pendingUpdate
+        if (updateDecision != null && updateDecision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
+            rootContainer.addView(
+                InAppUpdateCard.build(
+                    context = this,
+                    p = ShomerTheme.palette(this),
+                    isHe = isHe,
+                    decision = updateDecision,
+                    isDownloading = isDownloadingUpdate,
+                    downloadProgressText = downloadProgressText,
+                    onUpdateNow = { startInAppUpdate(updateDecision) },
+                ),
+                lpWithBottomMargin(14),
+            )
+        }
+
         // 1. Clean Centered Shield Hero Card
         val heroCard = makeCard(p).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -812,6 +834,76 @@ class MainActivity : AppCompatActivity() {
                 },
             )
             rootContainer.addView(moreCard)
+        }
+    }
+
+    private fun checkForAppUpdates() {
+        val server = prefs.serverUrl
+        ioExecutor.execute {
+            try {
+                val manifest = ShomerApiClient.fetchAndroidUpdateManifest(server) ?: return@execute
+                val decision = AppUpdateEvaluator.evaluate(
+                    currentVersionCode = BuildConfig.VERSION_CODE,
+                    isEnterpriseFlavor = BuildConfig.HAS_CHANNEL_GUARD,
+                    manifest = manifest,
+                )
+                InAppUpdateInstaller.notifyUpdateAvailableIfNew(this, prefs, decision, isHe)
+                mainHandler.post {
+                    val changed = pendingUpdate?.latestVersionCode != decision.latestVersionCode ||
+                        pendingUpdate?.status != decision.status
+                    pendingUpdate = decision
+                    if (changed && decision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
+                        renderScreen()
+                    }
+                }
+            } catch (_: Exception) {
+                // Silent background update check — never disrupt user flow
+            }
+        }
+    }
+
+    private fun startInAppUpdate(decision: AppUpdateEvaluator.Decision) {
+        if (isDownloadingUpdate) return
+        if (!InAppUpdateInstaller.canInstallPackages(this)) {
+            Toast.makeText(
+                this,
+                t(
+                    "כדי לעדכן ישירות מתוך האפליקציה, אשר «התקנת אפליקציות ממקור זה» וחזור לכאן.",
+                    "Allow 'Install unknown apps' for Shomer+ to enable 1-tap in-app updates.",
+                ),
+                Toast.LENGTH_LONG,
+            ).show()
+            InAppUpdateInstaller.openInstallUnknownAppsSettings(this)
+            return
+        }
+        isDownloadingUpdate = true
+        downloadProgressText = t("מוריד עדכון (0%)...", "Downloading update (0%)...")
+        renderScreen()
+
+        ioExecutor.execute {
+            try {
+                val apkFile = InAppUpdateInstaller.downloadApk(this, decision.apkUrl) { pct ->
+                    mainHandler.post {
+                        downloadProgressText = t("מוריד עדכון ($pct%)...", "Downloading update ($pct%)...")
+                        renderScreen()
+                    }
+                }
+                mainHandler.post {
+                    isDownloadingUpdate = false
+                    downloadProgressText = null
+                    renderScreen(t("העדכון מוכן — אשר התקנה כדי להשלים.", "Update ready — confirm install to finish."))
+                    InAppUpdateInstaller.launchApkInstaller(this, apkFile)
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    isDownloadingUpdate = false
+                    downloadProgressText = null
+                    renderScreen(
+                        statusMessage = t("שגיאה בהורדת העדכון: ${e.message ?: "נסה שוב"}", "Update download failed: ${e.message ?: "Retry"}"),
+                        isError = true,
+                    )
+                }
+            }
         }
     }
 

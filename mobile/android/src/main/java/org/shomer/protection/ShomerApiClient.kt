@@ -2,6 +2,7 @@ package org.shomer.protection
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.shomer.android.AppUpdateEvaluator
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -185,6 +186,31 @@ object ShomerApiClient {
             blockedDomains = blockedDomains,
             allowedDomains = allowedDomains,
             upstreamDns = upstreamDns,
+        )
+    }
+
+    /**
+     * `GET /api/version`
+     * Fetches the latest Android release manifest for progressive / mandatory in-app updates.
+     */
+    fun fetchAndroidUpdateManifest(serverUrl: String): AppUpdateEvaluator.Manifest? {
+        val response = executeJsonRequest(
+            method = "GET",
+            url = "${normalizeBaseUrl(serverUrl)}/api/version",
+            body = null,
+            bearerToken = null,
+        )
+        val androidObj = response.optJSONObject("android") ?: return null
+        val latestCode = androidObj.optInt("latestVersionCode", 0)
+        if (latestCode <= 0) return null
+        return AppUpdateEvaluator.Manifest(
+            latestVersionCode = latestCode,
+            minRequiredVersionCode = androidObj.optInt("minRequiredVersionCode", 0),
+            latestVersionName = androidObj.optString("latestVersionName", "").ifBlank { "0.2.0" },
+            standardApkUrl = androidObj.optString("standardApkUrl", ""),
+            enterpriseApkUrl = androidObj.optString("enterpriseApkUrl", ""),
+            releaseNotesHe = androidObj.optString("releaseNotesHe", ""),
+            releaseNotesEn = androidObj.optString("releaseNotesEn", ""),
         )
     }
 
