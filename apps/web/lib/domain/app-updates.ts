@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 39,
-  minRequiredVersionCode: 38,
-  latestVersionName: "0.0.0.1",
+  latestVersionCode: 40,
+  minRequiredVersionCode: 39,
+  latestVersionName: "0.0.0.2",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.1: תיקון קריטי בפרוקסי המקומי (Proxy.NO_PROXY למניעת לולאת 502 ב-Chrome עם רישיון הגנה) + סינון תמונות, AI וממומנים לפני הרנדור.",
+    "גרסה 0.0.0.2: תיקון X.509 קריטי לתעודות הפרוקסי ב-Chrome אנדרואיד 14 (EKU serverAuth + KeyUsage + AKI/SKI) למניעת ERR_CERT_AUTHORITY_INVALID.",
   releaseNotesEn:
-    "v0.0.0.1: Critical LocalFilteringProxy fix (Proxy.NO_PROXY preventing 502 loop in Chrome with CA) + pre-render image, AI Mode & Sponsored filtering.",
+    "v0.0.0.2: Critical Chrome Android 14 X.509 fix adding EKU serverAuth, KeyUsage, and AKI/SKI to LocalCaManager certificates.",
 };
 
 export function evaluateClientUpdate(

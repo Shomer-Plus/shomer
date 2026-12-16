@@ -207,6 +207,8 @@ if adb pull /data/data/org.shomer.protection/files/shomer_ca/ShomerLocalCA.crt /
   adb shell "mkdir -p /data/misc/user/0/cacerts-added" || true
   adb push /tmp/shomer_ca.pem "/data/misc/user/0/cacerts-added/${CA_HASH}.0" | tee -a "$LOG"
   adb shell "chmod 644 /data/misc/user/0/cacerts-added/${CA_HASH}.0 && chown system:system /data/misc/user/0/cacerts-added/${CA_HASH}.0" || true
+  # Restart Chrome so Chromium loads the newly installed Android User CA store
+  adb shell am force-stop com.android.chrome >/dev/null 2>&1 || true
   # Trigger ShomerVpnService policy reload + MainActivity refresh so 127.0.0.1:8899 LocalFilteringProxy activates!
   adb shell am startservice -a org.shomer.android.ACTION_RELOAD_POLICY -n org.shomer.protection/org.shomer.android.ShomerVpnService >/dev/null 2>&1 || true
   adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
