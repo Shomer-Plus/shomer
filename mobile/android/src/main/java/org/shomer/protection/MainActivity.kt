@@ -988,7 +988,13 @@ class MainActivity : AppCompatActivity() {
                     updateModal?.setDownloadingState(false)
                     updateModal?.dismiss()
                     updateModal = null
-                    InAppUpdateInstaller.launchApkInstaller(this, apkFile)
+                    // Release active TUN/Foreground VPN cleanly BEFORE PackageInstaller replaces our APK
+                    // (prevents MIUI/HyperOS PackageInstaller hang that previously required Force Stop;
+                    // ShomerBootReceiver MY_PACKAGE_REPLACED restarts ShomerVpnService automatically after install)
+                    stopSafeProtectionService()
+                    mainHandler.postDelayed({
+                        InAppUpdateInstaller.launchApkInstaller(this, apkFile)
+                    }, 300L)
                 }
             } catch (e: Exception) {
                 mainHandler.post {

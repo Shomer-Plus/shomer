@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 18,
-  minRequiredVersionCode: 17,
-  latestVersionName: "0.2.7",
+  latestVersionCode: 19,
+  minRequiredVersionCode: 18,
+  latestVersionName: "0.2.8",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "אייקון האפליקציה אוחד ללוגו המגן הרשמי של שומר+ (זהה ב-100% לאתר).",
+    "תיקון תקיעת ההתקנה בעדכונים — מעתה העדכון מתקין מיד תוך שניות בלי כפיית עצירה.",
   releaseNotesEn:
-    "Unified Android launcher and PWA icons to match the official Shomer+ Web shield logo 1:1.",
+    "Fixed PackageInstaller deadlock during in-app updates by cleanly releasing the VPN TUN before install.",
 };
 
 export function evaluateClientUpdate(

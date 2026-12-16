@@ -66,8 +66,10 @@ object InAppUpdateInstaller {
             conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
+                useCaches = false
+                setRequestProperty("Accept-Encoding", "identity")
                 connectTimeout = 15_000
-                readTimeout = 30_000
+                readTimeout = 25_000
             }
             val code = conn.responseCode
             if (code in 300..399) {
