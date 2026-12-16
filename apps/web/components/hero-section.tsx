@@ -20,21 +20,21 @@ export function HeroSection() {
       id="top"
       className="relative -mt-[64px] overflow-hidden pt-[128px] pb-6 sm:pt-[156px] sm:pb-10"
     >
-      {/* Layered radial studio lighting behind hero typography */}
+      {/* Layered radial studio lighting seamlessly fading from top-0 (zero seam above navbar) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] sm:h-[540px]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[460px] sm:h-[580px]"
         style={{
           background:
-            "radial-gradient(ellipse 68% 54% at 50% 16%, rgba(16, 185, 129, 0.14) 0%, rgba(6, 182, 212, 0.06) 42%, transparent 74%)",
+            "radial-gradient(ellipse 72% 60% at 50% 10%, rgba(16, 185, 129, 0.13) 0%, rgba(6, 182, 212, 0.05) 45%, transparent 78%)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-4 h-[260px] sm:h-[340px]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[300px] sm:h-[380px]"
         style={{
           background:
-            "radial-gradient(ellipse 36% 42% at 50% 24%, rgba(163, 230, 53, 0.12) 0%, rgba(16, 185, 129, 0.05) 48%, transparent 76%)",
+            "radial-gradient(ellipse 40% 48% at 50% 18%, rgba(163, 230, 53, 0.11) 0%, rgba(16, 185, 129, 0.04) 50%, transparent 78%)",
         }}
       />
 
