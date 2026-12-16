@@ -78,8 +78,8 @@ class RimonHardeningAndProgressiveSyncTest {
 
         val imagesOnly = adsOnly.copy(blockImages = true)
         val outImagesOnly = HtmlDomSanitizer.sanitizeHtml(html, imagesOnly)
-        assertFalse("Images tab must be stripped when blockImages=true", outImagesOnly.contains("udm=2"))
-        assertTrue("AI Mode tab should remain when blockAiMode=false", outImagesOnly.contains("udm=50"))
+        assertFalse("Images tab link must be stripped when blockImages=true", outImagesOnly.contains(">Images</a>"))
+        assertTrue("AI Mode tab link should remain when blockAiMode=false", outImagesOnly.contains(">AI Mode</a>"))
     }
 
     @Test
