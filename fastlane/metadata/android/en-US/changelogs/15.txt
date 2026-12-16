@@ -1,0 +1,3 @@
+Shomer+ v0.2.4 — Clean Forced-Update Modal
+- Replaced inline update banner with a sleek, centered forced-update Modal Dialog
+- Removed technical version numbers from all user-facing screens, modals, and notifications
