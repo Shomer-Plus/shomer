@@ -1,0 +1,5 @@
+Shomer+ v0.2.1 — Hardened Background Survival & Flat Minimalist UI
+- Hardened ShomerVpnService with stopWithTask=false and OEM process-kill recovery so protection stays active when closing the app
+- Made Unrestricted Background Battery a mandatory setup requirement with 1-tap Always-On VPN helper for Xiaomi/Poco/Samsung
+- Removed in-app policy level/service controls — all protection rules are strictly managed from the Web Dashboard
+- Redesigned Android dashboard into a clean, flat, calm layout with zero card clutter and subtle minimal footer

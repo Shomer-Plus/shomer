@@ -554,10 +554,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderDashboard(p: Palette) {
         val vpnLive = ShomerVpnService.isVpnActive
+        val batteryOk = isBatteryOptimizationIgnored()
+        val privateDnsClean = !hasConflictingPrivateDns()
+        val fullyProtected = vpnLive && batteryOk && privateDnsClean
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
-        // Progressive / Mandatory In-App Update Card (top of screen, non-destructive)
+        // Progressive / Mandatory In-App Update Banner (only when a newer version is available)
         val updateDecision = pendingUpdate
         if (updateDecision != null && updateDecision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
             rootContainer.addView(
@@ -570,225 +573,170 @@ class MainActivity : AppCompatActivity() {
                     downloadProgressText = downloadProgressText,
                     onUpdateNow = { startInAppUpdate(updateDecision) },
                 ),
-                lpWithBottomMargin(14),
+                lpWithBottomMargin(20),
             )
         }
 
-        // 1. Clean Centered Shield Hero Card
-        val heroCard = makeCard(p).apply {
+        // 1. Open, Flat, Calm Shield Hero (ZERO card box around it!)
+        val heroBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(28), dp(22), dp(24))
+            layoutDirection = dir
+            setPadding(dp(8), dp(24), dp(8), dp(24))
         }
 
         val statusCircleBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(if (vpnLive) p.brandSoft else p.dangerBg)
-            setStroke(dp(2), if (vpnLive) p.brand else p.dangerBorder)
+            setColor(if (fullyProtected) p.brandSoft else p.dangerBg)
+            setStroke(dp(2), if (fullyProtected) p.brand else p.dangerBorder)
         }
-        val statusIcon = TextView(this).apply {
-            text = if (vpnLive) "✓" else "!"
-            textSize = 32f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (vpnLive) p.brand else p.dangerText)
-            gravity = Gravity.CENTER
-            background = statusCircleBg
-            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
-                bottomMargin = dp(16)
-            }
-        }
-        heroCard.addView(statusIcon)
-
-        heroCard.addView(
+        heroBox.addView(
             TextView(this).apply {
-                text = if (vpnLive) {
-                    t("המכשיר מוגן", "Device Protected")
-                } else {
-                    t("ההגנה ממתינה להפעלה", "Protection Paused")
+                text = if (fullyProtected) "✓" else "!"
+                textSize = 36f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (fullyProtected) p.brand else p.dangerText)
+                gravity = Gravity.CENTER
+                background = statusCircleBg
+                layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply {
+                    bottomMargin = dp(18)
                 }
-                textSize = 24f
+            },
+        )
+
+        heroBox.addView(
+            TextView(this).apply {
+                text = when {
+                    fullyProtected -> t("המכשיר מוגן", "Device Protected")
+                    !vpnLive -> t("ההגנה ממתינה להפעלה", "Protection Paused")
+                    !batteryOk -> t("נדרש אישור עבודה ברקע", "Background Permission Required")
+                    else -> t("נדרש כיבוי Private DNS", "Private DNS Conflict")
+                }
+                textSize = 26f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(p.textPrimary)
                 gravity = Gravity.CENTER
             },
         )
 
-        heroCard.addView(
+        heroBox.addView(
             TextView(this).apply {
                 val devName = prefs.deviceName.ifBlank { t("מכשיר אנדרואיד", "Android Device") }
-                text = "${formatPolicyLevel(prefs.policyLevel)} · $devName"
+                text = if (fullyProtected) {
+                    t("${formatPolicyLevel(prefs.policyLevel)} · $devName", "${formatPolicyLevel(prefs.policyLevel)} · $devName")
+                } else {
+                    t("השלם את הדרישות למטה כדי שההגנה תמשיך לפעול גם כשהאפליקציה סגורה.", "Complete the required steps below so protection stays active in the background.")
+                }
                 textSize = 14f
                 setTextColor(p.textMuted)
                 gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, dp(20))
+                setPadding(dp(12), dp(6), dp(12), dp(24))
             },
         )
 
-        if (!vpnLive) {
-            heroCard.addView(
-                makePrimaryButton(t("הפעל הגנה עכשיו", "Activate Protection"), p) {
-                    requestAndStartLocalDnsVpn()
-                },
-            )
-            heroCard.addView(
-                TextView(this).apply {
-                    text = t(
-                        "לחיצה אחת להפעלת הסינון. לאחר מכן הכל מתעדכן אוטומטית מהאתר.",
-                        "One tap to start filtering. After that, changes from the web apply automatically.",
-                    )
-                    textSize = 12.5f
-                    setTextColor(p.textDim)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(10), dp(8), 0)
-                },
-            )
-        } else {
-            heroCard.addView(
-                makePrimaryButton(t("שינוי הגדרות באתר", "Manage Rules on Web"), p) {
-                    openWebDashboard()
-                },
+        // Primary CTA: Activate VPN -> Allow Background Battery -> Manage on Web
+        when {
+            !vpnLive -> {
+                heroBox.addView(
+                    makePrimaryButton(t("הפעל הגנה עכשיו", "Activate Protection"), p) {
+                        requestAndStartLocalDnsVpn()
+                    },
+                )
+            }
+            !batteryOk -> {
+                heroBox.addView(
+                    makePrimaryButton(t("אשר עבודה רציפה ברקע (חובה)", "Allow Background Survival (Required)"), p) {
+                        requestIgnoreBatteryOptimizations()
+                    },
+                )
+            }
+            !privateDnsClean -> {
+                heroBox.addView(
+                    makePrimaryButton(t("כבה Private DNS חיצוני", "Turn Off External Private DNS"), p) {
+                        openPrivateDnsSettings()
+                    },
+                )
+            }
+            else -> {
+                heroBox.addView(
+                    makePrimaryButton(t("ניהול הגדרות באתר", "Manage Settings on Web"), p) {
+                        openWebDashboard()
+                    },
+                )
+            }
+        }
+        rootContainer.addView(heroBox, lpWithBottomMargin(8))
+
+        // 2. Flat Mandatory Setup Checklist (ONLY shown when something is missing)
+        if (!fullyProtected) {
+            rootContainer.addView(
+                OnboardingPermissionsCard.build(
+                    context = this,
+                    p = ShomerTheme.palette(this),
+                    isHe = isHe,
+                    state = OnboardingPermissionsCard.State(
+                        vpnActive = vpnLive,
+                        batteryUnrestricted = batteryOk,
+                        privateDnsClean = privateDnsClean,
+                    ),
+                    onActivateVpn = { requestAndStartLocalDnsVpn() },
+                    onRequestBattery = { requestIgnoreBatteryOptimizations() },
+                    onOpenPrivateDns = { openPrivateDnsSettings() },
+                ),
+                lpWithBottomMargin(18),
             )
         }
-        rootContainer.addView(heroCard, lpWithBottomMargin(14))
 
-        // 2. Guided 3-Step Permissions Checklist (auto-collapses to green pill when all 3 are active)
-        val themePalette = ShomerTheme.palette(this)
-        val permissionsState = OnboardingPermissionsCard.State(
-            vpnActive = vpnLive,
-            batteryUnrestricted = isBatteryOptimizationIgnored(),
-            privateDnsClean = !hasConflictingPrivateDns(),
-        )
+        // 3. Quiet Flat Status Rows (hairline dividers only — ZERO heavy card boxes)
+        rootContainer.addView(divider(p))
         rootContainer.addView(
-            OnboardingPermissionsCard.build(
-                context = this,
-                p = themePalette,
-                isHe = isHe,
-                state = permissionsState,
-                onActivateVpn = { requestAndStartLocalDnsVpn() },
-                onRequestBattery = { requestIgnoreBatteryOptimizations() },
-                onOpenPrivateDns = { openPrivateDnsSettings() },
-            ),
-            lpWithBottomMargin(14),
-        )
-
-        // 3. Flagship In-App 2-Way Controls Card (2x2 Protection Profiles + 5 Quick Toggles)
-        rootContainer.addView(
-            InAppControlsCard.build(
-                context = this,
-                p = themePalette,
-                isHe = isHe,
-                prefs = prefs,
-                isBusy = isBusy,
-                onSelectLevel = { nextLevel ->
-                    val preset = when (nextLevel) {
-                        "kosher" -> "kosher_business"
-                        "strict" -> "strict_kids"
-                        "family" -> "family_safe"
-                        else -> "custom"
-                    }
-                    val patch = JSONObject().apply {
-                        put("level", nextLevel)
-                        put("profilePreset", preset)
-                    }
-                    patchPolicyFromDevice(patch)
-                },
-                onToggleService = { serviceId, nowBlocked ->
-                    val nextServices = prefs.blockedServices.toMutableSet()
-                    if (nowBlocked) nextServices.add(serviceId) else nextServices.remove(serviceId)
-                    val arr = JSONArray()
-                    nextServices.sorted().forEach { arr.put(it) }
-                    val patch = JSONObject().apply {
-                        put("blockedServices", arr)
-                    }
-                    patchPolicyFromDevice(patch)
-                },
-                onToggleSafeSearch = { enabled ->
-                    val patch = JSONObject().apply {
-                        put("enforceSafeSearch", enabled)
-                    }
-                    patchPolicyFromDevice(patch)
-                },
-                onToggleBlockImages = { enabled ->
-                    val patch = JSONObject().apply {
-                        put("blockGoogleImages", enabled)
-                    }
-                    patchPolicyFromDevice(patch)
-                },
-            ),
-            lpWithBottomMargin(14),
-        )
-
-        // 4. Simple, Quiet Summary Card (only 3 human-readable rows, zero technical clutter)
-        val summaryCard = makeCard(p)
-        summaryCard.addView(
             keyValueRow(
-                t("רמת הגנה", "Protection Level"),
+                t("מצב הגנה", "Status"),
+                if (fullyProtected) t("פעילה ברקע", "Active in Background") else t("ממתין להרשאה", "Setup Required"),
+                p,
+                highlightValue = fullyProtected,
+            ),
+        )
+        rootContainer.addView(divider(p))
+        rootContainer.addView(
+            keyValueRow(
+                t("רמת סינון (מהאתר)", "Protection Level (Web)"),
                 formatPolicyLevel(prefs.policyLevel),
                 p,
-                highlightValue = vpnLive,
             ),
         )
-        summaryCard.addView(divider(p))
-
-        val syncRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = dir
-            setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener { syncPolicy(silent = false) }
-        }
-        syncRow.addView(
-            TextView(this).apply {
-                text = t("עדכון מהאתר", "Auto-Sync")
-                textSize = 13.5f
-                textDirection = txtDir
-                setTextColor(p.textMuted)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            },
-        )
-        syncRow.addView(
-            TextView(this).apply {
-                text = t("אוטומטי · ${formatTimestamp(prefs.lastSyncedAt)}", "Automatic · ${formatTimestamp(prefs.lastSyncedAt)}")
-                textSize = 13f
-                textDirection = txtDir
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(p.brand)
-            },
-        )
-        summaryCard.addView(syncRow)
-
-        summaryCard.addView(divider(p))
-        summaryCard.addView(
+        rootContainer.addView(divider(p))
+        rootContainer.addView(
             keyValueRow(
                 t("חסימות במכשיר", "Blocked on Device"),
                 prefs.blockedCount.toString(),
                 p,
             ),
         )
-
         if (prefs.latestRequestStatus.isNotBlank()) {
-            summaryCard.addView(divider(p))
-            summaryCard.addView(
+            rootContainer.addView(divider(p))
+            rootContainer.addView(
                 keyValueRow(
-                    t("בקשת פתיחה אחרונה", "Latest Request"),
+                    t("בקשת פתיחה", "Unlock Request"),
                     formatRequestStatus(prefs.latestRequestStatus),
                     p,
                 ),
             )
         }
-        rootContainer.addView(summaryCard, lpWithBottomMargin(14))
+        rootContainer.addView(divider(p), lpWithBottomMargin(16))
 
-        // 3. Collapsed "More Options" Drawer (hidden by default for clean consumer UX)
+        // 4. Subtle, Flat Secondary Links (no giant button stack)
         val moreToggle = TextView(this).apply {
             text = if (showMoreOptions) {
-                t("▲ הסתר אפשרויות נוספות", "▲ Hide More Options")
+                t("הסתר אפשרויות נוספות", "Hide More Options")
             } else {
-                t("▼ אפשרויות נוספות וחירום", "▼ More Options & Emergency")
+                t("אפשרויות נוספות, Always-On VPN וחירום", "More Options, Always-On VPN & Emergency")
             }
             textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.textDim)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             setOnClickListener {
                 showMoreOptions = !showMoreOptions
                 renderScreen()
@@ -797,7 +745,18 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(moreToggle, lpWithBottomMargin(8))
 
         if (showMoreOptions) {
-            val moreCard = makeCard(p)
+            val actionsBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = dir
+                setPadding(0, dp(4), 0, dp(12))
+            }
+
+            actionsBox.addView(
+                makeSecondaryButton(t("נעל VPN תמיד-פעיל (מומלץ ל-Xiaomi/Poco)", "Enable Always-On VPN (Xiaomi/Poco)"), p) {
+                    openVpnSettings()
+                },
+                lpWithBottomMargin(10),
+            )
 
             if (BuildConfig.HAS_CHANNEL_GUARD) {
                 val channelGuardActive = isChannelGuardServiceEnabled()
@@ -806,7 +765,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
                 }
-                moreCard.addView(
+                actionsBox.addView(
                     makeSecondaryButton(channelBtnLabel, p) {
                         openAccessibilitySettings()
                     },
@@ -814,26 +773,53 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
-            moreCard.addView(
+            actionsBox.addView(
                 makeSecondaryButton(t("שליחת בקשת פתיחה למנהל", "Request Unlock from Guardian"), p) {
                     showUnlockRequestDialog()
                 },
                 lpWithBottomMargin(10),
             )
 
-            moreCard.addView(
-                makeSecondaryButton(t("רענן הגדרות מהאתר עכשיו", "Refresh Rules Now"), p) {
+            actionsBox.addView(
+                makeSecondaryButton(t("סנכרון מיידי מהאתר", "Sync Rules Now"), p) {
                     syncPolicy(silent = false)
                 },
                 lpWithBottomMargin(10),
             )
 
-            moreCard.addView(
+            actionsBox.addView(
                 makeDangerButton(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), p) {
                     confirmDisconnectAndReset()
                 },
             )
-            rootContainer.addView(moreCard)
+            rootContainer.addView(actionsBox)
+        }
+
+        // 5. Tiny Discreet Footer (clean, quiet, non-intrusive)
+        rootContainer.addView(
+            TextView(this).apply {
+                text = t(
+                    "שומר+ v${BuildConfig.VERSION_NAME} · סנכרון אוטומטי פעיל",
+                    "Shomer+ v${BuildConfig.VERSION_NAME} · Auto-sync active",
+                )
+                textSize = 11f
+                setTextColor(p.textDim)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(16), 0, dp(8))
+            },
+        )
+    }
+
+    private fun openVpnSettings() {
+        Toast.makeText(
+            this,
+            t("לחץ על גלגל השיניים ליד Shomer+ והפעל «VPN מופעל תמיד».", "Tap the gear icon next to Shomer+ and enable 'Always-on VPN'."),
+            Toast.LENGTH_LONG,
+        ).show()
+        try {
+            startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
         }
     }
 

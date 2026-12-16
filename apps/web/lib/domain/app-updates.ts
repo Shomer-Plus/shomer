@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 11,
-  minRequiredVersionCode: 10,
-  latestVersionName: "0.2.0",
+  latestVersionCode: 12,
+  minRequiredVersionCode: 12,
+  latestVersionName: "0.2.1",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "עדכונים אוטומטיים מתוך האפליקציה, עיצוב תואם לווב, אשף 3 הרשאות ובקרות שליטה מהירות.",
+    "עיצוב נקי ושטוח ללא כרטיסים מיותרים, הגנה רציפה ברקע גם בסגירת האפליקציה, וניהול רמות הגנה מהאתר בלבד.",
   releaseNotesEn:
-    "Seamless in-app progressive updates, web-matched UI, 3-step permissions wizard, and quick 2-way controls.",
+    "Clean flat minimalist mobile UI, hardened background VPN survival on app close, and web-only policy management.",
 };
 
 export function evaluateClientUpdate(
