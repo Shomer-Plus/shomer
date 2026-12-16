@@ -171,6 +171,21 @@ cdp_click_text() {
   [[ "$res" == CLICKED:* ]]
 }
 
+cdp_wait_and_click() {
+  local needle1="$1"
+  local needle2="${2:-$1}"
+  local max_tries="${3:-12}"
+  for i in $(seq 1 "$max_tries"); do
+    if cdp_click_text "$needle1" || { [ "$needle2" != "$needle1" ] && cdp_click_text "$needle2"; }; then
+      sleep 2
+      return 0
+    fi
+    sleep 2
+  done
+  log "WARN: cdp_wait_and_click timed out for '$needle1' / '$needle2'"
+  return 1
+}
+
 cdp_read_pairing_code() {
   adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
   local js="(() => {
@@ -241,21 +256,26 @@ sleep 2
 
 log "STEP 1: Opening Chrome -> https://shomer-plus.onrender.com/dashboard ..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
-sleep 7
-
-log "STEP 2: Clicking 'נסה מיד עם חשבון הדגמה' on Web Dashboard..."
-cdp_click_text "חשבון הדגמה" || cdp_click_text "Demo Account" || true
 sleep 6
 
-log "STEP 3: Clicking 'הוסף מכשיר' -> Android -> 'צור קוד חיבור'..."
-cdp_click_text "הוסף מכשיר" || cdp_click_text "Add device" || true
-sleep 3
-cdp_click_text "Android" || true
-sleep 1
-cdp_click_text "צור קוד חיבור" || cdp_click_text "Generate code" || true
+log "STEP 2: Waiting for & clicking 'נסה מיד עם חשבון הדגמה' on Web Dashboard..."
+cdp_wait_and_click "חשבון הדגמה" "Demo Account" 15 || true
 sleep 4
 
-PAIR_CODE=$(cdp_read_pairing_code)
+log "STEP 3: Clicking 'הוסף מכשיר' -> Android -> 'צור קוד חיבור'..."
+cdp_wait_and_click "הוסף מכשיר" "Add device" 12 || true
+sleep 2
+cdp_wait_and_click "Android" "אנדרואיד" 6 || true
+sleep 1
+cdp_wait_and_click "צור קוד חיבור" "Generate code" 8 || true
+sleep 4
+
+PAIR_CODE=""
+for i in 1 2 3 4 5; do
+  PAIR_CODE=$(cdp_read_pairing_code)
+  if [ -n "$PAIR_CODE" ]; then break; fi
+  sleep 2
+done
 log "READ REAL PAIRING CODE DIRECTLY FROM LIVE CHROME DASHBOARD: ${PAIR_CODE:-NONE}"
 sleep 3
 
@@ -309,15 +329,13 @@ fi
 # ==============================================================================
 rotate_segment
 
-log "STEP 8: Switching to Chrome Web Dashboard -> Selecting our new Android device & Toggling TikTok ON..."
+log "STEP 8: Switching to Chrome Web Dashboard -> Toggling TikTok ON (Blocked) & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
-sleep 6
-# Select the newly paired Android device (usually last in device strip or already active)
-cdp_click_text "שמור וסנכרן" >/dev/null 2>&1 || true
-cdp_click_text "טיקטוק" || cdp_click_text "TikTok" || true
-sleep 2
-cdp_click_text "שמור וסנכרן" || cdp_click_text "Save & Sync" || true
 sleep 5
+cdp_wait_and_click "טיקטוק" "TikTok" 12 || true
+sleep 2
+cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
+sleep 4
 
 log "STEP 9: Opening Shomer+ & tapping Sync -> then opening tiktok.com in Chrome (MUST BE BLOCKED)..."
 adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
@@ -329,11 +347,11 @@ sleep 8
 
 log "STEP 10: Switching back to Web Dashboard -> Toggling TikTok OFF (Unblocked!) & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
-sleep 6
-cdp_click_text "טיקטוק" || cdp_click_text "TikTok" || true
-sleep 2
-cdp_click_text "שמור וסנכרן" || cdp_click_text "Save & Sync" || true
 sleep 5
+cdp_wait_and_click "טיקטוק" "TikTok" 12 || true
+sleep 2
+cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
+sleep 4
 
 log "STEP 11: Syncing Shomer+ -> then opening tiktok.com in Chrome (MUST NOW OPEN!)..."
 adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
