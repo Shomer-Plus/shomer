@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 25,
-  minRequiredVersionCode: 24,
-  latestVersionName: "0.5.0",
+  latestVersionCode: 26,
+  minRequiredVersionCode: 25,
+  latestVersionName: "0.5.1",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "חסימת אפליקציות ברמת מערכת (YouTube, Chrome, TikTok, AI), חסימת טאבים בגוגל (תמונות, סרטונים, חדשות, מצב AI), והרחבת חסימת וידאו ו-AI.",
+    "עיצוב מחדש של כל המודלים (בקשת פתיחה, החלפת מצב, איפוס) וכפתורי הפעולה המהירים + בדיקת עדכון אוטומטית בכל סנכרון.",
   releaseNotesEn:
-    "App-level blocking (YouTube, Chrome, TikTok, AI apps), Google Search Tab Guard (Images, Videos, News, AI Mode), and expanded video/AI/news coverage.",
+    "Redesigned all Android modals (unlock request, mode switch, reset) and flat action pills + automatic update check on manual sync.",
 };
 
 export function evaluateClientUpdate(

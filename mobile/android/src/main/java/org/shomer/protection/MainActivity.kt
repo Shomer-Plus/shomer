@@ -819,26 +819,36 @@ class MainActivity : AppCompatActivity() {
         statsRow.addView(makeStatTile(activeRules.toString(), t("חוקים פעילים", "Active Rules"), accent = false, addEndMargin = false))
         rootContainer.addView(statsRow)
 
-        // 4. Clean 2-Button Quick Actions Row (Sync Now | Request Unlock)
+        // 4. Sleek, Flat 2-Column Quick Action Pills (matching Stat Tiles & Web Dashboard — ZERO stock Android Button shadow!)
         val quickRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = dir
         }
-        val syncBtn = makeSecondaryButton(t("סנכרן עכשיו", "Sync Now"), p) {
-            syncPolicy(silent = false)
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(10)
+        fun makeActionPill(label: String, addEndMargin: Boolean, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (addEndMargin) marginEnd = dp(10)
+                }
+                setOnClickListener { onClick() }
             }
         }
-        val unlockBtn = makeSecondaryButton(t("בקשת פתיחה", "Request Unlock"), p) {
+        val syncBtn = makeActionPill(t("סנכרן עכשיו", "Sync Now"), addEndMargin = true) {
+            syncPolicy(silent = false)
+            checkForAppUpdates(forceShow = true)
+        }
+        val unlockBtn = makeActionPill(t("בקשת פתיחה", "Request Unlock"), addEndMargin = false) {
             showUnlockRequestDialog()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         quickRow.addView(syncBtn)
         quickRow.addView(unlockBtn)
-        rootContainer.addView(quickRow, lpWithBottomMargin(18))
+        rootContainer.addView(quickRow, lpWithBottomMargin(16))
 
         if (BuildConfig.HAS_CHANNEL_GUARD) {
             val channelGuardActive = isChannelGuardServiceEnabled()
@@ -941,17 +951,15 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(msg)
-            .setPositiveButton(
-                if (targetMode == "cloud_zero_log_doh") t("הפעל ענן ללא לוגים", "Enable Cloud DoH")
-                else t("עבור לסינון מקומי", "Use Local Filter"),
-            ) { _, _ ->
-                applyFilteringModePatch(targetMode)
-            }
-            .setNegativeButton(t("ביטול", "Cancel"), null)
-            .show()
+        ShomerStatusModal.showConfirm(
+            activity = this,
+            isHe = isHe,
+            symbol = "⇄",
+            title = title,
+            subtitle = msg,
+            confirmLabel = if (targetMode == "cloud_zero_log_doh") t("הפעל ענן ללא לוגים", "Enable Cloud DoH") else t("עבור לסינון מקומי", "Use Local Filter"),
+            onConfirm = { applyFilteringModePatch(targetMode) },
+        )
     }
 
     private fun applyFilteringModePatch(targetMode: String) {
@@ -1023,7 +1031,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkForAppUpdates() {
+    private fun checkForAppUpdates(forceShow: Boolean = false) {
         val server = prefs.serverUrl
         updateExecutor.execute {
             try {
@@ -1041,7 +1049,7 @@ class MainActivity : AppCompatActivity() {
                         updateModal = null
                     } else {
                         val isMandatory = decision.status == AppUpdateEvaluator.Status.MANDATORY_UPDATE
-                        val shouldShow = isMandatory || dismissedOptionalUpdateCode != decision.latestVersionCode
+                        val shouldShow = forceShow || isMandatory || dismissedOptionalUpdateCode != decision.latestVersionCode
                         if (shouldShow && updateModal?.isShowing != true && !isFinishing) {
                             updateModal = InAppUpdateModal(
                                 activity = this,
@@ -1316,20 +1324,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUnlockRequestDialog() {
-        val input = EditText(this).apply {
-            hint = t("לדוגמה: צריך לפתוח אתר לעבודה", "e.g. Need work website unblocked")
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-        }
-        AlertDialog.Builder(this)
-            .setTitle(t("בקשת פתיחה / אישור", "Request Unlock"))
-            .setMessage(t("הבקשה תישלח ישירות ללוח הבקרה של מנהל החשבון.", "This request will appear in your guardian's Dashboard."))
-            .setView(input)
-            .setPositiveButton(t("שלח בקשה", "Submit")) { _, _ ->
-                val reason = input.text.toString().trim().ifBlank { t("בקשת פתיחה", "Policy change request") }
+        ShomerStatusModal.showInput(
+            activity = this,
+            isHe = isHe,
+            symbol = "?",
+            title = t("בקשת פתיחה / אישור", "Request Unlock"),
+            subtitle = t(
+                "הבקשה תישלח ישירות ללוח הבקרה של מנהל החשבון לאישור מהיר.",
+                "Your request will appear immediately in your guardian's web dashboard.",
+            ),
+            hint = t("לדוגמה: צריך לפתוח אתר לעבודה", "e.g. Need work website unblocked"),
+            confirmLabel = t("שלח בקשה", "Submit Request"),
+            onSubmit = { raw ->
+                val reason = raw.ifBlank { t("בקשת פתיחה", "Policy change request") }
                 submitUnlockRequest(reason)
-            }
-            .setNegativeButton(t("ביטול", "Cancel"), null)
-            .show()
+            },
+        )
     }
 
     private fun submitUnlockRequest(reason: String) {
@@ -1345,12 +1355,27 @@ class MainActivity : AppCompatActivity() {
                 prefs.latestRequestReason = created.reason
                 mainHandler.post {
                     isBusy = false
-                    renderScreen(t("הבקשה נשלחה בהצלחה למנהל החשבון", "Unlock request sent to guardian"))
+                    renderScreen()
+                    ShomerStatusModal.show(
+                        activity = this,
+                        isHe = isHe,
+                        title = t("הבקשה נשלחה בהצלחה", "Request Sent"),
+                        subtitle = t(
+                            "הבקשה ממתינה כעת לאישור בלוח הבקרה של מנהל החשבון.",
+                            "Your request is now waiting for approval in the web dashboard.",
+                        ),
+                    )
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
-                    showBanner(t("שליחת הבקשה נכשלה", "Failed to submit request"), isError = true)
+                    ShomerStatusModal.show(
+                        activity = this,
+                        isHe = isHe,
+                        title = t("שליחת הבקשה נכשלה", "Request Failed"),
+                        subtitle = t("בדוק את החיבור לאינטרנט ונסה שוב.", "Check your connection and try again."),
+                        isError = true,
+                    )
                 }
             }
         }
@@ -1358,34 +1383,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDisconnectAndReset() {
         if (prefs.lockMode != "unlocked" && prefs.latestRequestStatus != "approved") {
-            AlertDialog.Builder(this)
-                .setTitle(t("המכשיר נעול", "Device Locked"))
-                .setMessage(
-                    t(
-                        "מכשיר זה מוגן בנעילת שותף (${prefs.lockMode}). כדי לנתק או להסיר הגנה, שלח בקשת פתיחה למנהל החשבון או שחרר את הנעילה מהאתר.",
-                        "This device is protected by Guardian Lock. Submit an unlock request or disable lock from the web dashboard first.",
-                    ),
-                )
-                .setPositiveButton(t("שלח בקשת פתיחה", "Request Unlock")) { _, _ ->
-                    showUnlockRequestDialog()
-                }
-                .setNegativeButton(t("סגור", "Close"), null)
-                .show()
+            ShomerStatusModal.showConfirm(
+                activity = this,
+                isHe = isHe,
+                symbol = "!",
+                title = t("המכשיר נעול", "Device Locked"),
+                subtitle = t(
+                    "מכשיר זה מוגן בנעילת שותף. כדי לנתק או להסיר הגנה, שלח בקשת פתיחה למנהל החשבון או שחרר את הנעילה מהאתר.",
+                    "This device is protected by Guardian Lock. Submit an unlock request or disable lock from the web dashboard first.",
+                ),
+                confirmLabel = t("שלח בקשת פתיחה", "Request Unlock"),
+                cancelLabel = t("סגור", "Close"),
+                isDanger = true,
+                onConfirm = { showUnlockRequestDialog() },
+            )
             return
         }
 
-        AlertDialog.Builder(this)
-            .setTitle(t("ניתוק ואיפוס חירום", "Emergency Reset"))
-            .setMessage(t("פעולה זו תנתק את המכשיר מהחשבון ותפסיק את ההגנה המקומית.", "This disconnects the device and stops local protection."))
-            .setPositiveButton(t("נתק ואפס", "Reset")) { _, _ ->
+        ShomerStatusModal.showConfirm(
+            activity = this,
+            isHe = isHe,
+            symbol = "!",
+            title = t("ניתוק ואיפוס חירום", "Emergency Reset"),
+            subtitle = t(
+                "פעולה זו תנתק את המכשיר מהחשבון ותפסיק את ההגנה המקומית.",
+                "This disconnects the device and stops local protection.",
+            ),
+            confirmLabel = t("נתק ואפס", "Reset Device"),
+            isDanger = true,
+            onConfirm = {
                 mainHandler.removeCallbacks(periodicSyncRunnable)
                 DeviceOwnerHardening.clearHardening(this)
                 stopSafeProtectionService()
                 prefs.clearPairing()
                 renderScreen(t("המכשיר נותק והשירות אופס בהצלחה", "Disconnected & reset successfully"))
-            }
-            .setNegativeButton(t("ביטול", "Cancel"), null)
-            .show()
+            },
+        )
     }
 
     private fun hasConflictingPrivateDns(): Boolean {

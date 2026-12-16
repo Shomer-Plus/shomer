@@ -1,0 +1,3 @@
+- Redesigned Unlock Request, Filtering Mode, and Emergency Reset dialogs into sleek centered Shomer+ modals matching the Update Modal 1:1.
+- Replaced stock Android action buttons (Sync Now / Request Unlock) with flat, crisp rounded pills matching the dashboard aesthetic.
+- Manual Sync Now also checks for app updates immediately so updates are never missed.
