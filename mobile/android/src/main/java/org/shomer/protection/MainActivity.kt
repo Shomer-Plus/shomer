@@ -855,7 +855,22 @@ class MainActivity : AppCompatActivity() {
         unlockBtnView = unlockBtn
         quickRow.addView(syncBtn)
         quickRow.addView(unlockBtn)
-        rootContainer.addView(quickRow, lpWithBottomMargin(16))
+        rootContainer.addView(quickRow, lpWithBottomMargin(12))
+
+        // 4b. Built-in Pre-Render DOM-Sanitizing Clean Browser (Zero Flash, Zero Base64, Zero Sponsored)
+        val cleanBrowserBtn = TextView(this).apply {
+            text = t("פתח דפדפן שומר+ נקי (סינון DOM לפני רינדור)", "Open Shomer+ Clean Browser (Pre-Render DOM)")
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.brand)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = roundedRect(fillColor = p.brandSoft, strokeColor = p.brand, radiusDp = 16)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, ShomerBrowserActivity::class.java))
+            }
+        }
+        rootContainer.addView(cleanBrowserBtn, lpWithBottomMargin(16))
 
         if (BuildConfig.HAS_CHANNEL_GUARD) {
             val channelGuardActive = isChannelGuardServiceEnabled()

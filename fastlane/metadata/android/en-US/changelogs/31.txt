@@ -1,0 +1,2 @@
+- ADR-0025 Built-in Shomer+ Clean Browser (ShomerBrowserActivity) with Pre-Render HTML & DOM Sanitization: strips data:image;base64 thumbnails, <img>/<video>/video iframes, Sponsored cards ("ממומן" / "Sponsored", #tads, .pla-unit), and Google Images/Videos/Shopping/News/AI Mode tabs BEFORE WebView parses a single DOM node (0ms flash, zero root, zero certificates).
+- Can be set as Android Default Browser (ACTION_VIEW http/https) while blocking Chrome from the Dashboard.
