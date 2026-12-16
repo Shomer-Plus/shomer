@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 31,
-  minRequiredVersionCode: 30,
-  latestVersionName: "0.8.0",
+  latestVersionCode: 32,
+  minRequiredVersionCode: 31,
+  latestVersionName: "0.9.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "דפדפן שומר+ נקי מובנה (ADR-0025): קורא ומסיר מה-DOM לפני הרינדור תמונות base64, תוצאות ממומנות («ממומן»), קרוסלות קניות וטאבים חסומים בגוגל — 0ms הבהוב!",
+    "סינון עמוק בסגנון רימון ישירות בתוך Chrome הרגיל (ADR-0026): תעודת אבטחה מקומית פרטית על המכשיר + פרוקסי מקומי שמוחק תמונות base64, תוצאות ממומנות וטאבים חסומים לפני הרינדור.",
   releaseNotesEn:
-    "Built-in Shomer+ Clean Browser (ADR-0025): strips base64 images, Sponsored results, Shopping carousels & blocked Google tabs from HTML/DOM BEFORE render — 0ms flash!",
+    "Rimon-style Zero-Flash filtering directly inside normal Chrome (ADR-0026): private per-device Local CA + embedded on-device HTTPS proxy stripping base64 images, Sponsored cards & blocked tabs before paint.",
 };
 
 export function evaluateClientUpdate(

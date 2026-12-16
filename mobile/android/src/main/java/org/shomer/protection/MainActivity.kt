@@ -42,6 +42,7 @@ import org.json.JSONObject
 import org.shomer.android.AppUpdateEvaluator
 import org.shomer.android.ChannelGuardService
 import org.shomer.android.DeviceOwnerHardening
+import org.shomer.android.LocalCaManager
 import org.shomer.android.ShomerVpnService
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -857,20 +858,44 @@ class MainActivity : AppCompatActivity() {
         quickRow.addView(unlockBtn)
         rootContainer.addView(quickRow, lpWithBottomMargin(12))
 
-        // 4b. Built-in Pre-Render DOM-Sanitizing Clean Browser (Zero Flash, Zero Base64, Zero Sponsored)
-        val cleanBrowserBtn = TextView(this).apply {
-            text = t("פתח דפדפן שומר+ נקי (סינון DOM לפני רינדור)", "Open Shomer+ Clean Browser (Pre-Render DOM)")
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(p.brand)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = roundedRect(fillColor = p.brandSoft, strokeColor = p.brand, radiusDp = 16)
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, ShomerBrowserActivity::class.java))
+        // 4b. Rimon-Style Local CA Certificate Setup for Zero-Flash Pre-Render Chrome Filtering (ADR-0026)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+            val caInstalled = caMgr.isInstalledInAndroidTrustStore()
+            val caPill = TextView(this).apply {
+                text = if (caInstalled) {
+                    t("סינון עמוק בתוך Chrome (ללא הבהוב) פעיל ✓", "Deep Pre-Render Chrome Filter Active ✓")
+                } else {
+                    t("התקן תעודת אבטחה מקומית לסינון עמוק ב-Chrome", "Install Local CA for Zero-Flash Chrome Filter")
+                }
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (caInstalled) p.brand else p.textPrimary)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                background = roundedRect(
+                    fillColor = if (caInstalled) p.brandSoft else p.card,
+                    strokeColor = if (caInstalled) p.brand else p.borderStrong,
+                    radiusDp = 16,
+                )
+                setOnClickListener {
+                    if (caInstalled) {
+                        ShomerStatusModal.show(
+                            activity = this@MainActivity,
+                            isHe = isHe,
+                            title = t("סינון עמוק ב-Chrome פעיל", "Deep Chrome Filter Active"),
+                            subtitle = t(
+                                "תעודת האבטחה המקומית מותקנת — תמונות base64, תוצאות ממומנות וטאבים חסומים נמחקים בתוך Chrome הרגיל לפני הרינדור.",
+                                "Local CA is installed — base64 images, Sponsored ads, and blocked tabs are stripped inside normal Chrome before paint.",
+                            ),
+                        )
+                    } else {
+                        launchLocalCaInstall(caMgr)
+                    }
+                }
             }
+            rootContainer.addView(caPill, lpWithBottomMargin(14))
         }
-        rootContainer.addView(cleanBrowserBtn, lpWithBottomMargin(16))
 
         if (BuildConfig.HAS_CHANNEL_GUARD) {
             val channelGuardActive = isChannelGuardServiceEnabled()
@@ -1320,6 +1345,44 @@ class MainActivity : AppCompatActivity() {
                     isBusy = false
                     renderScreen(
                         statusMessage = t("שגיאת רשת — נסה שוב", "Network error — please retry"),
+                        isError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun launchLocalCaInstall(caMgr: LocalCaManager) {
+        ioExecutor.execute {
+            try {
+                val cert = caMgr.ensureInitialized()
+                val certBytes = cert.encoded
+                mainHandler.post {
+                    try {
+                        val installIntent = android.security.KeyChain.createInstallIntent().apply {
+                            putExtra(android.security.KeyChain.EXTRA_CERTIFICATE, certBytes)
+                            putExtra(android.security.KeyChain.EXTRA_NAME, "Shomer+ Local CA")
+                        }
+                        startActivity(installIntent)
+                    } catch (_: Exception) {
+                        ShomerStatusModal.show(
+                            activity = this,
+                            isHe = isHe,
+                            title = t("התקנת תעודת אבטחה", "Install Security Certificate"),
+                            subtitle = t(
+                                "פתח הגדרות ← אבטחה ← הצפנה ואישורים ← התקן אישור CA ובחר את תעודת שומר+.",
+                                "Open Settings -> Security -> Encryption & credentials -> Install CA certificate.",
+                            ),
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    ShomerStatusModal.show(
+                        activity = this,
+                        isHe = isHe,
+                        title = t("שגיאה ביצירת התעודה", "Certificate Error"),
+                        subtitle = t("נסה שוב בעוד רגע.", "Please try again."),
                         isError = true,
                     )
                 }

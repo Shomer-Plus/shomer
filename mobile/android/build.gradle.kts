@@ -11,8 +11,8 @@ android {
         applicationId = "org.shomer.protection"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.8.0"
+        versionCode = 32
+        versionName = "0.9.0"
     }
 
     flavorDimensions += "distribution"
@@ -70,5 +70,6 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.79")
     testImplementation("junit:junit:4.13.2")
 }

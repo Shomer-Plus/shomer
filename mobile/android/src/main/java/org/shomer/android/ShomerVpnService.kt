@@ -112,6 +112,10 @@ class ShomerVpnService : VpnService() {
     private var readerThread: Thread? = null
     private var workerPool: ExecutorService? = null
     private var syncScheduler: ScheduledExecutorService? = null
+    private var localProxy: LocalFilteringProxy? = null
+    private val localCaManager: LocalCaManager by lazy {
+        LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+    }
 
     @Volatile
     private var blockedDomains: Set<String> = emptySet()
@@ -378,9 +382,12 @@ class ShomerVpnService : VpnService() {
         val newCustomProxyUrl = prefs.customProxyUrl
         val newVersion = prefs.policyVersion
 
+        val localCaReady = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && localCaManager.isInstalledInAndroidTrustStore()
+        val localProxyRunning = localProxy?.isRunning == true
         val tunConfigChanged =
             (filteringMode == "cloud_deep_proxy") != (newFilteringMode == "cloud_deep_proxy") ||
-                (newFilteringMode == "cloud_deep_proxy" && customProxyUrl != newCustomProxyUrl)
+                (newFilteringMode == "cloud_deep_proxy" && customProxyUrl != newCustomProxyUrl) ||
+                (newFilteringMode != "cloud_deep_proxy" && localCaReady != localProxyRunning)
 
         blockedDomains = newBlocked
         activeBlockedDomainCount = newBlocked.size
@@ -448,7 +455,7 @@ class ShomerVpnService : VpnService() {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
-                // ADR-0024: Wire Android 10+ HTTP Proxy directly when user enabled Slice 3 Deep Proxy
+                // ADR-0024 / ADR-0026: Wire Android 10+ HTTP Proxy into normal Chrome automatically
                 if (filteringMode == "cloud_deep_proxy" && customProxyUrl.isNotBlank()) {
                     try {
                         val parsedUri = Uri.parse(customProxyUrl)
@@ -456,10 +463,21 @@ class ShomerVpnService : VpnService() {
                         val proxyPort = if (parsedUri.port > 0) parsedUri.port else 8080
                         if (!proxyHost.isNullOrBlank()) {
                             builder.setHttpProxy(ProxyInfo.buildDirectProxy(proxyHost, proxyPort))
-                            Log.i(TAG, "Wired Android 10+ Deep Proxy: $proxyHost:$proxyPort")
+                            Log.i(TAG, "Wired Android 10+ Remote Deep Proxy: $proxyHost:$proxyPort")
                         }
                     } catch (e: Exception) {
                         Log.w(TAG, "Skipping invalid customProxyUrl: ${e.message}")
+                    }
+                } else if (localCaManager.isInstalledInAndroidTrustStore()) {
+                    ensureLocalProxyStarted()
+                    if (localProxy?.isRunning == true) {
+                        builder.setHttpProxy(
+                            ProxyInfo.buildDirectProxy(
+                                LocalFilteringProxy.PROXY_HOST,
+                                LocalFilteringProxy.PROXY_PORT,
+                            ),
+                        )
+                        Log.i(TAG, "Wired Rimon-style On-Device Local HTTPS Proxy (127.0.0.1:${LocalFilteringProxy.PROXY_PORT})")
                     }
                 }
             }
@@ -665,10 +683,42 @@ class ShomerVpnService : VpnService() {
         }
     }
 
+    private fun ensureLocalProxyStarted() {
+        if (localProxy?.isRunning == true) return
+        val proxy = LocalFilteringProxy(
+            caManager = localCaManager,
+            configProvider = {
+                val p = ShomerPrefs(this)
+                val lvl = p.policyLevel.lowercase()
+                val isStrictOrKosher = lvl == "kosher" || lvl == "strict"
+                HtmlDomSanitizer.Config(
+                    blockImages = p.blockGoogleImages || isStrictOrKosher,
+                    blockVideos = p.blockGoogleVideos || isStrictOrKosher,
+                    blockNews = p.blockGoogleNews || lvl == "kosher",
+                    blockAiMode = p.blockGoogleAiMode || isStrictOrKosher,
+                    blockShopping = p.blockGoogleShopping,
+                    blockAds = enforceSafeSearch || lvl != "custom",
+                    allowlistOnly = allowlistOnly,
+                    blockedDomains = blockedDomains,
+                    allowedDomains = allowedDomains,
+                    criticalServerHost = criticalServerHost,
+                )
+            },
+            isCaTrustedProvider = { localCaManager.isInstalledInAndroidTrustStore() },
+            isHebrewProvider = { ShomerPrefs(this).isHebrew },
+            onBlockedEvent = { pendingBlockedDelta.incrementAndGet() },
+        )
+        if (proxy.start()) {
+            localProxy = proxy
+        }
+    }
+
     private fun teardownVpn() {
         running.set(false)
         isVpnActive = false
         vpnSessionId.incrementAndGet()
+        try { localProxy?.stop() } catch (_: Exception) {}
+        localProxy = null
         try { vpnInterface?.close() } catch (_: Exception) {}
         vpnInterface = null
         try { workerPool?.shutdownNow() } catch (_: Exception) {}

@@ -35,20 +35,6 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop" />
 
-        <activity
-            android:name=".ShomerBrowserActivity"
-            android:exported="true"
-            android:label="Shomer+ Browser"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-            </intent-filter>
-        </activity>
-
         <receiver
             android:name=".UpdateInstallReceiver"
             android:exported="false" />
