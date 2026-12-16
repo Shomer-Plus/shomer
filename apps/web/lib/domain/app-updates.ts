@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 21,
-  minRequiredVersionCode: 20,
-  latestVersionName: "0.3.1",
+  latestVersionCode: 22,
+  minRequiredVersionCode: 21,
+  latestVersionName: "0.3.2",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "מודאל סנכרון נקי כמו מודאל העדכון, והחלפת הפסים המשעממים באריחי סטטיסטיקה ופעולות מעוצבים.",
+    "מעבר למנוע PackageInstaller.Session הרשמי של אנדרואיד (כמו F-Droid) להתקנת עדכונים מיידית תוך שניות.",
   releaseNotesEn:
-    "Added sleek centered sync confirmation modal and replaced divider rows with modern 2-column stat tiles and clean action pills.",
+    "Switched in-app updater to Android's native PackageInstaller.Session API (F-Droid architecture) for instant 2-second updates.",
 };
 
 export function evaluateClientUpdate(

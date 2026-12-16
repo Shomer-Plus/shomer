@@ -30,6 +30,10 @@
         </activity>
 
         <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="org.shomer.android.ShomerBootReceiver"
             android:exported="true">
             <intent-filter>
