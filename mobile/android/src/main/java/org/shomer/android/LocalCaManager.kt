@@ -37,7 +37,7 @@ class LocalCaManager(private val storageDir: File) {
 
     companion object {
         private const val CA_ALIAS = "shomer-local-ca"
-        private const val CA_SUBJECT = "CN=Shomer+ Local Protection CA, O=Shomer+ Open Source"
+        private const val CA_SUBJECT = "CN=Shomer Plus Local Protection CA, O=Shomer Plus Open Source"
         private const val KEYSTORE_FILE = "shomer-local-ca.p12"
         private const val PUBLIC_CERT_FILE = "ShomerLocalCA.crt"
         private val STORE_PASS = "shomer-local-ca-store".toCharArray()
@@ -163,7 +163,7 @@ class LocalCaManager(private val storageDir: File) {
         val notBefore = Date(now - 24L * 60 * 60 * 1000)
         val notAfter = Date(now + 365L * 24 * 60 * 60 * 1000)
         val issuer = X500Name(CA_SUBJECT)
-        val subject = X500Name("CN=$host, O=Shomer+ Local")
+        val subject = X500Name("CN=$host, O=Shomer Plus Local")
         val serial = BigInteger(128, random).abs()
 
         val builder = JcaX509v3CertificateBuilder(
