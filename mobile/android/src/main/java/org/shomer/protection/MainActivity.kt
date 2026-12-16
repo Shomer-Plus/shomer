@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootContainer: LinearLayout
     private var statusBanner: TextView? = null
     private var isBusy: Boolean = false
-    private var pairingTab: Int = 0 // 0 = Pairing Code, 1 = Account Sign In
+    private var pairingTab: Int = 1 // 1 = Account Sign In (default, matches Web), 0 = Pairing Code
     private var showAdvancedServer: Boolean = false
     private var showMoreOptions: Boolean = false
     private var pendingUpdate: AppUpdateEvaluator.Decision? = null
@@ -393,122 +393,145 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderPairingScreen(p: Palette) {
-        // Editorial Headline
-        rootContainer.addView(
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+
+        // Centered Calm Brand Emblem + Editorial Headline (ZERO outer card box — matches Web login!)
+        val headerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutDirection = dir
+            setPadding(dp(4), dp(14), dp(4), dp(22))
+        }
+        val shieldCircle = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(p.brandSoft)
+            setStroke(dp(1), p.brand)
+        }
+        headerBox.addView(
             TextView(this).apply {
-                text = t("חיבור המכשיר להגנה", "Connect this device")
-                textSize = 22f
+                text = "+"
+                textSize = 28f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.brand)
+                gravity = Gravity.CENTER
+                background = shieldCircle
+                layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply {
+                    bottomMargin = dp(14)
+                }
+            },
+        )
+        headerBox.addView(
+            TextView(this).apply {
+                text = t("התחברות לשומר+", "Sign in to Shomer+")
+                textSize = 24f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(p.textPrimary)
+                gravity = Gravity.CENTER
             },
-            lpWithBottomMargin(6),
         )
-        rootContainer.addView(
+        headerBox.addView(
             TextView(this).apply {
                 text = t(
-                    "חבר את הטלפון לחשבון שלך כדי להפעיל סינון מקומי, חסימת ערוצי וואטסאפ וסנכרון אוטומטי.",
-                    "Pair this phone to your account for on-device filtering, WhatsApp Channel Guard, and automatic sync.",
+                    "חבר את הטלפון לחשבון שלך והגנת התוכן תסונכרן אוטומטית מהאתר.",
+                    "Connect this device to your account — rules sync automatically from the web.",
                 )
                 textSize = 13.5f
                 setTextColor(p.textMuted)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(6), dp(10), 0)
             },
-            lpWithBottomMargin(18),
         )
+        rootContainer.addView(headerBox)
 
-        // Segmented Pill Switcher: Pairing Code | Account Login
-        val segContainer = LinearLayout(this).apply {
+        // Minimalist Underlined Tab Bar (matches Web Dashboard rail — zero clunky pill boxes)
+        val tabRail = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = roundedRect(fillColor = p.cardSubtle, strokeColor = p.border, radiusDp = 14)
+            layoutDirection = dir
         }
-        fun makeSegTab(label: String, idx: Int): TextView = TextView(this).apply {
-            text = label
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTypeface(typeface, if (pairingTab == idx) Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (pairingTab == idx) p.textPrimary else p.textMuted)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = if (pairingTab == idx) {
-                roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 10)
-            } else {
-                null
-            }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener {
-                pairingTab = idx
-                renderScreen()
-            }
-        }
-        segContainer.addView(makeSegTab(t("קוד חיבור", "Pairing Code"), 0))
-        segContainer.addView(makeSegTab(t("כניסה לחשבון", "Account Sign In"), 1))
-        rootContainer.addView(segContainer, lpWithBottomMargin(16))
-
-        // Main Pairing Card
-        val mainCard = makeCard(p)
-        var serverInputRef: EditText? = null
-
-        if (pairingTab == 0) {
-            mainCard.addView(sectionTitle(t("הזן קוד חיבור מהדשבורד", "Enter pairing code"), p))
-            mainCard.addView(
-                TextView(this).apply {
-                    text = t(
-                        "צור קוד חיבור בלוח הבקרה באתר (לדוגמה: SHMR-7K4P) והזן אותו כאן.",
-                        "Generate a pairing code in the web dashboard (e.g. SHMR-7K4P) and enter it below.",
-                    )
-                    textSize = 13f
-                    setTextColor(p.textMuted)
-                    setPadding(0, 0, 0, dp(12))
-                },
-            )
-            val codeInput = makeInput(
-                p = p,
-                hint = "SHMR-XXXX",
-                initialText = "",
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
-            )
-            mainCard.addView(codeInput, lpWithBottomMargin(14))
-
-            mainCard.addView(
-                makePrimaryButton(t("חבר והפעל הגנה", "Pair & Activate"), p) {
-                    val server = serverInputRef?.text?.toString()?.trim().orEmpty().ifBlank { prefs.serverUrl }
-                    val code = codeInput.text.toString().trim()
-                    if (code.isEmpty()) {
-                        showBanner(t("נא להזין קוד חיבור תקין", "Please enter a pairing code"), isError = true)
-                        return@makePrimaryButton
+        fun makeUnderlineTab(label: String, idx: Int): LinearLayout {
+            val active = pairingTab == idx
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    if (pairingTab != idx) {
+                        pairingTab = idx
+                        renderScreen()
                     }
-                    performPairWithCode(server, code)
-                },
-            )
-        } else {
-            mainCard.addView(sectionTitle(t("התחברות עם אימייל וסיסמה", "Sign in with email & password"), p))
+                }
+                addView(
+                    TextView(this@MainActivity).apply {
+                        text = label
+                        textSize = 14f
+                        setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(if (active) p.textPrimary else p.textDim)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(8), dp(10), dp(8), dp(10))
+                    },
+                )
+                addView(
+                    View(this@MainActivity).apply {
+                        setBackgroundColor(if (active) p.brand else p.border)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(if (active) 2 else 1),
+                        )
+                    },
+                )
+            }
+        }
+        tabRail.addView(makeUnderlineTab(t("כניסה לחשבון", "Account Sign In"), 1))
+        tabRail.addView(makeUnderlineTab(t("קוד חיבור", "Pairing Code"), 0))
+        rootContainer.addView(tabRail, lpWithBottomMargin(22))
+
+        fun fieldLabel(text: String): TextView = TextView(this).apply {
+            this.text = text
+            textSize = 12.5f
+            textDirection = txtDir
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textMuted)
+            setPadding(dp(2), 0, dp(2), dp(6))
+        }
+
+        // Open Flat Form (zero card border!)
+        val formBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+        }
+
+        if (pairingTab == 1) {
+            formBox.addView(fieldLabel(t("כתובת אימייל", "Email address")))
             val emailInput = makeInput(
                 p = p,
-                hint = t("אימייל (לדוגמה: name@example.com)", "Email (e.g. name@example.com)"),
+                hint = "name@example.com",
                 initialText = "",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             )
-            mainCard.addView(emailInput, lpWithBottomMargin(10))
+            formBox.addView(emailInput, lpWithBottomMargin(16))
 
+            formBox.addView(fieldLabel(t("סיסמה", "Password")))
             val passwordInput = makeInput(
                 p = p,
-                hint = t("סיסמה", "Password"),
+                hint = "••••••••",
                 initialText = "",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
             )
-            mainCard.addView(passwordInput, lpWithBottomMargin(10))
+            formBox.addView(passwordInput, lpWithBottomMargin(16))
 
+            formBox.addView(fieldLabel(t("שם המכשיר (לזיהוי באתר)", "Device name")))
             val defaultDeviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
             val deviceNameInput = makeInput(
                 p = p,
-                hint = t("שם המכשיר", "Device name"),
+                hint = t("לדוגמה: הטלפון של דניאל", "e.g. Daniel's Phone"),
                 initialText = defaultDeviceName.ifBlank { "Android" },
                 inputType = InputType.TYPE_CLASS_TEXT,
             )
-            mainCard.addView(deviceNameInput, lpWithBottomMargin(14))
+            formBox.addView(deviceNameInput, lpWithBottomMargin(22))
 
-            mainCard.addView(
-                makePrimaryButton(t("התחבר וחבר מכשיר", "Sign In & Pair"), p) {
-                    val server = serverInputRef?.text?.toString()?.trim().orEmpty().ifBlank { prefs.serverUrl }
+            formBox.addView(
+                makePrimaryButton(t("התחבר והפעל הגנה", "Sign In & Activate"), p) {
                     val email = emailInput.text.toString().trim()
                     val password = passwordInput.text.toString()
                     val devName = deviceNameInput.text.toString().trim().ifBlank { "Android" }
@@ -516,40 +539,74 @@ class MainActivity : AppCompatActivity() {
                         showBanner(t("נא להזין אימייל וסיסמה", "Email and password are required"), isError = true)
                         return@makePrimaryButton
                     }
-                    performLoginAndPair(server, email, password, devName)
+                    performLoginAndPair(prefs.serverUrl, email, password, devName)
                 },
+                lpWithBottomMargin(16),
             )
-        }
-
-        // Collapsible Advanced Server Settings (clean by default!)
-        val advToggle = TextView(this).apply {
-            text = if (showAdvancedServer) {
-                t("▲ הסתר הגדרות שרת מתקדמות", "▲ Hide advanced server settings")
-            } else {
-                t("▼ הגדרות שרת מתקדמות", "▼ Advanced server settings")
-            }
-            textSize = 12f
-            setTextColor(p.textDim)
-            setPadding(0, dp(16), 0, dp(4))
-            setOnClickListener {
-                showAdvancedServer = !showAdvancedServer
-                renderScreen()
-            }
-        }
-        mainCard.addView(advToggle)
-
-        if (showAdvancedServer) {
-            val serverUrlInput = makeInput(
+        } else {
+            formBox.addView(fieldLabel(t("קוד חיבור מהאתר", "Pairing code from dashboard")))
+            val codeInput = makeInput(
                 p = p,
-                hint = ShomerPrefs.DEFAULT_SERVER_URL,
-                initialText = prefs.serverUrl,
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+                hint = "SHMR-XXXX",
+                initialText = "",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
             )
-            serverInputRef = serverUrlInput
-            mainCard.addView(serverUrlInput, lpWithTopMargin(8))
+            formBox.addView(codeInput, lpWithBottomMargin(8))
+
+            formBox.addView(
+                TextView(this).apply {
+                    text = t(
+                        "באתר לחץ על «הוסף מכשיר» כדי לקבל קוד חד-פעמי בן 4 תווים.",
+                        "In the web dashboard, click 'Add Device' to generate a 4-character pairing code.",
+                    )
+                    textSize = 12f
+                    textDirection = txtDir
+                    setTextColor(p.textDim)
+                },
+                lpWithBottomMargin(20),
+            )
+
+            formBox.addView(
+                makePrimaryButton(t("חבר והפעל הגנה", "Pair & Activate"), p) {
+                    val code = codeInput.text.toString().trim()
+                    if (code.isEmpty()) {
+                        showBanner(t("נא להזין קוד חיבור תקין", "Please enter a pairing code"), isError = true)
+                        return@makePrimaryButton
+                    }
+                    performPairWithCode(prefs.serverUrl, code)
+                },
+                lpWithBottomMargin(16),
+            )
         }
 
-        rootContainer.addView(mainCard, lpWithBottomMargin(16))
+        // Clean Web Signup Link
+        formBox.addView(
+            TextView(this).apply {
+                text = t("אין לך עדיין חשבון? פתח חשבון חינם באתר ←", "New here? Create a free account on the web →")
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.brand)
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+                setOnClickListener { openWebDashboard() }
+            },
+        )
+
+        // Discreet Footer
+        formBox.addView(
+            TextView(this).apply {
+                text = t(
+                    "שומר+ v${BuildConfig.VERSION_NAME} · קוד פתוח ובחינם לתמיד",
+                    "Shomer+ v${BuildConfig.VERSION_NAME} · Free & open source",
+                )
+                textSize = 11f
+                setTextColor(p.textDim)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(16), 0, dp(8))
+            },
+        )
+
+        rootContainer.addView(formBox)
     }
 
     private fun renderDashboard(p: Palette) {

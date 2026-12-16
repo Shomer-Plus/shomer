@@ -1,0 +1,2 @@
+Shomer+ v0.2.2 — Clean Flat Mobile Login Screen
+- Redesigned Android sign-in & pairing screen to match the clean Web login aesthetic (flat canvas, zero card clutter, underlined tab rail, labeled spacious inputs, defaults to Account Sign In)
