@@ -172,13 +172,10 @@ adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
 adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_prefs.xml shared_prefs/shomer_protection_prefs.xml"
 adb shell "rm -f /data/local/tmp/shomer_prefs.xml"
 
-# Relaunch MainActivity FIRST, THEN cleanly bind AccessibilityService (never before force-stop!)
+# Relaunch MainActivity cleanly (enable AccessibilityService AFTER VPN tap so uiautomator dump never conflicts!)
 adb shell am force-stop org.shomer.protection
 adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$LOG"
-sleep 2
-adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
-adb shell settings put secure accessibility_enabled 1
-sleep 3
+sleep 4
 
 # 4. ACTIVATE LOCAL VPN PROTECTION (and VERIFY tun0 is UP!)
 log "STEP 4: Activating Local VPN Protection via real UI tap..."
@@ -197,6 +194,11 @@ if ! adb shell "ip addr show" | grep -q "tun0"; then
   fail "VPN interface tun0 is NOT active after clicking Activate Protection!"
 fi
 log "PASS: Real Shomer+ Local VPN (tun0) is ACTIVE!"
+
+# NOW bind AccessibilityService cleanly (zero uiautomator conflict, zero force-stop after!)
+adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
 
 # Verify AccessibilityService is actually running
 A11Y_DUMP=$(adb shell dumpsys accessibility | grep -i "ChannelGuardService" | head -n 3 || true)
