@@ -11,12 +11,13 @@
  * - Caps in-memory sets to stay well within Render Free 512MB RAM limits.
  */
 
-export type CommunityFeedCategory = "adult" | "gambling" | "ads_trackers";
+export type CommunityFeedCategory = "adult" | "gambling" | "ads_trackers" | "malware";
 
 const FEED_URLS: Record<CommunityFeedCategory, string> = {
   adult: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/nsfw-onlydomains.txt",
   gambling: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/gambling.mini-onlydomains.txt",
   ads_trackers: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt",
+  malware: "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif.mini-onlydomains.txt",
 };
 
 const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -33,6 +34,7 @@ const feeds: Record<CommunityFeedCategory, FeedState> = {
   adult: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
   gambling: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
   ads_trackers: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
+  malware: { domains: new Set<string>(), lastLoadedAt: 0, loading: false },
 };
 
 /**
@@ -114,7 +116,7 @@ async function refreshCategoryInBackground(category: CommunityFeedCategory): Pro
  */
 export function triggerCommunityFeedWarmup(now: number = Date.now()): void {
   if (process.env.NODE_ENV === "test") return;
-  for (const category of ["adult", "gambling", "ads_trackers"] as const) {
+  for (const category of ["adult", "gambling", "ads_trackers", "malware"] as const) {
     const state = feeds[category];
     if (!state.loading && now - state.lastLoadedAt > REFRESH_INTERVAL_MS) {
       void refreshCategoryInBackground(category);
@@ -128,7 +130,7 @@ export function triggerCommunityFeedWarmup(now: number = Date.now()): void {
  */
 export function isBlockedByCommunityFeed(
   rawDomain: string,
-  options: { adult: boolean; gambling: boolean; ads_trackers?: boolean }
+  options: { adult: boolean; gambling: boolean; ads_trackers?: boolean; malware?: boolean }
 ): boolean {
   if (options.adult && matchDomainInSet(rawDomain, feeds.adult.domains)) {
     return true;
@@ -139,6 +141,9 @@ export function isBlockedByCommunityFeed(
   if (options.ads_trackers && matchDomainInSet(rawDomain, feeds.ads_trackers.domains)) {
     return true;
   }
+  if (options.malware && matchDomainInSet(rawDomain, feeds.malware.domains)) {
+    return true;
+  }
   return false;
 }
 
@@ -147,6 +152,7 @@ export function getCommunityFeedStats(): Record<CommunityFeedCategory, number> {
     adult: feeds.adult.domains.size,
     gambling: feeds.gambling.domains.size,
     ads_trackers: feeds.ads_trackers.domains.size,
+    malware: feeds.malware.domains.size,
   };
 }
 
@@ -163,4 +169,5 @@ export function _resetCommunityFeedForTest(): void {
   feeds.adult = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
   feeds.gambling = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
   feeds.ads_trackers = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
+  feeds.malware = { domains: new Set<string>(), lastLoadedAt: 0, loading: false };
 }

@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 32,
-  minRequiredVersionCode: 31,
-  latestVersionName: "0.9.0",
+  latestVersionCode: 33,
+  minRequiredVersionCode: 32,
+  latestVersionName: "0.9.1",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "סינון עמוק בסגנון רימון ישירות בתוך Chrome הרגיל (ADR-0026): תעודת אבטחה מקומית פרטית על המכשיר + פרוקסי מקומי שמוחק תמונות base64, תוצאות ממומנות וטאבים חסומים לפני הרינדור.",
+    "שמירה כללית מלאה על כל אתר ב-Chrome (ללא תלות ב-query params) + חסימת image/* ו-video/* לפני רינדור + הגנת סייבר ופישינג (HaGeZi TIF) + עקיפה אוטומטית לבנקים ואפליקציות.",
   releaseNotesEn:
-    "Rimon-style Zero-Flash filtering directly inside normal Chrome (ADR-0026): private per-device Local CA + embedded on-device HTTPS proxy stripping base64 images, Sponsored cards & blocked tabs before paint.",
+    "Universal web-wide Chrome protection across all websites (binary image/video blocking + pre-render HTML sanitization + auto-bypass for pinned apps/banking) + HaGeZi Cyber/Phishing TIF feed.",
 };
 
 export function evaluateClientUpdate(
