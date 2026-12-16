@@ -1,0 +1,3 @@
+- App-Level Blocking (ADR-0022): intercepts blocked apps (YouTube, TikTok, Instagram, Chrome, AI assistants) instantly at launch with a calm Shomer+ blocked screen.
+- Google Search Tab Guard: blocks Images, Videos, News, and AI Mode tabs/URLs inside Chrome and Google App.
+- Expanded Video, AI Mode (Gemini/ChatGPT/Claude/Perplexity/Grok), News, and Browser catalogs.

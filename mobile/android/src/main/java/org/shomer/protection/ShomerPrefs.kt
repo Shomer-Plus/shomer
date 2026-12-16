@@ -38,6 +38,10 @@ class ShomerPrefs(context: Context) {
         private const val KEY_BATTERY_CONFIRMED = "battery_confirmed_by_user"
         private const val KEY_ALLOWLIST_ONLY = "allowlist_only"
         private const val KEY_FILTERING_MODE = "filtering_mode"
+        private const val KEY_BLOCKED_APP_PACKAGES = "blocked_app_packages"
+        private const val KEY_BLOCK_GOOGLE_VIDEOS = "block_google_videos"
+        private const val KEY_BLOCK_GOOGLE_NEWS = "block_google_news"
+        private const val KEY_BLOCK_GOOGLE_AI_MODE = "block_google_ai_mode"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -208,6 +212,30 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putString(KEY_FILTERING_MODE, value.ifBlank { "local_on_device" }).apply()
         }
 
+    var blockedAppPackages: Set<String>
+        get() = prefs.getStringSet(KEY_BLOCKED_APP_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_BLOCKED_APP_PACKAGES, value.toSet()).apply()
+        }
+
+    var blockGoogleVideos: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_GOOGLE_VIDEOS, policyLevel.equals("kosher", true) || policyLevel.equals("strict", true))
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_VIDEOS, value).apply()
+        }
+
+    var blockGoogleNews: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_GOOGLE_NEWS, policyLevel.equals("kosher", true))
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_NEWS, value).apply()
+        }
+
+    var blockGoogleAiMode: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_GOOGLE_AI_MODE, policyLevel.equals("kosher", true) || policyLevel.equals("strict", true))
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_AI_MODE, value).apply()
+        }
+
     fun incrementBlockedCount() {
         prefs.edit().putInt(KEY_BLOCKED_COUNT, blockedCount + 1).apply()
     }
@@ -255,6 +283,10 @@ class ShomerPrefs(context: Context) {
         editor.putStringSet(KEY_BLOCKED_DOMAINS, result.blockedDomains.toSet())
         editor.putStringSet(KEY_ALLOWED_DOMAINS, result.allowedDomains.toSet())
         editor.putBoolean(KEY_ALLOWLIST_ONLY, result.allowlistOnly)
+        editor.putStringSet(KEY_BLOCKED_APP_PACKAGES, result.blockedAppPackages.toSet())
+        editor.putBoolean(KEY_BLOCK_GOOGLE_VIDEOS, result.blockGoogleVideos)
+        editor.putBoolean(KEY_BLOCK_GOOGLE_NEWS, result.blockGoogleNews)
+        editor.putBoolean(KEY_BLOCK_GOOGLE_AI_MODE, result.blockGoogleAiMode)
         if (result.upstreamDns.isNotEmpty()) {
             editor.putString(KEY_UPSTREAM_DNS, result.upstreamDns.joinToString(","))
         }

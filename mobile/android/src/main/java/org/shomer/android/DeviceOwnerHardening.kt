@@ -93,6 +93,7 @@ object DeviceOwnerHardening {
         context: Context,
         level: String,
         hideAppStore: Boolean,
+        blockedAppPackages: Set<String> = emptySet(),
     ): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return false
@@ -102,14 +103,21 @@ object DeviceOwnerHardening {
         val normalizedLevel = level.lowercase()
         val hideDistractionApps = normalizedLevel == "kosher" || normalizedLevel == "strict"
 
+        val normalizedBlocked = blockedAppPackages
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() && it !in AppGuardMatcher.NEVER_BLOCK_PACKAGES }
+            .toSet()
+
         return try {
             try {
                 dpm.setApplicationHidden(admin, PLAY_STORE_PACKAGE, hideAppStore)
             } catch (_: Exception) {
             }
-            for (pkg in SOCIAL_AND_VIDEO_PACKAGES) {
+            val managed = (SOCIAL_AND_VIDEO_PACKAGES + normalizedBlocked).distinct()
+            for (pkg in managed) {
+                val shouldHide = pkg in normalizedBlocked || (hideDistractionApps && pkg in SOCIAL_AND_VIDEO_PACKAGES)
                 try {
-                    dpm.setApplicationHidden(admin, pkg, hideDistractionApps)
+                    dpm.setApplicationHidden(admin, pkg, shouldHide)
                 } catch (_: Exception) {
                 }
             }

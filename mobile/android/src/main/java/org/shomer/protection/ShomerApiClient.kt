@@ -55,6 +55,10 @@ data class PolicySyncResult(
     val allowedDomains: List<String> = emptyList(),
     val upstreamDns: List<String> = emptyList(),
     val allowlistOnly: Boolean = false,
+    val blockedAppPackages: List<String> = emptyList(),
+    val blockGoogleVideos: Boolean = false,
+    val blockGoogleNews: Boolean = false,
+    val blockGoogleAiMode: Boolean = false,
 )
 
 class ShomerApiException(
@@ -181,6 +185,11 @@ object ShomerApiClient {
         val allowedDomains = parseStringArray(dnsFilterObj?.optJSONArray("allowedDomains"))
         val upstreamDns = parseStringArray(dnsFilterObj?.optJSONArray("upstreamDns"))
         val allowlistOnly = dnsFilterObj?.optBoolean("allowlistOnly", policy.level.equals("kosher", ignoreCase = true)) ?: false
+        val blockedAppPackages = parseStringArray(response.optJSONArray("blockedAppPackages"))
+        val googleTabsObj = response.optJSONObject("googleTabGuard")
+        val blockGoogleVideos = googleTabsObj?.optBoolean("blockVideos", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
+        val blockGoogleNews = googleTabsObj?.optBoolean("blockNews", policy.level.equals("kosher", true)) ?: false
+        val blockGoogleAiMode = googleTabsObj?.optBoolean("blockAiMode", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
         return PolicySyncResult(
             deviceId = deviceId,
             policyVersion = policyVersion,
@@ -191,6 +200,10 @@ object ShomerApiClient {
             allowedDomains = allowedDomains,
             upstreamDns = upstreamDns,
             allowlistOnly = allowlistOnly,
+            blockedAppPackages = blockedAppPackages,
+            blockGoogleVideos = blockGoogleVideos,
+            blockGoogleNews = blockGoogleNews,
+            blockGoogleAiMode = blockGoogleAiMode,
         )
     }
 
