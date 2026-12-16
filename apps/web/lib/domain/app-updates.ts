@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 36,
-  minRequiredVersionCode: 35,
-  latestVersionName: "1.0.0",
+  latestVersionCode: 37,
+  minRequiredVersionCode: 36,
+  latestVersionName: "1.0.1",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 1.0.0: חסימת אפליקציות וחנויות אפליקציות (Google Play / GetApps / Galaxy Store) גם אופליין, הגנת הסרה (Device Admin) בלחיצה אחת, ומגן נגד עקיפה בהגדרות (ללא נעילת Wi-Fi/בלוטות').",
+    "גרסה 1.0.1: שלב התקנת רישיון הגנה חד-פעמי (לסינון Chrome לפני הרנדור ללא הבהוב), מחיקת AI Mode / AI Overview מה-HTML לפני הטעינה, וחסימת Google App ברמות מחמיר/כשר.",
   releaseNotesEn:
-    "v1.0.0: True offline + online app & Play Store lock (Google Play / OEM stores), 1-tap Device Admin uninstall protection, and zero-lockout Settings anti-tamper guard.",
+    "v1.0.1: One-time Protection License (CA) onboarding step for zero-flash Chrome filtering, pre-render AI Mode/Overview DOM stripping, and Google App blocking on strict/kosher.",
 };
 
 export function evaluateClientUpdate(

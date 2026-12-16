@@ -1,0 +1,4 @@
+Shomer+ v1.0.1:
+- One-time Protection License (CA) onboarding step (exports ShomerProtectionLicense.crt to Downloads on Android 10+ and opens Security Settings / KeyChain) so LocalFilteringProxy strips images, AI Mode, and Sponsored results BEFORE Chrome renders 1 pixel.
+- Pre-render AI Mode / AI Overview HTML stripping + CSP-nonce dynamic DOM cleaner injection in HtmlDomSanitizer.
+- Automatically blocks certificate-pinned Google App on strict/kosher levels so searches route through pre-render-filtered Chrome.

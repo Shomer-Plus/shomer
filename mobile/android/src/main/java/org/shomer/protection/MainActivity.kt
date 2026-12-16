@@ -670,7 +670,9 @@ class MainActivity : AppCompatActivity() {
         val vpnLive = ShomerVpnService.isVpnActive
         val batteryOk = isBatteryOptimizationIgnored()
         val privateDnsClean = !hasConflictingPrivateDns()
-        val fullyProtected = vpnLive && batteryOk && privateDnsClean
+        val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+        val caInstalled = caMgr.isInstalledInAndroidTrustStore()
+        val fullyProtected = vpnLive && batteryOk && privateDnsClean && caInstalled
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
@@ -707,7 +709,8 @@ class MainActivity : AppCompatActivity() {
                     fullyProtected -> t("המכשיר מוגן", "Device Protected")
                     !vpnLive -> t("ההגנה ממתינה להפעלה", "Protection Paused")
                     !batteryOk -> t("נדרש אישור עבודה ברקע", "Background Permission Required")
-                    else -> t("נדרש כיבוי Private DNS", "Private DNS Conflict")
+                    !privateDnsClean -> t("נדרש כיבוי Private DNS", "Private DNS Conflict")
+                    else -> t("נדרש רישיון הגנה ל-Chrome", "Protection License Required")
                 }
                 textSize = 26f
                 setTypeface(typeface, Typeface.BOLD)
@@ -802,6 +805,13 @@ class MainActivity : AppCompatActivity() {
                     },
                 )
             }
+            !caInstalled -> {
+                heroBox.addView(
+                    makePrimaryButton(t("התקן רישיון הגנה (חד-פעמי)", "Install Protection License (One-Time)"), p) {
+                        launchLocalCaInstall(caMgr)
+                    },
+                )
+            }
             else -> {
                 heroBox.addView(
                     makePrimaryButton(t("ניהול הגדרות באתר", "Manage Settings on Web"), p) {
@@ -823,10 +833,12 @@ class MainActivity : AppCompatActivity() {
                         vpnActive = vpnLive,
                         batteryUnrestricted = batteryOk,
                         privateDnsClean = privateDnsClean,
+                        caInstalled = caInstalled,
                     ),
                     onActivateVpn = { requestAndStartLocalDnsVpn() },
                     onRequestBattery = { requestIgnoreBatteryOptimizations() },
                     onOpenPrivateDns = { openPrivateDnsSettings() },
+                    onInstallCa = { launchLocalCaInstall(caMgr) },
                 ),
                 lpWithBottomMargin(18),
             )
@@ -1314,31 +1326,62 @@ class MainActivity : AppCompatActivity() {
             try {
                 val cert = caMgr.ensureInitialized()
                 val certBytes = cert.encoded
-                mainHandler.post {
+                // Export to public Downloads on Android 10+ so Android 11-15 OEM Settings pick it in 1 tap
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     try {
-                        val installIntent = android.security.KeyChain.createInstallIntent().apply {
-                            putExtra(android.security.KeyChain.EXTRA_CERTIFICATE, certBytes)
-                            putExtra(android.security.KeyChain.EXTRA_NAME, "Shomer+ Local CA")
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "ShomerProtectionLicense.crt")
+                            put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/x-x509-ca-cert")
+                            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                         }
-                        startActivity(installIntent)
+                        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            contentResolver.openOutputStream(uri)?.use { it.write(certBytes) }
+                            values.clear()
+                            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                            contentResolver.update(uri, values, null, null)
+                        }
                     } catch (_: Exception) {
-                        ShomerStatusModal.show(
-                            activity = this,
-                            isHe = isHe,
-                            title = t("התקנת תעודת אבטחה", "Install Security Certificate"),
-                            subtitle = t(
-                                "פתח הגדרות ← אבטחה ← הצפנה ואישורים ← התקן אישור CA ובחר את תעודת שומר+.",
-                                "Open Settings -> Security -> Encryption & credentials -> Install CA certificate.",
-                            ),
-                        )
                     }
+                }
+                mainHandler.post {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                        try {
+                            val installIntent = android.security.KeyChain.createInstallIntent().apply {
+                                putExtra(android.security.KeyChain.EXTRA_CERTIFICATE, certBytes)
+                                putExtra(android.security.KeyChain.EXTRA_NAME, "Shomer+ Protection License")
+                            }
+                            startActivity(installIntent)
+                            return@post
+                        } catch (_: Exception) {
+                        }
+                    }
+                    ShomerStatusModal.showConfirm(
+                        activity = this,
+                        isHe = isHe,
+                        symbol = "✓",
+                        title = t("התקנת רישיון ההגנה (פעם אחת)", "Install Protection License (Once)"),
+                        subtitle = t(
+                            "הקובץ ShomerProtectionLicense.crt נשמר בתיקיית ההורדות.\n\nבהגדרות שייפתחו כעת בחר:\nהתקנת אישור ← אישור CA ← התקן בכל זאת ← ובחר את ShomerProtectionLicense.crt.",
+                            "Saved ShomerProtectionLicense.crt to Downloads.\n\nIn Settings choose:\nInstall a certificate -> CA certificate -> Install anyway -> select ShomerProtectionLicense.crt.",
+                        ),
+                        confirmLabel = t("פתח הגדרות אבטחה", "Open Security Settings"),
+                        cancelLabel = t("מאוחר יותר", "Later"),
+                        onConfirm = {
+                            try {
+                                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                            } catch (_: Exception) {
+                                startActivity(Intent(Settings.ACTION_SETTINGS))
+                            }
+                        },
+                    )
                 }
             } catch (_: Exception) {
                 mainHandler.post {
                     ShomerStatusModal.show(
                         activity = this,
                         isHe = isHe,
-                        title = t("שגיאה ביצירת התעודה", "Certificate Error"),
+                        title = t("שגיאה ביצירת רישיון ההגנה", "License Error"),
                         subtitle = t("נסה שוב בעוד רגע.", "Please try again."),
                         isError = true,
                     )
