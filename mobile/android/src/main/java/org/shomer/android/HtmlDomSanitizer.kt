@@ -56,6 +56,15 @@ object HtmlDomSanitizer {
             ")[^>]*>",
         RegexOption.IGNORE_CASE,
     )
+    private val AI_CONTAINER_OPEN_RE = Regex(
+        "<(?<tag>div|section|aside)\\b[^>]*?(?:" +
+            "\\bdata-attrid\\s*=\\s*['\"][^'\"]*ai[^'\"]*['\"]" +
+            "|\\bdata-ai-overview\\b" +
+            "|\\bdata-mcpr\\b" +
+            "|\\baria-label\\s*=\\s*['\"][^'\"]*(?:AI Mode|AI Overview|מצב AI|סקירה של AI|סקירת AI)[^'\"]*['\"]" +
+            ")[^>]*>",
+        RegexOption.IGNORE_CASE,
+    )
     private val SERP_CARD_OPEN_RE = Regex(
         "<(?<tag>div|li)\\b[^>]*?(?:\\bclass\\s*=\\s*['\"][^'\"]*\\b(?:mnr-c|b_algo)\\b[^'\"]*['\"]|\\bdata-hveid\\s*=)[^>]*>",
         RegexOption.IGNORE_CASE,
@@ -178,7 +187,13 @@ object HtmlDomSanitizer {
         }
 
         if (config.blockAiMode) {
-            css.append("[data-attrid*='ai'],[data-ai-overview],a[href*='udm=50']{display:none!important;}")
+            out = stripBalancedElements(out, AI_CONTAINER_OPEN_RE)
+            css.append(
+                "[data-attrid*='ai'],[data-ai-overview],[data-mcpr]," +
+                    "[aria-label*='AI Mode'],[aria-label*='AI Overview'],[aria-label*='מצב AI'],[aria-label*='סקירה של AI'],[aria-label*='סקירת AI']," +
+                    "a[href*='udm=50'],div:has(> a[href*='udm=50']),[role='listitem']:has(a[href*='udm=50'])" +
+                    "{display:none!important;height:0!important;overflow:hidden!important;}",
+            )
         }
 
         if (config.blockImages || config.blockVideos || config.blockNews || config.blockAiMode || config.blockAds) {
@@ -189,12 +204,15 @@ object HtmlDomSanitizer {
             val nonceMatch = STYLE_NONCE_RE.find(out)
             val nonceAttr = if (nonceMatch != null) " nonce=\"${nonceMatch.groupValues[1]}\"" else ""
             val styleTag = "<style data-shomer-dom=\"1\"$nonceAttr>$css</style>"
+            val cleanerJs = buildDynamicDomCleanerJs(config)
+            val scriptTag = if (cleanerJs.isNotEmpty()) "<script data-shomer-dom=\"1\"$nonceAttr>$cleanerJs</script>" else ""
+            val injection = "$styleTag$scriptTag"
             val headMatch = HEAD_OPEN_RE.find(out)
             out = if (headMatch != null) {
                 val idx = headMatch.range.last + 1
-                out.substring(0, idx) + styleTag + out.substring(idx)
+                out.substring(0, idx) + injection + out.substring(idx)
             } else {
-                "$styleTag$out"
+                "$injection$out"
             }
         }
 
@@ -227,7 +245,19 @@ object HtmlDomSanitizer {
             selectors.add("a[href*='tbm=nws']")
         }
         if (config.blockAiMode) {
-            selectors.addAll(listOf("[data-attrid*='ai']", "[data-ai-overview]", "a[href*='udm=50']"))
+            selectors.addAll(
+                listOf(
+                    "[data-attrid*='ai']",
+                    "[data-ai-overview]",
+                    "[data-mcpr]",
+                    "[aria-label*='AI Mode']",
+                    "[aria-label*='AI Overview']",
+                    "[aria-label*='מצב AI']",
+                    "[aria-label*='סקירה של AI']",
+                    "[aria-label*='סקירת AI']",
+                    "a[href*='udm=50']",
+                ),
+            )
         }
         if (selectors.isEmpty()) return ""
         val joined = selectors.joinToString(",")

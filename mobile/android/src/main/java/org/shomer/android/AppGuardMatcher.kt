@@ -52,6 +52,7 @@ object AppGuardMatcher {
     )
 
     private val OFFLINE_STRICT_AND_KOSHER_PACKAGES: Set<String> = setOf(
+        "com.google.android.googlequicksearchbox",
         "com.google.android.youtube",
         "com.google.android.apps.youtube.kids",
         "com.google.android.apps.youtube.music",
@@ -257,6 +258,7 @@ object AppGuardMatcher {
     }
 
     fun friendlyAppName(packageName: String, isHe: Boolean): String = when (packageName.lowercase()) {
+        "com.google.android.googlequicksearchbox" -> if (isHe) "אפליקציית Google (יש לגלוש ב-Chrome המסונן)" else "Google App (use filtered Chrome)"
         "com.google.android.youtube",
         "com.google.android.apps.youtube.kids",
         "com.google.android.apps.youtube.music",

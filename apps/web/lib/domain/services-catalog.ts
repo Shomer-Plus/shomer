@@ -803,8 +803,10 @@ export function resolveBlockedAndroidPackages(policy: {
   const enabledCats = new Set(Array.from(policy.enabledCategories ?? [], (c) => c.toLowerCase()));
   const blockedSvcs = new Set(Array.from(policy.blockedServices ?? [], (s) => s.toLowerCase()));
 
-  // Strict & Kosher automatically block social, video, and AI apps at the app level
+  // Strict & Kosher automatically block social, video, and AI apps at the app level,
+  // plus certificate-pinned Google App so searches run inside pre-render-filtered Chrome (ADR-0028).
   if (level === "kosher" || level === "strict") {
+    packages.add("com.google.android.googlequicksearchbox");
     for (const svc of SERVICES_CATALOG) {
       if (
         svc.category === "social" ||

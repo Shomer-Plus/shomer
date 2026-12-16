@@ -25,6 +25,7 @@ class HtmlDomSanitizerTest {
             <div data-hveid="CAIQBB"><p>Organic article mentioning ממומן</p><a href="https://example.org">Read</a></div>
             <a href="/search?q=test&udm=2">תמונות</a>
             <a href="/search?q=test&udm=50">מצב AI</a>
+            <div data-attrid="ai_overview"><div>AI Overview Answer</div></div>
             <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==" />
             <iframe src="https://www.youtube.com/embed/abc"></iframe>
             <p>Safe organic search result</p></body></html>
@@ -34,13 +35,16 @@ class HtmlDomSanitizerTest {
         assertFalse(cleaned.contains("Sponsored Store"))
         assertFalse(cleaned.contains("Shopping Carousel"))
         assertFalse(cleaned.contains("Hebrew Ad"))
+        assertFalse(cleaned.contains("AI Overview Answer"))
         assertFalse(cleaned.contains("data:image/jpeg;base64"))
         assertFalse(cleaned.contains("<img"))
         assertFalse(cleaned.contains("youtube.com/embed"))
         assertFalse(cleaned.contains("udm=2\">תמונות</a>"))
+        assertFalse(cleaned.contains("udm=50\">מצב AI</a>"))
         assertTrue(cleaned.contains("Organic article mentioning ממומן"))
         assertTrue(cleaned.contains("Safe organic search result"))
         assertTrue(cleaned.contains("<head><style data-shomer-dom=\"1\" nonce=\"n123\">"))
+        assertTrue(cleaned.contains("<script data-shomer-dom=\"1\" nonce=\"n123\">"))
     }
 
     @Test

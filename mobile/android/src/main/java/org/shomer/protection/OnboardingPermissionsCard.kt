@@ -21,11 +21,12 @@ object OnboardingPermissionsCard {
         val vpnActive: Boolean,
         val batteryUnrestricted: Boolean,
         val privateDnsClean: Boolean,
+        val caInstalled: Boolean = true,
     ) {
         val completedCount: Int
-            get() = listOf(vpnActive, batteryUnrestricted, privateDnsClean).count { it }
+            get() = listOf(vpnActive, batteryUnrestricted, privateDnsClean, caInstalled).count { it }
         val allDone: Boolean
-            get() = completedCount == 3
+            get() = completedCount == 4
     }
 
     fun build(
@@ -36,6 +37,7 @@ object OnboardingPermissionsCard {
         onActivateVpn: () -> Unit,
         onRequestBattery: () -> Unit,
         onOpenPrivateDns: () -> Unit,
+        onInstallCa: () -> Unit = {},
     ): View {
         fun t(he: String, en: String) = if (isHe) he else en
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -60,7 +62,7 @@ object OnboardingPermissionsCard {
                 )
                 addView(
                     TextView(context).apply {
-                        text = t("✓ כל 3 הרשאות ההגנה מוגדרות ופעילות", "✓ All 3 Protection Permissions Active")
+                        text = t("✓ כל 4 הרשאות ההגנה מוגדרות ופעילות", "✓ All 4 Protection Permissions Active")
                         textSize = 13f
                         textDirection = txtDir
                         setTypeface(typeface, Typeface.BOLD)
@@ -94,7 +96,7 @@ object OnboardingPermissionsCard {
         headerRow.addView(
             ShomerTheme.makeBadge(
                 context,
-                "${state.completedCount}/3",
+                "${state.completedCount}/4",
                 bgColor = p.warnBg,
                 textColor = p.warnText,
                 borderColor = p.warnBorder,
@@ -156,6 +158,26 @@ object OnboardingPermissionsCard {
                 ),
                 actionLabel = if (state.privateDnsClean) t("תקין ✓", "Clean ✓") else t("הגדרות", "Fix"),
                 onAction = onOpenPrivateDns,
+            ),
+            ShomerTheme.lpBottom(context, 10),
+        )
+
+        card.addView(ShomerTheme.divider(context, p, bottomMarginDp = 10))
+
+        card.addView(
+            stepRow(
+                context = context,
+                p = p,
+                dir = dir,
+                txtDir = txtDir,
+                done = state.caInstalled,
+                title = t("4. רישיון הגנה ל-Chrome (ללא הבהוב)", "4. Chrome Protection License (Zero-Flash)"),
+                subtitle = t(
+                    "מאפשר מחיקת תמונות, AI וממומנים מהדף עוד לפני שהוא נטען — אישור חד-פעמי כמו ברימון.",
+                    "Strips images, AI Mode & ads BEFORE Chrome renders 1 pixel — one-time install.",
+                ),
+                actionLabel = if (state.caInstalled) t("מותקן ✓", "Installed ✓") else t("התקן", "Install"),
+                onAction = onInstallCa,
             ),
         )
 

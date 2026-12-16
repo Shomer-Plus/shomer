@@ -28,6 +28,8 @@ describe("ADR-0022 App-Level Package Mapping & Expanded AI/Video/News/Browser Ca
     expect(pkgs).toContain("com.instagram.android");
     expect(pkgs).toContain("com.openai.chatgpt");
     expect(pkgs).toContain("com.ynet.ynet");
+    // ADR-0028: Certificate-pinned Google App is blocked on kosher/strict so searches go through filtered Chrome
+    expect(pkgs).toContain("com.google.android.googlequicksearchbox");
     // Browser is only blocked when explicitly toggled via chrome_browser
     expect(pkgs).not.toContain("com.android.chrome");
   });
