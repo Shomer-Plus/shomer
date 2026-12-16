@@ -170,8 +170,8 @@ cat > /tmp/shomer_prefs.xml <<EOF
 </map>
 EOF
 adb push /tmp/shomer_prefs.xml /data/local/tmp/shomer_prefs.xml >/dev/null
-adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
-adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_prefs.xml shared_prefs/shomer_protection_prefs.xml"
+APP_UID=$(adb shell "stat -c %u /data/data/org.shomer.protection" | tr -d '\r')
+adb shell "mkdir -p /data/data/org.shomer.protection/shared_prefs && cp /data/local/tmp/shomer_prefs.xml /data/data/org.shomer.protection/shared_prefs/shomer_protection_prefs.xml && chown -R ${APP_UID}:${APP_UID} /data/data/org.shomer.protection/shared_prefs && chmod 660 /data/data/org.shomer.protection/shared_prefs/shomer_protection_prefs.xml"
 adb shell "rm -f /data/local/tmp/shomer_prefs.xml"
 
 # Relaunch MainActivity cleanly (enable AccessibilityService AFTER VPN tap so uiautomator dump never conflicts!)
@@ -200,10 +200,11 @@ log "PASS: Real Shomer+ Local VPN (tun0) is ACTIVE!"
 # 4b. INSTALL SHOMER+ PROTECTION LICENSE (User CA) into Android 14 User CA Store (identical to Settings -> Install CA)
 log "STEP 4b: Installing ShomerLocalCA.crt into Android 14 User CA Trust Store..."
 sleep 2
-if adb shell "run-as org.shomer.protection cat files/shomer_ca/ShomerLocalCA.crt" > /tmp/shomer_ca.der 2>/dev/null && [ -s /tmp/shomer_ca.der ]; then
+if adb pull /data/data/org.shomer.protection/files/shomer_ca/ShomerLocalCA.crt /tmp/shomer_ca.der >/dev/null 2>&1 && [ -s /tmp/shomer_ca.der ]; then
   openssl x509 -inform DER -in /tmp/shomer_ca.der -out /tmp/shomer_ca.pem
   CA_HASH=$(openssl x509 -inform PEM -subject_hash_old -in /tmp/shomer_ca.pem -noout)
   log "Computed Android User CA hash: ${CA_HASH}.0"
+  adb shell "mkdir -p /data/misc/user/0/cacerts-added" || true
   adb push /tmp/shomer_ca.pem "/data/misc/user/0/cacerts-added/${CA_HASH}.0" | tee -a "$LOG"
   adb shell "chmod 644 /data/misc/user/0/cacerts-added/${CA_HASH}.0 && chown system:system /data/misc/user/0/cacerts-added/${CA_HASH}.0" || true
   # Trigger ShomerVpnService policy reload + MainActivity refresh so 127.0.0.1:8899 LocalFilteringProxy activates!
