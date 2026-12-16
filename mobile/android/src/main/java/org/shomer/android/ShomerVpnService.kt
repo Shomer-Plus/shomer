@@ -86,6 +86,14 @@ class ShomerVpnService : VpnService() {
         @Volatile
         var isVpnActive: Boolean = false
             private set
+
+        @Volatile
+        var activeBlockedDomainCount: Int = 0
+            private set
+
+        @Volatile
+        var totalDnsQueriesSeen: Long = 0L
+            private set
     }
 
     private val running = AtomicBoolean(false)
@@ -210,7 +218,7 @@ class ShomerVpnService : VpnService() {
             val scheduler = Executors.newSingleThreadScheduledExecutor()
             scheduler.scheduleWithFixedDelay(
                 { syncPolicyInBackground() },
-                3L,
+                0L,
                 BACKGROUND_SYNC_INTERVAL_SEC,
                 TimeUnit.SECONDS,
             )
@@ -265,6 +273,7 @@ class ShomerVpnService : VpnService() {
                     newUpstreams != upstreamServers
 
             blockedDomains = newBlocked
+            activeBlockedDomainCount = newBlocked.size
             allowedDomains = newAllowed
             upstreamServers = newUpstreams
             enforceSafeSearch = newSafeSearch
@@ -295,7 +304,12 @@ class ShomerVpnService : VpnService() {
 
     private fun reloadPolicyFromPrefs(): Boolean {
         val prefs = ShomerPrefs(this)
-        val newBlocked = DnsPacketProcessor.normalizeDomainSet(prefs.blockedDomains)
+        val storedBlocked = DnsPacketProcessor.normalizeDomainSet(prefs.blockedDomains)
+        val newBlocked = if (storedBlocked.isNotEmpty()) {
+            storedBlocked
+        } else {
+            defaultFallbackBlocklistForLevel(prefs.policyLevel)
+        }
         val newAllowed = DnsPacketProcessor.normalizeDomainSet(prefs.allowedDomains)
         val newUpstreams = prefs.upstreamDns
         val newSafeSearch = prefs.enforceSafeSearch
@@ -309,6 +323,7 @@ class ShomerVpnService : VpnService() {
                 newUpstreams != upstreamServers
 
         blockedDomains = newBlocked
+        activeBlockedDomainCount = newBlocked.size
         allowedDomains = newAllowed
         upstreamServers = newUpstreams
         enforceSafeSearch = newSafeSearch
@@ -456,6 +471,8 @@ class ShomerVpnService : VpnService() {
         }
         if (!isToVirtualDns) return
 
+        totalDnsQueriesSeen += 1L
+
         val isBlocked = DnsPacketProcessor.shouldBlockDomain(
             rawDomain = req.qname,
             normalizedBlocked = blockedDomains,
@@ -566,6 +583,27 @@ class ShomerVpnService : VpnService() {
             }
             manager.createNotificationChannel(channel)
         }
+    }
+
+    private fun defaultFallbackBlocklistForLevel(level: String): Set<String> {
+        val base = mutableSetOf(
+            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com",
+            "use-application-dns.net", "mask.icloud.com", "dns.google", "one.one.one.one",
+            "cloudflare-dns.com", "chrome.cloudflare-dns.com",
+        )
+        val lvl = level.trim().lowercase()
+        if (lvl == "kosher" || lvl == "strict") {
+            base.addAll(
+                listOf(
+                    "tiktok.com", "tiktokv.com", "tiktokcdn.com", "byteoversea.com",
+                    "instagram.com", "cdninstagram.com", "facebook.com", "fbcdn.net",
+                    "youtube.com", "m.youtube.com", "youtu.be", "googlevideo.com",
+                    "youtubei.googleapis.com", "ytimg.com", "twitter.com", "x.com",
+                    "snapchat.com", "reddit.com", "telegram.org", "t.me", "discord.com",
+                ),
+            )
+        }
+        return base
     }
 
     private fun formatLevelHe(level: String): String = when (level.lowercase()) {

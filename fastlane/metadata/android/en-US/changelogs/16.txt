@@ -1,0 +1,4 @@
+Shomer+ v0.2.5 — Instant VPN Rule Enforcement & No-Cache Updates
+- Eliminated startup empty-blocklist race in ShomerVpnService (immediate sync + built-in level fallback)
+- Disabled HTTP caching on /api/version + dedicated update thread so updates appear immediately without Force Stop
+- Added Shein (shein.com + CDNs) to 1-tap Services Toggle Grid and live Active Rules / DNS Queries diagnostic counter

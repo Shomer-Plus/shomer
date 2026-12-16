@@ -10,10 +10,10 @@ import {
 } from "../lib/domain/services-catalog";
 
 describe("Granular 16-Service & 10-Category Catalog (ADR-0016)", () => {
-  it("exposes exactly 16 individually toggleable services with bilingual names and domains", () => {
-    expect(SERVICES_CATALOG).toHaveLength(16);
+  it("exposes all 17 individually toggleable services with bilingual names and domains", () => {
+    expect(SERVICES_CATALOG).toHaveLength(17);
     const ids = new Set(SERVICES_CATALOG.map((s) => s.id));
-    expect(ids.size).toBe(16);
+    expect(ids.size).toBe(17);
     for (const svc of SERVICES_CATALOG) {
       expect(svc.nameHe.length).toBeGreaterThan(1);
       expect(svc.nameEn.length).toBeGreaterThan(1);

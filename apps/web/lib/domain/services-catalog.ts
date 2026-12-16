@@ -26,7 +26,8 @@ export type ServiceId =
   | "chatgpt_ai"
   | "spotify"
   | "pinterest"
-  | "whatsapp_channels";
+  | "whatsapp_channels"
+  | "shein";
 
 export type CategoryId =
   | "adult"
@@ -274,6 +275,21 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
     domains: [
       "whatsapp.com/channel",
       "channels.whatsapp.com",
+    ],
+  },
+  {
+    id: "shein",
+    category: "news_gossip",
+    nameHe: "שיין (Shein)",
+    nameEn: "Shein",
+    domains: [
+      "shein.com",
+      "il.shein.com",
+      "m.shein.com",
+      "us.shein.com",
+      "sheincdn.com",
+      "ltwebstatic.com",
+      "shein.co.uk",
     ],
   },
 ] as const;

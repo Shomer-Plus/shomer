@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: ShomerPrefs
     private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val updateExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private lateinit var rootScroll: ScrollView
@@ -212,6 +213,7 @@ class MainActivity : AppCompatActivity() {
         updateModal?.dismiss()
         mainHandler.removeCallbacks(periodicSyncRunnable)
         ioExecutor.shutdownNow()
+        updateExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -766,10 +768,19 @@ class MainActivity : AppCompatActivity() {
             ),
         )
         rootContainer.addView(divider(p))
+        val activeRules = maxOf(ShomerVpnService.activeBlockedDomainCount, prefs.blockedDomains.size)
+        rootContainer.addView(
+            keyValueRow(
+                t("חוקים פעילים", "Active Rules"),
+                activeRules.toString(),
+                p,
+            ),
+        )
+        rootContainer.addView(divider(p))
         rootContainer.addView(
             keyValueRow(
                 t("חסימות במכשיר", "Blocked on Device"),
-                prefs.blockedCount.toString(),
+                "${prefs.blockedCount} (${ShomerVpnService.totalDnsQueriesSeen})",
                 p,
             ),
         )
@@ -914,7 +925,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkForAppUpdates() {
         val server = prefs.serverUrl
-        ioExecutor.execute {
+        updateExecutor.execute {
             try {
                 val manifest = ShomerApiClient.fetchAndroidUpdateManifest(server) ?: return@execute
                 val decision = AppUpdateEvaluator.evaluate(
@@ -925,7 +936,10 @@ class MainActivity : AppCompatActivity() {
                 InAppUpdateInstaller.notifyUpdateAvailableIfNew(this, prefs, decision, isHe)
                 mainHandler.post {
                     pendingUpdate = decision
-                    if (decision.status != AppUpdateEvaluator.Status.UP_TO_DATE) {
+                    if (decision.status == AppUpdateEvaluator.Status.UP_TO_DATE) {
+                        updateModal?.dismiss()
+                        updateModal = null
+                    } else {
                         val isMandatory = decision.status == AppUpdateEvaluator.Status.MANDATORY_UPDATE
                         val shouldShow = isMandatory || dismissedOptionalUpdateCode != decision.latestVersionCode
                         if (shouldShow && updateModal?.isShowing != true && !isFinishing) {
@@ -962,7 +976,7 @@ class MainActivity : AppCompatActivity() {
         isDownloadingUpdate = true
         updateModal?.setDownloadingState(true, t("מוריד עדכון (0%)...", "Downloading update (0%)..."))
 
-        ioExecutor.execute {
+        updateExecutor.execute {
             try {
                 val apkFile = InAppUpdateInstaller.downloadApk(this, decision.apkUrl) { pct ->
                     mainHandler.post {
@@ -972,6 +986,8 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     isDownloadingUpdate = false
                     updateModal?.setDownloadingState(false)
+                    updateModal?.dismiss()
+                    updateModal = null
                     InAppUpdateInstaller.launchApkInstaller(this, apkFile)
                 }
             } catch (e: Exception) {
