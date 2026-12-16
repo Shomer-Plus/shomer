@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import {
   buildNxDomainWire,
   buildSafeSearchWireOrNull,
-  matchesDomainSuffix,
   parseDnsQueryWire,
 } from "@/lib/domain/doh-wire";
 import {
   deriveEffectiveDnsFilter,
+  evaluateDomainAgainstFilter,
   type EffectiveDnsFilter,
 } from "@/lib/domain/effective-blocklist";
 import { getHouseholdService } from "@/lib/server/household-service";
@@ -63,10 +63,8 @@ async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise
 
   const filter = await resolveFilterForToken(token);
 
-  const isAllowed = matchesDomainSuffix(parsed.qname, filter.allowedDomains);
-  const isBlocked = !isAllowed && matchesDomainSuffix(parsed.qname, filter.blockedDomains);
-
-  if (isBlocked) {
+  const decision = evaluateDomainAgainstFilter(parsed.qname, filter);
+  if (decision.blocked) {
     return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
   }
 

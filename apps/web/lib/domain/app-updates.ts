@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 19,
-  minRequiredVersionCode: 18,
-  latestVersionName: "0.2.8",
+  latestVersionCode: 20,
+  minRequiredVersionCode: 20,
+  latestVersionName: "0.3.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "תיקון תקיעת ההתקנה בעדכונים — מעתה העדכון מתקין מיד תוך שניות בלי כפיית עצירה.",
+    "מצב עסקי כשר אמיתי (הכל חסום כברירת מחדל ופותחים רק מה שמותר), חיפוש אתרים חי בדאשבורד, והקשחת חסימת תמונות וסרטונים בגוגל.",
   releaseNotesEn:
-    "Fixed PackageInstaller deadlock during in-app updates by cleanly releasing the VPN TUN before install.",
+    "True Kosher Default-Deny allowlist mode, live Dashboard site search, tighter Google Images/Video blocking, and expanded WhatsApp Channel Guard.",
 };
 
 export function evaluateClientUpdate(

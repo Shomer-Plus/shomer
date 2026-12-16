@@ -13,6 +13,7 @@ import {
   isShomerCriticalDomain,
   SHOMER_ALWAYS_ACCESSIBLE_DOMAINS,
 } from "./emergency-allowlist";
+import { KOSHER_ESSENTIAL_ALLOWLIST } from "./kosher-allowlist";
 import {
   GOOGLE_NO_IMAGES_DOMAINS,
   KOSHERTUBE_DOMAINS,
@@ -43,6 +44,8 @@ export interface EffectiveDnsFilter {
   upstreamDohUrls: string[];
   enforceSafeSearch: boolean;
   fullLockActive: boolean;
+  /** When true (Kosher Business / Full Lock), EVERY domain not in allowedDomains is blocked by default. */
+  allowlistOnly: boolean;
 }
 
 /**
@@ -149,20 +152,31 @@ export function deriveEffectiveDnsFilter(
     }
   }
 
-  const allowedSet = new Set<string>();
+  const allowlistOnly = level === "kosher" || fullLockActive;
+
+  // Explicit user/emergency overrides that take precedence over category blocks
+  const explicitOverrideAllowSet = new Set<string>();
   for (const d of SHOMER_ALWAYS_ACCESSIBLE_DOMAINS) {
     const n = normalizeDomain(d);
-    if (n) allowedSet.add(n);
+    if (n) explicitOverrideAllowSet.add(n);
   }
   if (policy.allowKosherTube) {
     for (const d of KOSHERTUBE_DOMAINS) {
       const n = normalizeDomain(d);
-      if (n) allowedSet.add(n);
+      if (n) explicitOverrideAllowSet.add(n);
     }
   }
   for (const d of policy.customAllowlist ?? []) {
     const n = normalizeDomain(d);
-    if (n) allowedSet.add(n);
+    if (n) explicitOverrideAllowSet.add(n);
+  }
+
+  const allowedSet = new Set<string>(explicitOverrideAllowSet);
+  if (allowlistOnly) {
+    for (const d of KOSHER_ESSENTIAL_ALLOWLIST) {
+      const n = normalizeDomain(d);
+      if (n) allowedSet.add(n);
+    }
   }
 
   const blockedSet = new Set<string>();
@@ -192,11 +206,14 @@ export function deriveEffectiveDnsFilter(
     if (n) blockedSet.add(n);
   }
 
-  // Subtract customAllowlist & Shomer+ Always-Accessible Emergency Allowlist
+  // Subtract ONLY explicit overrides (customAllowlist, KosherTube, Shomer+ critical recovery)
+  // so broad Kosher allowlist parents (like google.com / whatsapp.com) NEVER strip
+  // specific sub-blocks (like images.google.com, encrypted-tbn0.gstatic.com, channels.whatsapp.com).
+  const explicitOverrideList = Array.from(explicitOverrideAllowSet);
   const allowedList = Array.from(allowedSet);
   const blockedDomains = Array.from(blockedSet).filter((domain) => {
     if (isShomerCriticalDomain(domain)) return false;
-    for (const allowed of allowedList) {
+    for (const allowed of explicitOverrideList) {
       if (isDomainOrSubdomain(domain, allowed)) return false;
     }
     return true;
@@ -215,5 +232,40 @@ export function deriveEffectiveDnsFilter(
     upstreamDohUrls: [...upstreamProfile.dohUrls],
     enforceSafeSearch: policy.enforceSafeSearch ?? true,
     fullLockActive,
+    allowlistOnly,
   };
+}
+
+export interface DomainDecision {
+  blocked: boolean;
+  reason: "critical_allow" | "explicit_block" | "allowlist_match" | "default_deny" | "allowed";
+}
+
+/**
+ * Pure deterministic evaluator matching Android DnsPacketProcessor & RFC 8484 DoH.
+ * Used by both /api/doh/[token] and the Dashboard Live Domain Search UI.
+ */
+export function evaluateDomainAgainstFilter(
+  rawDomain: string,
+  filter: Pick<EffectiveDnsFilter, "blockedDomains" | "allowedDomains" | "allowlistOnly">
+): DomainDecision {
+  const clean = normalizeDomain(rawDomain);
+  if (!clean) return { blocked: false, reason: "allowed" };
+  if (isShomerCriticalDomain(clean)) {
+    return { blocked: false, reason: "critical_allow" };
+  }
+  for (const b of filter.blockedDomains) {
+    if (isDomainOrSubdomain(clean, b)) {
+      return { blocked: true, reason: "explicit_block" };
+    }
+  }
+  if (filter.allowlistOnly) {
+    for (const a of filter.allowedDomains) {
+      if (isDomainOrSubdomain(clean, a)) {
+        return { blocked: false, reason: "allowlist_match" };
+      }
+    }
+    return { blocked: true, reason: "default_deny" };
+  }
+  return { blocked: false, reason: "allowed" };
 }

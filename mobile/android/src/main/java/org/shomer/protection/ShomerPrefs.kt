@@ -36,6 +36,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_BLOCKED_COUNT = "blocked_count"
         private const val KEY_LAST_NOTIFIED_VERSION_CODE = "last_notified_version_code"
         private const val KEY_BATTERY_CONFIRMED = "battery_confirmed_by_user"
+        private const val KEY_ALLOWLIST_ONLY = "allowlist_only"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -193,6 +194,12 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_BATTERY_CONFIRMED, value).apply()
         }
 
+    var allowlistOnly: Boolean
+        get() = prefs.getBoolean(KEY_ALLOWLIST_ONLY, policyLevel.equals("kosher", ignoreCase = true))
+        set(value) {
+            prefs.edit().putBoolean(KEY_ALLOWLIST_ONLY, value).apply()
+        }
+
     fun incrementBlockedCount() {
         prefs.edit().putInt(KEY_BLOCKED_COUNT, blockedCount + 1).apply()
     }
@@ -237,6 +244,7 @@ class ShomerPrefs(context: Context) {
         }
         editor.putStringSet(KEY_BLOCKED_DOMAINS, result.blockedDomains.toSet())
         editor.putStringSet(KEY_ALLOWED_DOMAINS, result.allowedDomains.toSet())
+        editor.putBoolean(KEY_ALLOWLIST_ONLY, result.allowlistOnly)
         if (result.upstreamDns.isNotEmpty()) {
             editor.putString(KEY_UPSTREAM_DNS, result.upstreamDns.joinToString(","))
         }

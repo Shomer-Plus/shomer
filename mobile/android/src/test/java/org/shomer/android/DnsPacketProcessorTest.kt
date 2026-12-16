@@ -477,4 +477,45 @@ class DnsPacketProcessorTest {
         DnsPacketProcessor.clampDnsResponseTtl(malformed, maxTtlSeconds = 30)
         assertTrue(true)
     }
+
+    // --- 6. Kosher Default-Deny Allowlist Mode Tests (43..45) ---
+
+    @Test fun t43_kosherAllowlistOnlyBlocksUnlistedSitesLikeSheinWhileAllowingEssentials() {
+        val allowed = DnsPacketProcessor.normalizeDomainSet(
+            setOf("waze.com", "bankhapoalim.co.il", "whatsapp.net", "google.com"),
+        )
+        val blocked = DnsPacketProcessor.normalizeDomainSet(
+            setOf("images.google.com", "encrypted-tbn0.gstatic.com", "channels.whatsapp.com"),
+        )
+        // Unlisted sites (Shein, random news, random video) are BLOCKED by default!
+        assertTrue(DnsPacketProcessor.shouldBlockDomain("shein.com", blocked, allowed, allowlistOnly = true))
+        assertTrue(DnsPacketProcessor.shouldBlockDomain("il.shein.com", blocked, allowed, allowlistOnly = true))
+        assertTrue(DnsPacketProcessor.shouldBlockDomain("random-site.co.il", blocked, allowed, allowlistOnly = true))
+
+        // Essential allowlisted services work smoothly
+        assertFalse(DnsPacketProcessor.shouldBlockDomain("waze.com", blocked, allowed, allowlistOnly = true))
+        assertFalse(DnsPacketProcessor.shouldBlockDomain("login.bankhapoalim.co.il", blocked, allowed, allowlistOnly = true))
+        assertFalse(DnsPacketProcessor.shouldBlockDomain("g.whatsapp.net", blocked, allowed, allowlistOnly = true))
+    }
+
+    @Test fun t44_kosherAllowlistOnlyStillBlocksExplicitSubBlocksUnderAllowedParents() {
+        val allowed = DnsPacketProcessor.normalizeDomainSet(setOf("google.com", "whatsapp.com"))
+        val blocked = DnsPacketProcessor.normalizeDomainSet(
+            setOf("images.google.com", "channels.whatsapp.com"),
+        )
+        assertFalse(DnsPacketProcessor.shouldBlockDomain("www.google.com", blocked, allowed, allowlistOnly = true))
+        assertTrue(DnsPacketProcessor.shouldBlockDomain("images.google.com", blocked, allowed, allowlistOnly = true))
+        assertTrue(DnsPacketProcessor.shouldBlockDomain("channels.whatsapp.com", blocked, allowed, allowlistOnly = true))
+    }
+
+    @Test fun t45_kosherAllowlistOnlyNeverBlocksCriticalRecoveryServer() {
+        assertFalse(
+            DnsPacketProcessor.shouldBlockDomain(
+                rawDomain = "shomer-plus.onrender.com",
+                normalizedBlocked = emptySet(),
+                normalizedAllowed = emptySet(),
+                allowlistOnly = true,
+            ),
+        )
+    }
 }
