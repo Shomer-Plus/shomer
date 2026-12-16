@@ -1,0 +1,203 @@
+package org.shomer.android
+
+import org.bouncycastle.asn1.x500.X500Name
+import org.bouncycastle.asn1.x509.BasicConstraints
+import org.bouncycastle.asn1.x509.Extension
+import org.bouncycastle.asn1.x509.GeneralName
+import org.bouncycastle.asn1.x509.GeneralNames
+import org.bouncycastle.asn1.x509.KeyUsage
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.math.BigInteger
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+
+/**
+ * Rimon-Style Per-Device Local CA Manager (ADR-0026).
+ *
+ * Generates a unique 2048-bit RSA Root CA strictly inside the phone's private storage
+ * (private key NEVER leaves the device — 100% Zero-Log, $0) and signs ephemeral leaf
+ * certificates in RAM strictly for search engines (google.*, bing.com) so normal Chrome
+ * receives pre-render sanitized HTML with zero flash.
+ */
+class LocalCaManager(private val storageDir: File) {
+
+    companion object {
+        private const val CA_ALIAS = "shomer-local-ca"
+        private const val CA_SUBJECT = "CN=Shomer+ Local Protection CA, O=Shomer+ Open Source"
+        private const val KEYSTORE_FILE = "shomer-local-ca.p12"
+        private const val PUBLIC_CERT_FILE = "ShomerLocalCA.crt"
+        private val STORE_PASS = "shomer-local-ca-store".toCharArray()
+
+        private val SEARCH_MITM_REGEX =
+            Regex("^(www\\.|m\\.|search\\.)?(google\\.[a-z]{2,3}(\\.[a-z]{2})?|bing\\.com)$")
+
+        /**
+         * Strictly scope local TLS HTML sanitization to search engines ONLY.
+         * Banking, WhatsApp, Gmail, and all other hosts remain 100% raw TLS passthrough.
+         */
+        fun isSearchEngineMitmTarget(rawHost: String): Boolean {
+            val host = rawHost.trim().lowercase(Locale.US).trimEnd('.')
+            return SEARCH_MITM_REGEX.matches(host)
+        }
+    }
+
+    private val random = SecureRandom()
+    private val leafSslContexts = ConcurrentHashMap<String, SSLContext>()
+
+    @Volatile
+    private var caPrivateKey: PrivateKey? = null
+
+    @Volatile
+    private var caCertificate: X509Certificate? = null
+
+    val publicCertFile: File
+        get() = File(storageDir, PUBLIC_CERT_FILE)
+
+    @Synchronized
+    fun ensureInitialized(): X509Certificate {
+        caCertificate?.let { return it }
+        if (!storageDir.exists()) storageDir.mkdirs()
+
+        val ksFile = File(storageDir, KEYSTORE_FILE)
+        if (ksFile.exists()) {
+            try {
+                val ks = KeyStore.getInstance("PKCS12")
+                FileInputStream(ksFile).use { ks.load(it, STORE_PASS) }
+                val key = ks.getKey(CA_ALIAS, STORE_PASS) as? PrivateKey
+                val cert = ks.getCertificate(CA_ALIAS) as? X509Certificate
+                if (key != null && cert != null) {
+                    caPrivateKey = key
+                    caCertificate = cert
+                    if (!publicCertFile.exists()) {
+                        FileOutputStream(publicCertFile).use { it.write(cert.encoded) }
+                    }
+                    return cert
+                }
+            } catch (_: Exception) {
+                // Regenerate cleanly if corrupted
+            }
+        }
+
+        val keyPair = generateRsaKeyPair()
+        val now = System.currentTimeMillis()
+        val notBefore = Date(now - 24L * 60 * 60 * 1000)
+        val notAfter = Date(now + 10L * 365 * 24 * 60 * 60 * 1000)
+        val subject = X500Name(CA_SUBJECT)
+        val serial = BigInteger(128, random).abs()
+
+        val builder = JcaX509v3CertificateBuilder(
+            subject,
+            serial,
+            notBefore,
+            notAfter,
+            subject,
+            keyPair.public,
+        )
+        builder.addExtension(Extension.basicConstraints, true, BasicConstraints(true))
+        builder.addExtension(Extension.keyUsage, true, KeyUsage(KeyUsage.keyCertSign or KeyUsage.cRLSign))
+
+        val signer = JcaContentSignerBuilder("SHA256WithRSA").build(keyPair.private)
+        val cert = JcaX509CertificateConverter().getCertificate(builder.build(signer))
+
+        val ks = KeyStore.getInstance("PKCS12")
+        ks.load(null, STORE_PASS)
+        ks.setKeyEntry(CA_ALIAS, keyPair.private, STORE_PASS, arrayOf(cert))
+        FileOutputStream(ksFile).use { ks.store(it, STORE_PASS) }
+        FileOutputStream(publicCertFile).use { it.write(cert.encoded) }
+
+        caPrivateKey = keyPair.private
+        caCertificate = cert
+        return cert
+    }
+
+    /**
+     * Checks whether the user has installed our local CA into the Android User CA store.
+     * Safe no-op (returns false) on non-Android JVM tests.
+     */
+    fun isInstalledInAndroidTrustStore(): Boolean {
+        return try {
+            val localCert = ensureInitialized()
+            val ks = KeyStore.getInstance("AndroidCAStore")
+            ks.load(null, null)
+            val aliases = ks.aliases()
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                val cert = ks.getCertificate(alias) as? X509Certificate ?: continue
+                if (cert.encoded.contentEquals(localCert.encoded) ||
+                    cert.subjectX500Principal == localCert.subjectX500Principal
+                ) {
+                    return true
+                }
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun getSslContextForHost(rawHost: String): SSLContext {
+        val host = rawHost.trim().lowercase(Locale.US).trimEnd('.')
+        return leafSslContexts.computeIfAbsent(host) { createLeafSslContext(it) }
+    }
+
+    private fun createLeafSslContext(host: String): SSLContext {
+        val caCert = ensureInitialized()
+        val caKey = caPrivateKey ?: throw IllegalStateException("CA key not initialized")
+
+        val leafPair = generateRsaKeyPair()
+        val now = System.currentTimeMillis()
+        val notBefore = Date(now - 24L * 60 * 60 * 1000)
+        val notAfter = Date(now + 365L * 24 * 60 * 60 * 1000)
+        val issuer = X500Name(CA_SUBJECT)
+        val subject = X500Name("CN=$host, O=Shomer+ Local")
+        val serial = BigInteger(128, random).abs()
+
+        val builder = JcaX509v3CertificateBuilder(
+            issuer,
+            serial,
+            notBefore,
+            notAfter,
+            subject,
+            leafPair.public,
+        )
+        builder.addExtension(Extension.basicConstraints, true, BasicConstraints(false))
+        builder.addExtension(
+            Extension.subjectAlternativeName,
+            false,
+            GeneralNames(GeneralName(GeneralName.dNSName, host)),
+        )
+
+        val signer = JcaContentSignerBuilder("SHA256WithRSA").build(caKey)
+        val leafCert = JcaX509CertificateConverter().getCertificate(builder.build(signer))
+
+        val ks = KeyStore.getInstance("PKCS12")
+        ks.load(null, STORE_PASS)
+        ks.setKeyEntry(host, leafPair.private, STORE_PASS, arrayOf(leafCert, caCert))
+
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        kmf.init(ks, STORE_PASS)
+        val ctx = SSLContext.getInstance("TLS")
+        ctx.init(kmf.keyManagers, null, random)
+        return ctx
+    }
+
+    private fun generateRsaKeyPair(): KeyPair {
+        val kpg = KeyPairGenerator.getInstance("RSA")
+        kpg.initialize(2048, random)
+        return kpg.generateKeyPair()
+    }
+}
