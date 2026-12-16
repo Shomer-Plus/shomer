@@ -80,6 +80,11 @@ class MainActivity : AppCompatActivity() {
     private var dismissedOptionalUpdateCode: Int = 0
     private var isDownloadingUpdate: Boolean = false
     private var openedBatterySettings: Boolean = false
+    @Volatile
+    private var cachedCaInstalled: Boolean = false
+    private val localCaManager: LocalCaManager by lazy {
+        LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+    }
 
     private val isHe: Boolean
         get() = prefs.isHebrew
@@ -195,14 +200,18 @@ class MainActivity : AppCompatActivity() {
                 context = this,
                 lockFactoryReset = prefs.lockMode != "unlocked",
             )
-            // Silently generate & auto-install Local CA on Device Owner phones (zero prompts)
+            // Silently generate & auto-install Local CA on Device Owner phones (zero prompts, strictly off UI thread)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ioExecutor.execute {
                     try {
-                        val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
-                        val cert = caMgr.ensureInitialized()
-                        if (!caMgr.isInstalledInAndroidTrustStore()) {
-                            DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
+                        val cert = localCaManager.ensureInitialized()
+                        var installed = localCaManager.isInstalledInAndroidTrustStore()
+                        if (!installed) {
+                            installed = DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
+                        }
+                        if (installed != cachedCaInstalled) {
+                            cachedCaInstalled = installed
+                            mainHandler.post { renderScreen() }
                         }
                     } catch (_: Exception) {
                     }
@@ -212,9 +221,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshCaInstalledAsync() {
+        ioExecutor.execute {
+            try {
+                val installed = localCaManager.isInstalledInAndroidTrustStore()
+                if (installed != cachedCaInstalled) {
+                    cachedCaInstalled = installed
+                    mainHandler.post { renderScreen() }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         renderScreen()
+        refreshCaInstalledAsync()
         mainHandler.removeCallbacks(periodicSyncRunnable)
         checkForAppUpdates()
         if (prefs.isPaired) {
@@ -670,8 +693,7 @@ class MainActivity : AppCompatActivity() {
         val vpnLive = ShomerVpnService.isVpnActive
         val batteryOk = isBatteryOptimizationIgnored()
         val privateDnsClean = !hasConflictingPrivateDns()
-        val caMgr = LocalCaManager(java.io.File(filesDir, "shomer_ca"))
-        val caInstalled = caMgr.isInstalledInAndroidTrustStore()
+        val caInstalled = cachedCaInstalled
         val fullyProtected = vpnLive && batteryOk && privateDnsClean && caInstalled
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
@@ -808,7 +830,7 @@ class MainActivity : AppCompatActivity() {
             !caInstalled -> {
                 heroBox.addView(
                     makePrimaryButton(t("התקן רישיון הגנה (חד-פעמי)", "Install Protection License (One-Time)"), p) {
-                        launchLocalCaInstall(caMgr)
+                        launchLocalCaInstall(localCaManager)
                     },
                 )
             }
@@ -838,7 +860,7 @@ class MainActivity : AppCompatActivity() {
                     onActivateVpn = { requestAndStartLocalDnsVpn() },
                     onRequestBattery = { requestIgnoreBatteryOptimizations() },
                     onOpenPrivateDns = { openPrivateDnsSettings() },
-                    onInstallCa = { launchLocalCaInstall(caMgr) },
+                    onInstallCa = { launchLocalCaInstall(localCaManager) },
                 ),
                 lpWithBottomMargin(18),
             )
