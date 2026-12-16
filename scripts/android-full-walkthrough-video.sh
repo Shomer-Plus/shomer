@@ -261,7 +261,15 @@ sleep 2
 
 log "STEP 1: Opening Chrome -> https://shomer-plus.onrender.com/dashboard ..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
-sleep 6
+for i in $(seq 1 20); do
+  adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
+  if curl -sS --max-time 2 "http://127.0.0.1:9222/json" 2>/dev/null | grep -q "shomer-plus"; then
+    log "Chrome CDP ready after $((i*2))s!"
+    break
+  fi
+  sleep 2
+done
+sleep 3
 
 log "STEP 2: Waiting for & clicking 'נסה מיד עם חשבון הדגמה' on Web Dashboard..."
 cdp_wait_and_click "חשבון הדגמה" "Demo Account" 15 || true
