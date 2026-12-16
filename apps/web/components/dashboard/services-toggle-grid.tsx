@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Search, ShieldBan, ShieldCheck } from "lucide-react";
 import { SERVICES_CATALOG, type ServiceId } from "@/lib/domain/services-catalog";
+import { ServiceBrandIcon } from "@/components/svgl-icons";
 
 interface ServicesToggleGridProps {
   isHe: boolean;
@@ -104,36 +105,39 @@ export function ServicesToggleGrid({
               }}
               className="flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-start transition-colors hover:border-[var(--brand)]"
             >
-              <div className="min-w-0">
-                <div
-                  style={{ color: "var(--fg)" }}
-                  className="truncate text-[13px] font-semibold"
-                >
-                  {isHe ? svc.nameHe : svc.nameEn}
-                </div>
-                <div
-                  style={{ color: isBlocked ? "var(--brand)" : "var(--fg-dim)" }}
-                  className="mt-0.5 flex items-center gap-1 text-[11px] font-medium"
-                >
-                  {isBlocked ? (
-                    <>
-                      <ShieldBan className="h-3 w-3 shrink-0" />
-                      <span className="truncate">
-                        {blockedByCategory && !explicitlyBlocked
-                          ? isHe
-                            ? "חסום בקטגוריה"
-                            : "Blocked by category"
-                          : isHe
-                            ? "חסום"
-                            : "Blocked"}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-3 w-3 shrink-0" />
-                      <span>{isHe ? "פתוח" : "Allowed"}</span>
-                    </>
-                  )}
+              <div className="flex min-w-0 items-center gap-2.5">
+                <ServiceBrandIcon id={svc.id} className="h-5 w-5 shrink-0" />
+                <div className="min-w-0">
+                  <div
+                    style={{ color: "var(--fg)" }}
+                    className="truncate text-[13px] font-semibold"
+                  >
+                    {isHe ? svc.nameHe : svc.nameEn}
+                  </div>
+                  <div
+                    style={{ color: isBlocked ? "var(--brand)" : "var(--fg-dim)" }}
+                    className="mt-0.5 flex items-center gap-1 text-[11px] font-medium"
+                  >
+                    {isBlocked ? (
+                      <>
+                        <ShieldBan className="h-3 w-3 shrink-0" />
+                        <span className="truncate">
+                          {blockedByCategory && !explicitlyBlocked
+                            ? isHe
+                              ? "חסום בקטגוריה"
+                              : "Blocked by category"
+                            : isHe
+                              ? "חסום"
+                              : "Blocked"}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-3 w-3 shrink-0" />
+                        <span>{isHe ? "פתוח" : "Allowed"}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
 
