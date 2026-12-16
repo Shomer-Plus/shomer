@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 28,
-  minRequiredVersionCode: 27,
-  latestVersionName: "0.6.0",
+  latestVersionCode: 29,
+  minRequiredVersionCode: 28,
+  latestVersionName: "0.6.1",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "חסימה מלאה של תוצאות ממומנות («ממומן» / Sponsored), קרוסלות קניות בגוגל, רשתות פרסום ישראליות ובינלאומיות, ומאגר HaGeZi Ads (91,000+ דומיינים) בענן ללא לוגים.",
+    "תיקון יישור ימין/שמאל (RTL/LTR) בשדה הטקסט של מודל בקשת הפתיחה.",
   releaseNotesEn:
-    "Full Sponsored Results, Google Shopping, Ad-Click & Ad-Network Shield across Android VPN, AppGuard, Zero-Log Cloud DoH (HaGeZi 91k+), and Deep Proxy.",
+    "Fixed RTL/LTR placeholder and text alignment in the Unlock Request modal input.",
 };
 
 export function evaluateClientUpdate(

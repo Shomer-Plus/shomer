@@ -1,0 +1,1 @@
+- Fixed RTL/LTR placeholder and text alignment in the Unlock Request modal input.

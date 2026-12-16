@@ -230,14 +230,17 @@ object ShomerStatusModal {
             ShomerTheme.lpBottom(activity, 18),
         )
 
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val input = EditText(activity).apply {
             this.hint = hint
             textSize = 14.5f
             setTextColor(p.textPrimary)
             setHintTextColor(p.textDim)
+            layoutDirection = dir
             textDirection = txtDir
-            gravity = if (isHe) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.START or Gravity.CENTER_VERTICAL
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            gravity = Gravity.START or Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2
             maxLines = 4
             val hPad = ShomerTheme.dp(activity, 14)
