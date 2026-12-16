@@ -38,6 +38,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_BATTERY_CONFIRMED = "battery_confirmed_by_user"
         private const val KEY_ALLOWLIST_ONLY = "allowlist_only"
         private const val KEY_FILTERING_MODE = "filtering_mode"
+        private const val KEY_CUSTOM_PROXY_URL = "custom_proxy_url"
         private const val KEY_BLOCKED_APP_PACKAGES = "blocked_app_packages"
         private const val KEY_BLOCK_GOOGLE_VIDEOS = "block_google_videos"
         private const val KEY_BLOCK_GOOGLE_NEWS = "block_google_news"
@@ -213,6 +214,12 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putString(KEY_FILTERING_MODE, value.ifBlank { "local_on_device" }).apply()
         }
 
+    var customProxyUrl: String
+        get() = prefs.getString(KEY_CUSTOM_PROXY_URL, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_CUSTOM_PROXY_URL, value.trim()).apply()
+        }
+
     var blockedAppPackages: Set<String>
         get() = prefs.getStringSet(KEY_BLOCKED_APP_PACKAGES, emptySet())?.toSet() ?: emptySet()
         set(value) {
@@ -265,6 +272,7 @@ class ShomerPrefs(context: Context) {
             .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putString(KEY_FILTERING_MODE, result.policy.filteringMode)
+            .putString(KEY_CUSTOM_PROXY_URL, result.policy.customProxyUrl ?: "")
             .putLong(KEY_LAST_SYNCED_AT, now)
             .remove(KEY_LATEST_REQUEST_STATUS)
             .remove(KEY_LATEST_REQUEST_REASON)
@@ -282,6 +290,7 @@ class ShomerPrefs(context: Context) {
             .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putString(KEY_FILTERING_MODE, result.policy.filteringMode)
+            .putString(KEY_CUSTOM_PROXY_URL, result.policy.customProxyUrl ?: "")
             .putLong(KEY_LAST_SYNCED_AT, now)
 
         if (result.channelGuardLabels.isNotEmpty()) {

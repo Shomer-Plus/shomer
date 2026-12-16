@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ProxyInfo
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -80,7 +81,7 @@ class ShomerVpnService : VpnService() {
         private const val UPSTREAM_TIMEOUT_MS = 1500
         private const val CLOUD_DOH_TIMEOUT_MS = 2500
         private const val BACKGROUND_SYNC_INTERVAL_SEC = 15L
-        private const val MAX_DNS_TTL_SECONDS = 30
+        private const val MAX_DNS_TTL_SECONDS = 10
 
         const val ACTION_START = "org.shomer.android.ACTION_START_PROTECTION"
         const val ACTION_STOP = "org.shomer.android.ACTION_STOP_PROTECTION"
@@ -131,6 +132,9 @@ class ShomerVpnService : VpnService() {
     private var filteringMode: String = "local_on_device"
 
     @Volatile
+    private var customProxyUrl: String = ""
+
+    @Volatile
     private var serverBaseUrl: String = ShomerPrefs.DEFAULT_SERVER_URL
 
     @Volatile
@@ -153,9 +157,9 @@ class ShomerVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_RELOAD_POLICY -> {
-                val changed = reloadPolicyFromPrefs()
+                val needsTunRebuild = reloadPolicyFromPrefs()
                 if (isVpnActive) {
-                    if (changed) {
+                    if (needsTunRebuild) {
                         restartLocalDnsVpn()
                     } else {
                         updateForegroundNotification()
@@ -275,6 +279,7 @@ class ShomerVpnService : VpnService() {
             val prevSafeSearch = enforceSafeSearch
             val prevAllowlistOnly = allowlistOnly
             val prevFilteringMode = filteringMode
+            val prevCustomProxyUrl = customProxyUrl
             val prevVersion = lastAppliedPolicyVersion
 
             prefs.savePolicySync(synced)
@@ -289,6 +294,11 @@ class ShomerVpnService : VpnService() {
             val newSafeSearch = synced.policy.enforceSafeSearch
             val newAllowlistOnly = synced.allowlistOnly
             val newFilteringMode = synced.policy.filteringMode
+            val newCustomProxyUrl = synced.policy.customProxyUrl ?: ""
+
+            val tunConfigChanged =
+                (prevFilteringMode == "cloud_deep_proxy") != (newFilteringMode == "cloud_deep_proxy") ||
+                    (newFilteringMode == "cloud_deep_proxy" && prevCustomProxyUrl != newCustomProxyUrl)
 
             val policyChanged =
                 synced.policyVersion != prevVersion ||
@@ -297,6 +307,7 @@ class ShomerVpnService : VpnService() {
                     newSafeSearch != prevSafeSearch ||
                     newAllowlistOnly != prevAllowlistOnly ||
                     newFilteringMode != prevFilteringMode ||
+                    newCustomProxyUrl != prevCustomProxyUrl ||
                     newUpstreams != upstreamServers
 
             blockedDomains = newBlocked
@@ -306,6 +317,7 @@ class ShomerVpnService : VpnService() {
             enforceSafeSearch = newSafeSearch
             allowlistOnly = newAllowlistOnly
             filteringMode = newFilteringMode
+            customProxyUrl = newCustomProxyUrl
             serverBaseUrl = ShomerApiClient.normalizeBaseUrl(prefs.serverUrl)
             deviceToken = prefs.deviceToken
             criticalServerHost = extractHost(prefs.serverUrl)
@@ -314,8 +326,8 @@ class ShomerVpnService : VpnService() {
             if (policyChanged) {
                 Log.i(
                     TAG,
-                    "Background sync applied policy v${synced.policyVersion} (${synced.policy.level}): " +
-                        "${newBlocked.size} blocked, safeSearch=$newSafeSearch",
+                    "Background sync atomically applied policy v${synced.policyVersion} (${synced.policy.level}): " +
+                        "${newBlocked.size} blocked, safeSearch=$newSafeSearch, mode=$newFilteringMode",
                 )
                 DeviceOwnerHardening.applyAppPolicy(
                     context = this,
@@ -323,7 +335,18 @@ class ShomerVpnService : VpnService() {
                     hideAppStore = synced.policy.hideAppStore,
                     blockedAppPackages = synced.blockedAppPackages.toSet(),
                 )
-                if (isVpnActive) {
+                DeviceOwnerHardening.applyChromeManagedPolicy(
+                    context = this,
+                    level = synced.policy.level,
+                    enforceSafeSearch = synced.policy.enforceSafeSearch,
+                    blockImages = synced.policy.blockGoogleImages,
+                    blockVideos = synced.blockGoogleVideos,
+                    blockShopping = synced.blockGoogleShopping,
+                    blockAiMode = synced.blockGoogleAiMode,
+                )
+                // ADR-0024: Zero-gap atomic policy swap — NEVER tear down TUN on normal policy sync!
+                // Only rebuild TUN when Android 10+ HTTP Proxy config itself changed.
+                if (isVpnActive && tunConfigChanged) {
                     restartLocalDnsVpn()
                 } else {
                     updateForegroundNotification()
@@ -352,16 +375,12 @@ class ShomerVpnService : VpnService() {
         val newSafeSearch = prefs.enforceSafeSearch
         val newAllowlistOnly = prefs.allowlistOnly && newAllowed.isNotEmpty()
         val newFilteringMode = prefs.filteringMode
+        val newCustomProxyUrl = prefs.customProxyUrl
         val newVersion = prefs.policyVersion
 
-        val changed =
-            newVersion != lastAppliedPolicyVersion ||
-                newBlocked != blockedDomains ||
-                newAllowed != allowedDomains ||
-                newSafeSearch != enforceSafeSearch ||
-                newAllowlistOnly != allowlistOnly ||
-                newFilteringMode != filteringMode ||
-                newUpstreams != upstreamServers
+        val tunConfigChanged =
+            (filteringMode == "cloud_deep_proxy") != (newFilteringMode == "cloud_deep_proxy") ||
+                (newFilteringMode == "cloud_deep_proxy" && customProxyUrl != newCustomProxyUrl)
 
         blockedDomains = newBlocked
         activeBlockedDomainCount = newBlocked.size
@@ -370,11 +389,12 @@ class ShomerVpnService : VpnService() {
         enforceSafeSearch = newSafeSearch
         allowlistOnly = newAllowlistOnly
         filteringMode = newFilteringMode
+        customProxyUrl = newCustomProxyUrl
         serverBaseUrl = ShomerApiClient.normalizeBaseUrl(prefs.serverUrl)
         deviceToken = prefs.deviceToken
         criticalServerHost = extractHost(prefs.serverUrl)
         lastAppliedPolicyVersion = newVersion
-        return changed
+        return tunConfigChanged
     }
 
     private fun extractHost(url: String): String {
@@ -428,6 +448,20 @@ class ShomerVpnService : VpnService() {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
+                // ADR-0024: Wire Android 10+ HTTP Proxy directly when user enabled Slice 3 Deep Proxy
+                if (filteringMode == "cloud_deep_proxy" && customProxyUrl.isNotBlank()) {
+                    try {
+                        val parsedUri = Uri.parse(customProxyUrl)
+                        val proxyHost = parsedUri.host
+                        val proxyPort = if (parsedUri.port > 0) parsedUri.port else 8080
+                        if (!proxyHost.isNullOrBlank()) {
+                            builder.setHttpProxy(ProxyInfo.buildDirectProxy(proxyHost, proxyPort))
+                            Log.i(TAG, "Wired Android 10+ Deep Proxy: $proxyHost:$proxyPort")
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Skipping invalid customProxyUrl: ${e.message}")
+                    }
+                }
             }
 
             try {
@@ -453,7 +487,7 @@ class ShomerVpnService : VpnService() {
                 24,
                 30L,
                 TimeUnit.SECONDS,
-                ArrayBlockingQueue(64),
+                ArrayBlockingQueue(256),
                 ThreadPoolExecutor.DiscardOldestPolicy(),
             )
 
@@ -528,7 +562,6 @@ class ShomerVpnService : VpnService() {
 
         val dnsResponse: ByteArray = if (isBlocked) {
             pendingBlockedDelta.incrementAndGet()
-            flushBlockedCounter()
             DnsPacketProcessor.buildNxDomainDnsPayload(req.dnsPayload, req.questionEndOffset)
         } else {
             val safeSearchPayload = DnsPacketProcessor.buildSafeSearchDnsPayloadOrNull(

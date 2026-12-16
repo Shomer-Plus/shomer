@@ -229,22 +229,29 @@ object DnsPacketProcessor {
      * queried host is Google Search, Bing, or YouTube (when not already blocked).
      * Returns null if this query should be forwarded normally.
      */
+    private val REGIONAL_GOOGLE_SEARCH_REGEX =
+        Regex("^(www\\.|m\\.|search\\.)?google\\.[a-z]{2,3}(\\.[a-z]{2})?$")
+
     fun buildSafeSearchDnsPayloadOrNull(
         req: ParsedDnsRequest,
         enforceSafeSearch: Boolean,
-        ttlSeconds: Int = 30,
+        ttlSeconds: Int = 10,
     ): ByteArray? {
-        if (!enforceSafeSearch) return null
-        val host = req.qname.lowercase(Locale.US)
-
-        val isGoogleOrYt = host in GOOGLE_SAFESEARCH_HOSTS || host in YOUTUBE_RESTRICTED_HOSTS
-        val isBing = host in BING_SAFESEARCH_HOSTS
-        if (!isGoogleOrYt && !isBing) return null
-
-        // Suppress HTTPS/SVCB (Type 64/65) so Chrome cannot bypass VIP via QUIC ipv4hint/ipv6hint
+        // ADR-0024: Globally suppress HTTPS (65) / SVCB (64) records on ALL queries so Chrome
+        // cannot receive alpn=h3 (QUIC), ECH keys, or ipv4hint/ipv6hint bypass records.
         if (req.qtype == QTYPE_HTTPS || req.qtype == QTYPE_SVCB) {
             return buildNoDataDnsPayload(req.dnsPayload, req.questionEndOffset)
         }
+
+        if (!enforceSafeSearch) return null
+        val host = req.qname.lowercase(Locale.US)
+
+        val isGoogleOrYt =
+            host in GOOGLE_SAFESEARCH_HOSTS ||
+                host in YOUTUBE_RESTRICTED_HOSTS ||
+                REGIONAL_GOOGLE_SEARCH_REGEX.matches(host)
+        val isBing = host in BING_SAFESEARCH_HOSTS
+        if (!isGoogleOrYt && !isBing) return null
 
         if (req.qtype == QTYPE_A) {
             val ipv4 = if (isBing) BING_SAFESEARCH_IPV4 else GOOGLE_SAFESEARCH_IPV4

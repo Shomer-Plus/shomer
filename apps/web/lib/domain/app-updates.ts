@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 29,
-  minRequiredVersionCode: 28,
-  latestVersionName: "0.6.1",
+  latestVersionCode: 30,
+  minRequiredVersionCode: 29,
+  latestVersionName: "0.7.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "תיקון יישור ימין/שמאל (RTL/LTR) בשדה הטקסט של מודל בקשת הפתיחה.",
+    "חסימת Zero-Flash לפני רינדור: השבתת HTTPS/SVCB גלובלית (מניעת עקיפת QUIC/ECH), החלפת מדיניות אטומית ללא ניתוק VPN, מגן מסך מיידי ביירוט, מדיניות Chrome מנוהלת וחיבור אוטומטי לפרוקסי העמוק.",
   releaseNotesEn:
-    "Fixed RTL/LTR placeholder and text alignment in the Unlock Request modal input.",
+    "Zero-Flash Pre-Render Shield: global DNS HTTPS/SVCB suppression (kills QUIC/ECH bypass), atomic zero-gap VPN policy swap, instant overlay shield on intercept, Managed Chrome URLBlocklist, and Android 10+ Deep Proxy wiring.",
 };
 
 export function evaluateClientUpdate(
