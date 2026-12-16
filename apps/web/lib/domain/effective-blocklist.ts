@@ -17,6 +17,7 @@ import { KOSHER_ESSENTIAL_ALLOWLIST } from "./kosher-allowlist";
 import {
   GOOGLE_NO_IMAGES_DOMAINS,
   KOSHERTUBE_DOMAINS,
+  UNFILTERED_SEARCH_ENGINE_DOMAINS,
 } from "./protection-profiles";
 import { isScheduleActiveAt, type ScheduleRule } from "./schedules";
 import {
@@ -196,6 +197,14 @@ export function deriveEffectiveDnsFilter(
 
   if (policy.blockGoogleImages) {
     for (const d of GOOGLE_NO_IMAGES_DOMAINS) {
+      const n = normalizeDomain(d);
+      if (n) blockedSet.add(n);
+    }
+  }
+
+  // Block unfiltered alternative search engines in kosher/strict modes so users cannot bypass SafeSearch
+  if ((level === "kosher" || level === "strict") && (policy.enforceSafeSearch ?? true)) {
+    for (const d of UNFILTERED_SEARCH_ENGINE_DOMAINS) {
       const n = normalizeDomain(d);
       if (n) blockedSet.add(n);
     }
