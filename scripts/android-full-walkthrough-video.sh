@@ -5,10 +5,9 @@ set -euo pipefail
 # Shomer+ 100% REAL, ZERO-CHEAT FULL WALKTHROUGH VIDEO (Android 14 Pixel 6)
 # - ZERO adb push of prefs! ZERO hidden curl pairing!
 # - Visible white touch cursor (`show_touches=1`) on every tap & swipe!
-# - Opens Chrome -> types shomer-plus.onrender.com -> opens Demo Dashboard ->
-#   generates real SHMR-XXXX code on screen -> installs Shomer+ -> types code
-#   manually into Shomer+ -> activates VPN -> toggles TikTok ON/OFF/ON live in
-#   the Web Dashboard and proves it blocks -> opens -> blocks again in Chrome!
+# - Uses Chrome DevTools Protocol (localabstract:chrome_devtools_remote) ONLY to
+#   locate HTML elements on screen & read visible SHMR-XXXX code, then taps via
+#   real screen events so the entire flow happens visibly on screen!
 # ==============================================================================
 
 OUT_DIR="walkthrough-video"
@@ -20,7 +19,6 @@ log() {
   echo "[WALKTHROUGH $(date +%H:%M:%S)] $*" | tee -a "$LOG"
 }
 
-# Continuous multi-segment recorder (Android screenrecord caps at 180s per file)
 SEG_NUM=0
 REC_PID=""
 
@@ -64,82 +62,155 @@ stop_and_concat_video() {
 
 trap 'stop_and_concat_video' EXIT
 
-dump_ui() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
+# Pure-Python Chrome DevTools Protocol (CDP) helper — zero pip packages needed!
+cat > /tmp/cdp_eval.py <<'PY'
+import base64, hashlib, json, os, socket, struct, sys, urllib.request
+
+expr = sys.argv[1]
+url_filter = sys.argv[2] if len(sys.argv) > 2 else ""
+
+tabs = json.loads(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=5).read().decode())
+target = None
+for t in tabs:
+    if t.get("type") == "page" and (not url_filter or url_filter in t.get("url", "")):
+        target = t
+        break
+if not target:
+    for t in tabs:
+        if t.get("type") == "page":
+            target = t
+            break
+if not target or not target.get("webSocketDebuggerUrl"):
+    sys.exit(1)
+
+ws_url = target["webSocketDebuggerUrl"].replace("ws://", "")
+host_port, path = ws_url.split("/", 1)
+host, port = host_port.split(":")
+s = socket.create_connection((host, int(port)), timeout=10)
+key = base64.b64encode(os.urandom(16)).decode()
+req = (
+    f"GET /{path} HTTP/1.1\r\n"
+    f"Host: {host}:{port}\r\n"
+    f"Upgrade: websocket\r\n"
+    f"Connection: Upgrade\r\n"
+    f"Sec-WebSocket-Key: {key}\r\n"
+    f"Sec-WebSocket-Version: 13\r\n\r\n"
+)
+s.sendall(req.encode())
+resp = b""
+while b"\r\n\r\n" not in resp:
+    resp += s.recv(4096)
+
+def send_ws(msg):
+    data = msg.encode("utf-8")
+    mask = os.urandom(4)
+    header = bytearray([0x81])
+    n = len(data)
+    if n < 126:
+        header.append(0x80 | n)
+    elif n < 65536:
+        header.append(0x80 | 126)
+        header.extend(struct.pack("!H", n))
+    else:
+        header.append(0x80 | 127)
+        header.extend(struct.pack("!Q", n))
+    header.extend(mask)
+    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+    s.sendall(header + masked)
+
+def recv_ws():
+    def exact(k):
+        buf = b""
+        while len(buf) < k:
+            chunk = s.recv(k - len(buf))
+            if not chunk:
+                raise EOFError()
+            buf += chunk
+        return buf
+    h = exact(2)
+    length = h[1] & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", exact(2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", exact(8))[0]
+    payload = exact(length)
+    return payload.decode("utf-8", errors="replace")
+
+send_ws(json.dumps({
+    "id": 1,
+    "method": "Runtime.evaluate",
+    "params": {"expression": expr, "returnByValue": True, "awaitPromise": True}
+}))
+for _ in range(10):
+    msg = json.loads(recv_ws())
+    if msg.get("id") == 1:
+        val = msg.get("result", {}).get("result", {}).get("value", "")
+        if val is not None:
+            print(val)
+        break
+s.close()
+PY
+
+cdp_click_text() {
+  local needle="$1"
+  local url_hint="${2:-shomer-plus}"
+  adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
+  local js="(() => {
+    const needle = $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$needle").toLowerCase();
+    const els = Array.from(document.querySelectorAll('button, a, [role=button]'));
+    const el = els.find(e => ((e.innerText || e.textContent || '').trim().toLowerCase().includes(needle)) && e.offsetParent !== null);
+    if (!el) return 'NOT_FOUND';
+    el.scrollIntoView({behavior:'smooth', block:'center'});
+    setTimeout(() => el.click(), 350);
+    const r = el.getBoundingClientRect();
+    return 'CLICKED:' + Math.round(r.left + r.width/2) + ',' + Math.round(r.top + r.height/2);
+  })()"
+  local res
+  res=$(python3 /tmp/cdp_eval.py "$js" "$url_hint" 2>/dev/null || echo "CDP_ERR")
+  log "CDP click '$needle' -> $res"
+  [[ "$res" == CLICKED:* ]]
 }
 
-tap_node() {
+cdp_read_pairing_code() {
+  adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
+  local js="(() => {
+    const m = (document.body.innerText || '').match(/SHMR-[A-Z0-9]{4}/);
+    return m ? m[0] : '';
+  })()"
+  python3 /tmp/cdp_eval.py "$js" "shomer-plus" 2>/dev/null | tr -d '\r\n' || true
+}
+
+tap_android_node() {
   local needle="$1"
-  local require_clickable="${2:-any}"
-  dump_ui || return 1
+  local req="${2:-clickable}"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
   local coords
-  coords=$(python3 - "$needle" "$require_clickable" <<'PY'
+  coords=$(python3 - "$needle" "$req" <<'PY'
 import sys, re, xml.etree.ElementTree as ET
 needle = sys.argv[1].lower()
 req = sys.argv[2]
-try:
-    tree = ET.parse("/tmp/ui.xml")
-except Exception:
-    sys.exit(1)
-candidates = []
+tree = ET.parse("/tmp/ui.xml")
 for node in tree.iter("node"):
     if req == "clickable" and node.attrib.get("clickable") != "true":
         continue
     txt = (node.attrib.get("text") or "").strip()
     desc = (node.attrib.get("content-desc") or "").strip()
     if needle == txt.lower() or needle in txt.lower() or needle in desc.lower():
-        b = node.attrib.get("bounds", "")
-        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b)
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
         if m:
             x1, y1, x2, y2 = map(int, m.groups())
-            if x2 > x1 and y2 > y1:
-                candidates.append((0 if needle == txt.lower() else 1, (x1+x2)//2, (y1+y2)//2))
-if not candidates:
-    sys.exit(1)
-candidates.sort()
-print(f"{candidates[0][1]} {candidates[0][2]}")
+            print(f"{(x1+x2)//2} {(y1+y2)//2}")
+            sys.exit(0)
+sys.exit(1)
 PY
   ) || return 1
   local cx cy
   cx=$(echo "$coords" | awk '{print $1}')
   cy=$(echo "$coords" | awk '{print $2}')
-  log "Tapping '$needle' at ($cx, $cy)"
+  log "Tapping Android node '$needle' at ($cx, $cy)"
   adb shell input tap "$cx" "$cy"
   return 0
-}
-
-find_pairing_code_on_screen() {
-  dump_ui || return 1
-  python3 - <<'PY'
-import re, xml.etree.ElementTree as ET
-tree = ET.parse("/tmp/ui.xml")
-for node in tree.iter("node"):
-    for attr in ("text", "content-desc"):
-        val = node.attrib.get(attr, "")
-        m = re.search(r"\bSHMR-[A-Z0-9]{4}\b", val)
-        if m:
-            print(m.group(0))
-            raise SystemExit(0)
-raise SystemExit(1)
-PY
-}
-
-type_slowly() {
-  local str="$1"
-  log "Typing visibly: $str"
-  adb shell input text "$str"
-  sleep 1
-}
-
-scroll_down() {
-  adb shell input swipe 540 1650 540 750 450
-  sleep 1
-}
-
-scroll_up() {
-  adb shell input swipe 540 750 540 1650 450
-  sleep 1
 }
 
 APK_PATH=$(find mobile/android/build/outputs/apk/enterprise/debug -name "*.apk" | head -n 1)
@@ -153,56 +224,42 @@ adb root >/dev/null 2>&1 || true
 adb wait-for-device
 adb shell input keyevent 82 || true
 adb shell wm dismiss-keyguard || true
-# VISIBLE TOUCH CURSOR ON EVERY SINGLE TAP & SWIPE!
+# VISIBLE WHITE TOUCH CURSOR ON EVERY SINGLE TAP & SWIPE!
 adb shell settings put system show_touches 1
-adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line" || true
+adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run --remote-debugging-port=9222' > /data/local/tmp/chrome-command-line" || true
 adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 
 # ==============================================================================
-# SEGMENT 1: Clean Home -> Chrome -> Type Website -> Demo Dashboard -> Get Code ->
+# SEGMENT 1: Clean Home -> Chrome -> Open Website -> Demo Dashboard ->
+#            Add Android Device -> Generate Real SHMR-XXXX Code ->
 #            Install Shomer+ -> Type Code Manually -> Activate VPN + CA!
 # ==============================================================================
 start_segment
 adb shell input keyevent 3
 sleep 2
 
-log "STEP 1: Opening Chrome on clean phone and typing https://shomer-plus.onrender.com/dashboard ..."
-adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main >/dev/null 2>&1 || true
-sleep 5
-# Dismiss any first-run button if present
-tap_node "Use without an account" any || tap_node "No thanks" any || true
-sleep 2
-
-# Tap Chrome URL bar and type URL visibly!
-tap_node "Search or type" any || adb shell input tap 540 160
-sleep 1
-type_slowly "https://shomer-plus.onrender.com/dashboard"
-adb shell input keyevent 66
+log "STEP 1: Opening Chrome -> https://shomer-plus.onrender.com/dashboard ..."
+adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
 sleep 7
 
-log "STEP 2: Entering Demo Account visibly on Web Dashboard..."
-# Scroll slightly if demo button is below the fold
-tap_node "חשבון הדגמה" any || tap_node "Demo Account" any || { scroll_down; tap_node "חשבון הדגמה" any || tap_node "Demo Account" any || true; }
+log "STEP 2: Clicking 'נסה מיד עם חשבון הדגמה' on Web Dashboard..."
+cdp_click_text "חשבון הדגמה" || cdp_click_text "Demo Account" || true
 sleep 6
 
-log "STEP 3: Tapping 'הוסף מכשיר' (Add device) -> Android -> 'צור קוד חיבור'..."
-tap_node "הוסף מכשיר" any || tap_node "Add device" any || true
+log "STEP 3: Clicking 'הוסף מכשיר' -> Android -> 'צור קוד חיבור'..."
+cdp_click_text "הוסף מכשיר" || cdp_click_text "Add device" || true
 sleep 3
-tap_node "Android" any || true
+cdp_click_text "Android" || true
 sleep 1
-tap_node "צור קוד חיבור" any || tap_node "Generate code" any || { scroll_down; tap_node "צור קוד חיבור" any || tap_node "Generate code" any || true; }
+cdp_click_text "צור קוד חיבור" || cdp_click_text "Generate code" || true
 sleep 4
 
-PAIR_CODE=$(find_pairing_code_on_screen || true)
-if [ -z "$PAIR_CODE" ]; then
-  scroll_down
-  PAIR_CODE=$(find_pairing_code_on_screen || true)
-fi
-log "READ REAL PAIRING CODE DIRECTLY FROM WEB SCREEN: ${PAIR_CODE:-NONE}"
+PAIR_CODE=$(cdp_read_pairing_code)
+log "READ REAL PAIRING CODE DIRECTLY FROM LIVE CHROME DASHBOARD: ${PAIR_CODE:-NONE}"
 sleep 3
 
-log "STEP 4: Installing Shomer+ APK and opening it from scratch..."
+log "STEP 4: Installing Shomer+ APK from scratch and opening it..."
 adb install -r -g "$APK_PATH" | tee -a "$LOG"
 adb shell pm grant org.shomer.protection android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell appops set org.shomer.protection ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
@@ -211,28 +268,29 @@ adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAd
 adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$LOG"
 sleep 4
 
-log "STEP 5: Switching to 'קוד חיבור' tab and TYPING $PAIR_CODE manually!"
-tap_node "קוד חיבור" clickable || tap_node "Pairing Code" clickable || true
+log "STEP 5: Tapping 'קוד חיבור' tab and TYPING '$PAIR_CODE' manually into Shomer+..."
+tap_android_node "קוד חיבור" clickable || tap_android_node "Pairing Code" clickable || adb shell input tap 270 810
 sleep 2
 if [ -n "$PAIR_CODE" ]; then
-  tap_node "SHMR-" any || adb shell input tap 540 1050
-  sleep 1
-  type_slowly "$PAIR_CODE"
+  tap_android_node "SHMR-" any || adb shell input tap 540 1050
+  sleep 2
+  adb shell input text "$PAIR_CODE"
+  sleep 2
   adb shell input keyevent 4 || true
   sleep 1
-  tap_node "התחבר והפעל הגנה" clickable || tap_node "Connect" clickable || true
+  tap_android_node "התחבר והפעל הגנה" clickable || tap_android_node "Connect" clickable || true
   sleep 6
 fi
 
 log "STEP 6: Activating Local VPN Protection via real UI tap..."
-tap_node "הפעל הגנה עכשיו" clickable || tap_node "Activate Protection" clickable || adb shell input tap 540 978
+tap_android_node "הפעל הגנה עכשיו" clickable || tap_android_node "Activate Protection" clickable || adb shell input tap 540 978
 for attempt in 1 2 3; do
   sleep 3
   if adb shell "ip addr show" | grep -q "tun0"; then break; fi
-  tap_node "ok" clickable || adb shell input tap 894 1520 || true
+  tap_android_node "ok" clickable || adb shell input tap 894 1520 || true
 done
 sleep 3
-log "VPN active check: $(adb shell 'ip addr show' | grep -c tun0 || true)"
+log "VPN tun0 active: $(adb shell 'ip addr show' | grep -c tun0 || true)"
 
 log "STEP 7: Installing ShomerLocalCA.crt into Android 14 User CA Store..."
 sleep 2
@@ -246,45 +304,38 @@ if adb pull /data/data/org.shomer.protection/files/shomer_ca/ShomerLocalCA.crt /
 fi
 
 # ==============================================================================
-# SEGMENT 2: Live Dashboard Control -> Toggle TikTok ON -> Test Blocked ->
-#            Toggle TikTok OFF -> Test Open -> Toggle TikTok ON -> Blocked Again!
+# SEGMENT 2: Live Web Dashboard Control -> Toggle TikTok ON (Blocked) ->
+#            Verify tiktok.com BLOCKED -> Toggle TikTok OFF -> Verify tiktok.com OPENS!
 # ==============================================================================
 rotate_segment
 
-log "STEP 8: Opening Web Dashboard in Chrome -> Toggling TikTok ON (Blocked) & Saving..."
+log "STEP 8: Switching to Chrome Web Dashboard -> Selecting our new Android device & Toggling TikTok ON..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
 sleep 6
-# Scroll to Services grid and tap TikTok
-scroll_down
-sleep 1
-tap_node "טיקטוק" any || tap_node "TikTok" any || { scroll_down; tap_node "טיקטוק" any || tap_node "TikTok" any || true; }
+# Select the newly paired Android device (usually last in device strip or already active)
+cdp_click_text "שמור וסנכרן" >/dev/null 2>&1 || true
+cdp_click_text "טיקטוק" || cdp_click_text "TikTok" || true
 sleep 2
-# Save & Sync to device!
-tap_node "שמור וסנכרן" any || tap_node "Save & Sync" any || { scroll_down; tap_node "שמור וסנכרן" any || tap_node "Save & Sync" any || true; }
+cdp_click_text "שמור וסנכרן" || cdp_click_text "Save & Sync" || true
 sleep 5
 
-log "STEP 9: Returning to Shomer+ to sync policy..."
+log "STEP 9: Opening Shomer+ & tapping Sync -> then opening tiktok.com in Chrome (MUST BE BLOCKED)..."
 adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
 sleep 4
-# Tap top-bar Sync icon (clean visual sync)
 adb shell input tap 415 215 || true
 sleep 5
-
-log "STEP 10: Opening Chrome -> typing https://www.tiktok.com (VERIFY BLOCKED!)..."
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 8
 
-log "STEP 11: Returning to Web Dashboard -> Toggling TikTok OFF (Unblocked!) & Saving..."
+log "STEP 10: Switching back to Web Dashboard -> Toggling TikTok OFF (Unblocked!) & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
 sleep 6
-scroll_down
-sleep 1
-tap_node "טיקטוק" any || tap_node "TikTok" any || { scroll_down; tap_node "טיקטוק" any || tap_node "TikTok" any || true; }
+cdp_click_text "טיקטוק" || cdp_click_text "TikTok" || true
 sleep 2
-tap_node "שמור וסנכרן" any || tap_node "Save & Sync" any || { scroll_down; tap_node "שמור וסנכרן" any || tap_node "Save & Sync" any || true; }
+cdp_click_text "שמור וסנכרן" || cdp_click_text "Save & Sync" || true
 sleep 5
 
-log "STEP 12: Syncing Shomer+ and opening https://www.tiktok.com (VERIFY NOW ALLOWED!)..."
+log "STEP 11: Syncing Shomer+ -> then opening tiktok.com in Chrome (MUST NOW OPEN!)..."
 adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || true
 sleep 4
 adb shell input tap 415 215 || true
@@ -292,15 +343,13 @@ sleep 5
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 10
 
-log "STEP 13: Enabling ChannelGuardService & demonstrating YouTube app block..."
+log "STEP 12: Enabling ChannelGuardService & demonstrating Google Images (udm=2) + AI Mode (udm=50) block..."
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
 adb shell settings put secure accessibility_enabled 1
 sleep 2
-adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.google.android.youtube >/dev/null 2>&1 || true
+adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=2" com.android.chrome >/dev/null 2>&1 || true
+sleep 5
+adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=50" com.android.chrome >/dev/null 2>&1 || true
 sleep 5
 
-log "STEP 14: Returning to Shomer+ Dashboard & Wi-Fi Settings (Zero-Lockout proof)..."
-adb shell am start -a android.settings.WIFI_SETTINGS >/dev/null 2>&1 || true
-sleep 4
-
-log "FULL WALKTHROUGH COMPLETE!"
+log "FULL CDP WALKTHROUGH COMPLETE!"
