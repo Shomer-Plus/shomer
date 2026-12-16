@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 22,
-  minRequiredVersionCode: 21,
-  latestVersionName: "0.3.2",
+  latestVersionCode: 23,
+  minRequiredVersionCode: 22,
+  latestVersionName: "0.3.3",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "מעבר למנוע PackageInstaller.Session הרשמי של אנדרואיד (כמו F-Droid) להתקנת עדכונים מיידית תוך שניות.",
+    "חסימה עמוקה של כל שרתי תמונות האמנים/ויקימדיה/ספוטיפיי/תמונות גוגל ומניעת עקיפה דרך מנועי חיפוש לא מסוננים.",
   releaseNotesEn:
-    "Switched in-app updater to Android's native PackageInstaller.Session API (F-Droid architecture) for instant 2-second updates.",
+    "Deepened image/thumbnail CDN blocking (Google, Wikimedia, Spotify, Apple Music, Bing, DDG) and blocked unfiltered search engines.",
 };
 
 export function evaluateClientUpdate(

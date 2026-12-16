@@ -16,25 +16,72 @@ export const VALID_PROTECTION_PROFILE_IDS: readonly ProtectionProfileId[] = [
 ] as const;
 
 export const GOOGLE_NO_IMAGES_DOMAINS: readonly string[] = [
+  // Google Images & Search thumbnail CDNs
   "images.google.com",
   "images.google.co.il",
   "encrypted-tbn0.gstatic.com",
   "encrypted-tbn1.gstatic.com",
   "encrypted-tbn2.gstatic.com",
   "encrypted-tbn3.gstatic.com",
+  "encrypted-tbn4.gstatic.com",
+  "encrypted-tbn5.gstatic.com",
   "t0.gstatic.com",
   "t1.gstatic.com",
   "t2.gstatic.com",
   "t3.gstatic.com",
+  // Google Knowledge Panel / user-content / avatar image proxies
+  "googleusercontent.com",
+  "lh1.googleusercontent.com",
+  "lh2.googleusercontent.com",
   "lh3.googleusercontent.com",
   "lh4.googleusercontent.com",
   "lh5.googleusercontent.com",
   "lh6.googleusercontent.com",
+  "lh7.googleusercontent.com",
+  "lh8.googleusercontent.com",
+  // YouTube & Google video thumbnail CDNs
   "i.ytimg.com",
+  "i1.ytimg.com",
+  "i2.ytimg.com",
+  "i3.ytimg.com",
+  "i4.ytimg.com",
+  "i9.ytimg.com",
   "s.ytimg.com",
   "yt3.ggpht.com",
+  "yt4.ggpht.com",
   "ggpht.com",
   "img.youtube.com",
+  // Singer / celebrity / Knowledge Panel photo & album-art CDNs
+  "upload.wikimedia.org",
+  "i.scdn.co",
+  "mosaic.scdn.co",
+  "is1-ssl.mzstatic.com",
+  "is2-ssl.mzstatic.com",
+  "is3-ssl.mzstatic.com",
+  "is4-ssl.mzstatic.com",
+  "is5-ssl.mzstatic.com",
+  // Bing, DuckDuckGo, Brave & Yahoo thumbnail proxies
+  "th.bing.com",
+  "tse1.mm.bing.net",
+  "tse2.mm.bing.net",
+  "tse3.mm.bing.net",
+  "tse4.mm.bing.net",
+  "external-content.duckduckgo.com",
+  "imgs.search.brave.com",
+  "s.yimg.com",
+  "sp.yimg.com",
+] as const;
+
+export const UNFILTERED_SEARCH_ENGINE_DOMAINS: readonly string[] = [
+  "yandex.com",
+  "yandex.ru",
+  "ya.ru",
+  "search.brave.com",
+  "startpage.com",
+  "qwant.com",
+  "search.yahoo.com",
+  "ecosia.org",
+  "swisscows.com",
 ] as const;
 
 export const STANDARD_YOUTUBE_DOMAINS: readonly string[] = [

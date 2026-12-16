@@ -28,8 +28,8 @@ object DnsPacketProcessor {
     private val BING_SAFESEARCH_IPV4 = byteArrayOf(204.toByte(), 79.toByte(), 197.toByte(), 220.toByte())
 
     private val GOOGLE_SAFESEARCH_HOSTS: Set<String> = setOf(
-        "google.com", "www.google.com",
-        "google.co.il", "www.google.co.il",
+        "google.com", "www.google.com", "m.google.com", "search.google.com",
+        "google.co.il", "www.google.co.il", "m.google.co.il",
         "google.co.uk", "www.google.co.uk",
         "google.ca", "www.google.ca",
         "google.fr", "www.google.fr",

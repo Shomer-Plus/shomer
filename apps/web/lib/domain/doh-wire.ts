@@ -22,8 +22,11 @@ const BING_SAFESEARCH_IPV4 = new Uint8Array([204, 79, 197, 220]);
 const GOOGLE_AND_YOUTUBE_SAFESEARCH_HOSTS = new Set([
   "google.com",
   "www.google.com",
+  "m.google.com",
+  "search.google.com",
   "google.co.il",
   "www.google.co.il",
+  "m.google.co.il",
   "google.co.uk",
   "www.google.co.uk",
   "youtube.com",

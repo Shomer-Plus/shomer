@@ -84,6 +84,19 @@ describe("True Default-Deny Kosher Allowlist Mode & Community Feeds (ADR-0020)",
       blocked: true,
       reason: "explicit_block",
     });
+    // Singer/celebrity Knowledge Panel image CDNs & unfiltered search engine bypasses are blocked
+    for (const cdn of [
+      "i.scdn.co",
+      "is1-ssl.mzstatic.com",
+      "upload.wikimedia.org",
+      "encrypted-tbn4.gstatic.com",
+      "th.bing.com",
+      "external-content.duckduckgo.com",
+      "yandex.com",
+      "search.brave.com",
+    ]) {
+      expect(evaluateDomainAgainstFilter(cdn, filter).blocked, cdn).toBe(true);
+    }
   });
 
   it("allows user customAllowlist to open a specific domain in kosher mode while keeping others blocked", () => {
