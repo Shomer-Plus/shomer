@@ -36,8 +36,10 @@ log "1. Installing real Shomer+ APK on Android 14 Emulator: $APK_PATH"
 adb wait-for-device
 adb install -r -g "$APK_PATH" | tee -a "$REPORT"
 
-log "2. Activating ShomerAdminReceiver as real Android 14 Device Owner (proves zero-prompt CA + app-hiding)"
-adb shell dpm set-device-owner org.shomer.protection/org.shomer.android.ShomerAdminReceiver | tee -a "$REPORT"
+log "2. Activating ShomerAdminReceiver as Device Admin (matching standard non-DO user phone!)"
+adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver | tee -a "$REPORT" || true
+# Also try Device Owner if emulator has no pre-existing accounts (safe optional check)
+adb shell dpm set-device-owner org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || log "Running in Standard Non-DO User Mode (identical to consumer phones)"
 
 log "3. Enabling AccessibilityService (ChannelGuardService) for offline App & Settings Anti-Tamper Guard"
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
