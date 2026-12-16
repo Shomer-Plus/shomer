@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 13,
+  latestVersionCode: 14,
   minRequiredVersionCode: 12,
-  latestVersionName: "0.2.2",
+  latestVersionName: "0.2.3",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "מסך התחברות חדש, שטוח ונקי בסגנון הווב — כניסה מהירה לחשבון ללא כרטיסים מיותרים.",
+    "תיקון זיהוי «אין הגבלות» בסוללה ל-Poco/Xiaomi ועיצוב שורות נקי ושטוח לאפשרויות ולחירום בתחתית.",
   releaseNotesEn:
-    "Redesigned flat, web-matched mobile sign-in screen with clean typography and zero card clutter.",
+    "Fixed Xiaomi/Poco 'No restrictions' battery confirmation loop and replaced bottom stacked buttons with clean flat rows.",
 };
 
 export function evaluateClientUpdate(
