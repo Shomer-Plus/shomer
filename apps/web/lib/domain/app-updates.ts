@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 17,
+  latestVersionCode: 18,
   minRequiredVersionCode: 17,
-  latestVersionName: "0.2.6",
+  latestVersionName: "0.2.7",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "תיקון הקופסה האפורה בתחתית המסך ועדכון מיידי בזמן אמת של מונה החסימות.",
+    "אייקון האפליקציה אוחד ללוגו המגן הרשמי של שומר+ (זהה ב-100% לאתר).",
   releaseNotesEn:
-    "Fixed the stretched gray divider box below Blocked on Device and made the blocked counter update in real time.",
+    "Unified Android launcher and PWA icons to match the official Shomer+ Web shield logo 1:1.",
 };
 
 export function evaluateClientUpdate(
