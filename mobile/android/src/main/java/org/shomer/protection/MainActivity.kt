@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingUpdate: AppUpdateEvaluator.Decision? = null
     private var isDownloadingUpdate: Boolean = false
     private var downloadProgressText: String? = null
+    private var openedBatterySettings: Boolean = false
 
     private val isHe: Boolean
         get() = prefs.isHebrew
@@ -706,6 +707,23 @@ class MainActivity : AppCompatActivity() {
                         requestIgnoreBatteryOptimizations()
                     },
                 )
+                if (openedBatterySettings || isXiaomiOrPocoDevice()) {
+                    heroBox.addView(
+                        TextView(this).apply {
+                            text = t("בחרתי «אין הגבלות» — המשך ✓", "I selected 'No restrictions' — Continue ✓")
+                            textSize = 13.5f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(p.brand)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(14), dp(12), dp(6))
+                            setOnClickListener {
+                                prefs.batteryConfirmedByUser = true
+                                openedBatterySettings = false
+                                renderScreen(t("עבודה רציפה ברקע אושרה ✓", "Background protection confirmed ✓"))
+                            }
+                        },
+                    )
+                }
             }
             !privateDnsClean -> {
                 heroBox.addView(
@@ -805,50 +823,79 @@ class MainActivity : AppCompatActivity() {
             val actionsBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = dir
-                setPadding(0, dp(4), 0, dp(12))
             }
 
+            fun flatActionRow(label: String, isDanger: Boolean = false, onClick: () -> Unit): LinearLayout {
+                return LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = dir
+                    setPadding(dp(4), dp(14), dp(4), dp(14))
+                    setOnClickListener { onClick() }
+                    addView(
+                        TextView(this@MainActivity).apply {
+                            text = label
+                            textSize = 14f
+                            textDirection = txtDir
+                            setTypeface(typeface, if (isDanger) Typeface.BOLD else Typeface.NORMAL)
+                            setTextColor(if (isDanger) p.dangerText else p.textPrimary)
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        },
+                    )
+                    addView(
+                        TextView(this@MainActivity).apply {
+                            text = if (isHe) "‹" else "›"
+                            textSize = 18f
+                            setTextColor(if (isDanger) p.dangerText else p.textDim)
+                            setPadding(dp(6), 0, dp(6), 0)
+                        },
+                    )
+                }
+            }
+
+            actionsBox.addView(divider(p))
             actionsBox.addView(
-                makeSecondaryButton(t("נעל VPN תמיד-פעיל (מומלץ ל-Xiaomi/Poco)", "Enable Always-On VPN (Xiaomi/Poco)"), p) {
+                flatActionRow(t("VPN תמיד-פעיל (מומלץ ל-Xiaomi / Poco)", "Always-On VPN (Xiaomi / Poco)")) {
                     openVpnSettings()
                 },
-                lpWithBottomMargin(10),
             )
 
             if (BuildConfig.HAS_CHANNEL_GUARD) {
+                actionsBox.addView(divider(p))
                 val channelGuardActive = isChannelGuardServiceEnabled()
                 val channelBtnLabel = if (channelGuardActive) {
-                    t("חסימת ערוצי WhatsApp פעילה ✓", "WhatsApp Channel Guard Active ✓")
+                    t("חסימת ערוצי WhatsApp (פעילה ✓)", "WhatsApp Channel Guard (Active ✓)")
                 } else {
-                    t("הפעל חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
+                    t("הפעלת חסימת ערוצי WhatsApp", "Enable WhatsApp Channel Guard")
                 }
                 actionsBox.addView(
-                    makeSecondaryButton(channelBtnLabel, p) {
+                    flatActionRow(channelBtnLabel) {
                         openAccessibilitySettings()
                     },
-                    lpWithBottomMargin(10),
                 )
             }
 
+            actionsBox.addView(divider(p))
             actionsBox.addView(
-                makeSecondaryButton(t("שליחת בקשת פתיחה למנהל", "Request Unlock from Guardian"), p) {
+                flatActionRow(t("בקשת פתיחה למנהל החשבון", "Request Unlock from Guardian")) {
                     showUnlockRequestDialog()
                 },
-                lpWithBottomMargin(10),
             )
 
+            actionsBox.addView(divider(p))
             actionsBox.addView(
-                makeSecondaryButton(t("סנכרון מיידי מהאתר", "Sync Rules Now"), p) {
+                flatActionRow(t("סנכרון הגדרות עכשיו", "Sync Rules Now")) {
                     syncPolicy(silent = false)
                 },
-                lpWithBottomMargin(10),
             )
 
+            actionsBox.addView(divider(p))
             actionsBox.addView(
-                makeDangerButton(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), p) {
+                flatActionRow(t("ניתוק ואיפוס חירום", "Disconnect & Emergency Reset"), isDanger = true) {
                     confirmDisconnectAndReset()
                 },
             )
+            actionsBox.addView(divider(p))
             rootContainer.addView(actionsBox)
         }
 
@@ -1216,7 +1263,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isXiaomiOrPocoDevice(): Boolean {
+        val m = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.US)
+        return m.contains("xiaomi") || m.contains("poco") || m.contains("redmi")
+    }
+
     private fun isBatteryOptimizationIgnored(): Boolean {
+        if (prefs.batteryConfirmedByUser) return true
         return try {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
             pm.isIgnoringBatteryOptimizations(packageName)
@@ -1226,6 +1279,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestIgnoreBatteryOptimizations() {
+        openedBatterySettings = true
         try {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:$packageName")

@@ -1,0 +1,3 @@
+Shomer+ v0.2.3 — Poco/Xiaomi Battery Fix & Clean Flat Bottom Rows
+- Fixed Xiaomi/Poco MIUI/HyperOS battery optimization loop by adding instant 1-tap confirmation once user selects "No restrictions"
+- Replaced chunky bottom emergency & secondary buttons with sleek flat iOS/Linear-style hairline rows
