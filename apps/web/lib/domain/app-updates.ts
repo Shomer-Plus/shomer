@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 35,
-  minRequiredVersionCode: 34,
-  latestVersionName: "0.9.3",
+  latestVersionCode: 36,
+  minRequiredVersionCode: 35,
+  latestVersionName: "1.0.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "אייקוני Vector ממורכזים ומלוטשים בכותרת העליונה (סנכרון עם אנימציית סיבוב + בקשת פתיחה) והסרת כפתור התעודה מהמסך הראשי.",
+    "גרסה 1.0.0: חסימת אפליקציות וחנויות אפליקציות (Google Play / GetApps / Galaxy Store) גם אופליין, הגנת הסרה (Device Admin) בלחיצה אחת, ומגן נגד עקיפה בהגדרות (ללא נעילת Wi-Fi/בלוטות').",
   releaseNotesEn:
-    "Crisp pixel-centered vector icons in the top bar (animated Sync & Plus) and removed Chrome/CA button from the main screen.",
+    "v1.0.0: True offline + online app & Play Store lock (Google Play / OEM stores), 1-tap Device Admin uninstall protection, and zero-lockout Settings anti-tamper guard.",
 };
 
 export function evaluateClientUpdate(

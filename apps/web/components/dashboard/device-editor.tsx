@@ -6,6 +6,7 @@ import {
   AlertCircle,
   BarChart3,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Download,
@@ -145,6 +146,7 @@ export function DeviceEditor({
   const [blockInput, setBlockInput] = useState("");
   const [allowInput, setAllowInput] = useState("");
   const [domainError, setDomainError] = useState<string | null>(null);
+  const [levelDetailsOpen, setLevelDetailsOpen] = useState(false);
 
   const [lockMode, setLockMode] = useState<LockMode>(device.policy.lockMode);
   const [newGuardianPin, setNewGuardianPin] = useState("");
@@ -1122,76 +1124,98 @@ export function DeviceEditor({
             onToggleService={handleToggleService}
           />
 
-          <details
+          <div
             style={{
               backgroundColor: "var(--bg-card)",
               borderColor: "var(--border)",
               borderRadius: "var(--radius-card)",
             }}
-            className="group border p-4"
+            className="border"
           >
-            <summary
+            <button
+              type="button"
+              onClick={() => setLevelDetailsOpen((v) => !v)}
+              aria-expanded={levelDetailsOpen}
               style={{ color: "var(--fg)" }}
-              className="flex cursor-pointer list-none items-center justify-between text-[13.5px] font-semibold select-none"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-start text-[13.5px] font-semibold select-none transition-colors hover:bg-[var(--bg-elev)]/60"
             >
               <span>
                 {isHe
                   ? "פירוט והתאמת רמת סינון מתקדמת"
                   : "Detailed Protection Level Comparison"}
               </span>
-              <span style={{ color: "var(--fg-dim)" }} className="text-[12px] transition-transform group-open:rotate-180">
-                ▾
+              <span
+                style={{
+                  backgroundColor: "var(--bg-elev)",
+                  borderColor: "var(--border)",
+                  color: "var(--fg-muted)",
+                }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors"
+              >
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${
+                    levelDetailsOpen ? "rotate-180" : ""
+                  }`}
+                />
               </span>
-            </summary>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {levels.map((item) => {
-                const active = level === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectLevel(item.id)}
-                    style={{
-                      backgroundColor: active
-                        ? "var(--brand-soft)"
-                        : "var(--bg-elev)",
-                      borderColor: active ? "var(--brand)" : "var(--border)",
-                      borderRadius: "var(--radius-control)",
-                    }}
-                    className="flex flex-col justify-between border p-4 text-start transition-all cursor-pointer"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          style={{ color: "var(--fg)" }}
-                          className="text-[14.5px] font-semibold"
-                        >
-                          {isHe ? item.titleHe : item.titleEn}
-                        </span>
-                        {active && (
-                          <span
-                            style={{
-                              backgroundColor: "var(--brand)",
-                              color: "var(--brand-fg)",
-                            }}
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                          >
-                            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                          </span>
-                        )}
-                      </div>
-                      <p
-                        style={{ color: "var(--fg-muted)" }}
-                        className="mt-1 text-[12.5px] leading-relaxed"
+            </button>
+            <div
+              className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                levelDetailsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="grid gap-3 border-t border-[var(--border)] p-4 sm:grid-cols-2">
+                  {levels.map((item) => {
+                    const active = level === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectLevel(item.id)}
+                        style={{
+                          backgroundColor: active
+                            ? "var(--brand-soft)"
+                            : "var(--bg-elev)",
+                          borderColor: active ? "var(--brand)" : "var(--border)",
+                          borderRadius: "var(--radius-control)",
+                        }}
+                        className="flex flex-col justify-between border p-4 text-start transition-all cursor-pointer"
                       >
-                        {isHe ? item.descHe : item.descEn}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              style={{ color: "var(--fg)" }}
+                              className="text-[14.5px] font-semibold"
+                            >
+                              {isHe ? item.titleHe : item.titleEn}
+                            </span>
+                            {active && (
+                              <span
+                                style={{
+                                  backgroundColor: "var(--brand)",
+                                  color: "var(--brand-fg)",
+                                }}
+                                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                              >
+                                <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            style={{ color: "var(--fg-muted)" }}
+                            className="mt-1 text-[12.5px] leading-relaxed"
+                          >
+                            {isHe ? item.descHe : item.descEn}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </details>
+          </div>
 
           {/* Safeguard Toggle Switches */}
           <div className="space-y-1">

@@ -37,6 +37,19 @@ describe("ADR-0022 App-Level Package Mapping & Expanded AI/Video/News/Browser Ca
     expect(pkgs).not.toContain("com.google.android.youtube");
   });
 
+  it("blocks Google Play Store, OEM app stores, and 3rd-party stores when hideAppStore is enabled (ADR-0027)", () => {
+    const unlocked = resolveBlockedAndroidPackages({ level: "family", hideAppStore: false });
+    expect(unlocked).not.toContain("com.android.vending");
+    expect(unlocked).not.toContain("com.xiaomi.mipicks");
+
+    const locked = resolveBlockedAndroidPackages({ level: "family", hideAppStore: true });
+    expect(locked).toContain("com.android.vending");
+    expect(locked).toContain("com.xiaomi.mipicks");
+    expect(locked).toContain("com.sec.android.app.samsungapps");
+    expect(locked).toContain("org.fdroid.fdroid");
+    expect(locked).toContain("com.aurora.store");
+  });
+
   it("derives Google Search Tab Guard flags accurately per level and service", () => {
     expect(deriveGoogleTabGuard({ level: "kosher" })).toEqual({
       blockImages: true,

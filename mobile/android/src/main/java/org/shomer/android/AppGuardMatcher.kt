@@ -7,10 +7,12 @@ package org.shomer.android
  */
 object AppGuardMatcher {
 
-    /** Anti-Lockout: critical OS / launcher / dialer / Shomer packages are NEVER blocked. */
+    /** Anti-Lockout: critical OS / launcher / dialer / Settings / Shomer packages are NEVER hard-blocked. */
     val NEVER_BLOCK_PACKAGES: Set<String> = setOf(
         "org.shomer.protection",
         "com.android.settings",
+        "com.samsung.android.settings",
+        "com.miui.securitycenter",
         "com.android.systemui",
         "com.android.phone",
         "com.android.dialer",
@@ -24,7 +26,73 @@ object AppGuardMatcher {
         "com.google.android.apps.nexuslauncher",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.android.vpndialogs",
     )
+
+    /** Official Google Play & OEM App Store packages locked when `hideAppStore` is enabled (ADR-0027). */
+    val APP_STORE_PACKAGES: Set<String> = setOf(
+        "com.android.vending",
+        "com.xiaomi.mipicks",
+        "com.xiaomi.market",
+        "com.sec.android.app.samsungapps",
+        "com.huawei.appmarket",
+        "com.hihonor.appmarket",
+        "com.heytap.market",
+        "com.amazon.venezia",
+    )
+
+    /** Third-party sideload/APK store packages also locked when `hideAppStore` is enabled. */
+    val THIRD_PARTY_APP_STORE_PACKAGES: Set<String> = setOf(
+        "org.fdroid.fdroid",
+        "com.aurora.store",
+        "cm.aptoide.pt",
+        "com.apkpure.aegon",
+    )
+
+    private val OFFLINE_STRICT_AND_KOSHER_PACKAGES: Set<String> = setOf(
+        "com.google.android.youtube",
+        "com.google.android.apps.youtube.kids",
+        "com.google.android.apps.youtube.music",
+        "app.revanced.android.youtube",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.zhiliaoapp.musically.go",
+        "com.instagram.android",
+        "com.instagram.barcelona",
+        "com.instagram.lite",
+        "com.facebook.katana",
+        "com.facebook.lite",
+        "com.snapchat.android",
+        "com.twitter.android",
+        "com.twitter.android.lite",
+        "com.reddit.frontpage",
+        "org.telegram.messenger",
+        "com.discord",
+    )
+
+    /**
+     * Offline-first fallback package resolver (ADR-0027):
+     * Guarantees blocked apps (e.g. YouTube on strict/kosher) and App Stores (`hideAppStore`)
+     * remain locked even with ZERO network connectivity before or between server syncs.
+     */
+    fun defaultOfflineBlockedPackages(
+        policyLevel: String?,
+        hideAppStore: Boolean,
+        hasSyncedServerPackages: Boolean = false,
+    ): Set<String> {
+        val result = mutableSetOf<String>()
+        if (hideAppStore) {
+            result.addAll(APP_STORE_PACKAGES)
+            result.addAll(THIRD_PARTY_APP_STORE_PACKAGES)
+        }
+        val level = policyLevel?.trim()?.lowercase() ?: ""
+        if (!hasSyncedServerPackages && (level == "kosher" || level == "strict")) {
+            result.addAll(OFFLINE_STRICT_AND_KOSHER_PACKAGES)
+        }
+        return result
+    }
 
     val BROWSER_AND_SEARCH_PACKAGES: Set<String> = setOf(
         "com.android.chrome",
@@ -214,6 +282,18 @@ object AppGuardMatcher {
         "com.google.android.apps.bard",
         "ai.perplexity.app.android",
         "com.microsoft.copilot" -> if (isHe) "אפליקציית AI" else "AI Assistant"
+        "com.android.vending",
+        "com.xiaomi.mipicks",
+        "com.xiaomi.market",
+        "com.sec.android.app.samsungapps",
+        "com.huawei.appmarket",
+        "com.hihonor.appmarket",
+        "com.heytap.market",
+        "com.amazon.venezia",
+        "org.fdroid.fdroid",
+        "com.aurora.store",
+        "cm.aptoide.pt",
+        "com.apkpure.aegon" -> if (isHe) "חנות האפליקציות" else "App Store"
         else -> if (isHe) "אפליקציה זו" else "This app"
     }
 }

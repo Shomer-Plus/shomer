@@ -43,6 +43,7 @@ import org.json.JSONObject
 import org.shomer.android.AppUpdateEvaluator
 import org.shomer.android.ChannelGuardService
 import org.shomer.android.DeviceOwnerHardening
+import org.shomer.android.ShomerAdminReceiver
 import org.shomer.android.LocalCaManager
 import org.shomer.android.ShomerVpnService
 import java.text.SimpleDateFormat
@@ -846,6 +847,27 @@ class MainActivity : AppCompatActivity() {
             rootContainer.addView(guardPill, lpWithBottomMargin(14))
         }
 
+        // 4. Clean 1-tap Uninstall Protection pill (ONLY shown when locked and Device Admin is inactive)
+        if (prefs.lockMode != "unlocked" && !ShomerAdminReceiver.isAdminActive(this)) {
+            val adminPill = TextView(this).apply {
+                text = t("הפעל הגנה מפני הסרה", "Enable Uninstall Protection")
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(13), dp(16), dp(13))
+                background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
+                setOnClickListener {
+                    try {
+                        startActivity(ShomerAdminReceiver.createActivateAdminIntent(this@MainActivity, isHe))
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    }
+                }
+            }
+            rootContainer.addView(adminPill, lpWithBottomMargin(14))
+        }
+
         // 5. Quiet, Airy Bottom Links (ZERO divider lines, ZERO clutter)
         val linksRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1445,6 +1467,7 @@ class MainActivity : AppCompatActivity() {
             onConfirm = {
                 mainHandler.removeCallbacks(periodicSyncRunnable)
                 DeviceOwnerHardening.clearHardening(this)
+                ShomerAdminReceiver.deactivateAdmin(this)
                 stopSafeProtectionService()
                 prefs.clearPairing()
                 renderScreen(t("המכשיר נותק והשירות אופס בהצלחה", "Disconnected & reset successfully"))

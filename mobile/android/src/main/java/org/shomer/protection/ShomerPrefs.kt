@@ -44,6 +44,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_BLOCK_GOOGLE_NEWS = "block_google_news"
         private const val KEY_BLOCK_GOOGLE_AI_MODE = "block_google_ai_mode"
         private const val KEY_BLOCK_GOOGLE_SHOPPING = "block_google_shopping"
+        private const val KEY_HIDE_APP_STORE = "hide_app_store"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -250,6 +251,12 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_BLOCK_GOOGLE_SHOPPING, value).apply()
         }
 
+    var hideAppStore: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_APP_STORE, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HIDE_APP_STORE, value).apply()
+        }
+
     fun incrementBlockedCount() {
         prefs.edit().putInt(KEY_BLOCKED_COUNT, blockedCount + 1).apply()
     }
@@ -269,6 +276,7 @@ class ShomerPrefs(context: Context) {
             .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
             .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
             .putBoolean(KEY_BLOCK_GOOGLE_IMAGES, result.policy.blockGoogleImages)
+            .putBoolean(KEY_HIDE_APP_STORE, result.policy.hideAppStore)
             .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putString(KEY_FILTERING_MODE, result.policy.filteringMode)
@@ -287,6 +295,7 @@ class ShomerPrefs(context: Context) {
             .putBoolean(KEY_BLOCK_WHATSAPP_CHANNELS, result.policy.blockWhatsAppChannels)
             .putBoolean(KEY_ENFORCE_SAFE_SEARCH, result.policy.enforceSafeSearch)
             .putBoolean(KEY_BLOCK_GOOGLE_IMAGES, result.policy.blockGoogleImages)
+            .putBoolean(KEY_HIDE_APP_STORE, result.policy.hideAppStore)
             .putStringSet(KEY_BLOCKED_SERVICES, result.policy.blockedServices.toSet())
             .putString(KEY_LOCK_MODE, result.policy.lockMode)
             .putString(KEY_FILTERING_MODE, result.policy.filteringMode)
