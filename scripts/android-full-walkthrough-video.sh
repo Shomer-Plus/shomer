@@ -267,6 +267,9 @@ for i in $(seq 1 20); do
     log "Chrome CDP ready after $((i*2))s!"
     break
   fi
+  if [ "$i" -eq 3 ] || [ "$i" -eq 6 ]; then
+    tap_android_node "Use without an account" any || tap_android_node "No thanks" any || tap_android_node "Accept" any || true
+  fi
   sleep 2
 done
 sleep 3
