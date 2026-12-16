@@ -1,0 +1,1 @@
+- Replaced top green status banner box with clean inline button loading states ("Syncing...", "Sending...", "Updating mode...").
