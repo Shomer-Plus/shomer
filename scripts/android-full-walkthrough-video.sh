@@ -85,8 +85,12 @@ if not target or not target.get("webSocketDebuggerUrl"):
 
 ws_url = target["webSocketDebuggerUrl"].replace("ws://", "")
 host_port, path = ws_url.split("/", 1)
-host, port = host_port.split(":")
-s = socket.create_connection((host, int(port)), timeout=10)
+if ":" in host_port:
+    host, port_s = host_port.split(":", 1)
+    port = int(port_s)
+else:
+    host, port = "127.0.0.1", 9222
+s = socket.create_connection((host, port), timeout=10)
 key = base64.b64encode(os.urandom(16)).decode()
 req = (
     f"GET /{path} HTTP/1.1\r\n"
@@ -277,6 +281,10 @@ for i in 1 2 3 4 5; do
   sleep 2
 done
 log "READ REAL PAIRING CODE DIRECTLY FROM LIVE CHROME DASHBOARD: ${PAIR_CODE:-NONE}"
+if [ -z "$PAIR_CODE" ]; then
+  log "FATAL: Could not read SHMR-XXXX pairing code from Chrome DOM!"
+  exit 1
+fi
 sleep 3
 
 log "STEP 4: Installing Shomer+ APK from scratch and opening it..."
