@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -12,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import org.shomer.android.AppUpdateEvaluator
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -131,20 +133,67 @@ object InAppUpdateInstaller {
     }
 
     /**
-     * Launches Android's native in-place "Update" dialog for the downloaded signed APK.
+     * Stages the downloaded APK directly into Android's OS PackageInstaller.Session
+     * (identical to F-Droid / Obtainium) so the OS never depends on our own FileProvider
+     * staying alive during self-replacement — eliminates MIUI/Poco update hangs!
      */
     fun launchApkInstaller(context: Context, apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile,
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            val pkgInstaller = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+            }
+            val sessionId = pkgInstaller.createSession(params)
+            val session = pkgInstaller.openSession(sessionId)
+            try {
+                FileInputStream(apkFile).use { input ->
+                    session.openWrite("shomer_update.apk", 0, apkFile.length()).use { output ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                        }
+                        session.fsync(output)
+                    }
+                }
+                val callbackIntent = Intent(context, UpdateInstallReceiver::class.java)
+                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
+                session.commit(pendingIntent.intentSender)
+            } catch (e: Exception) {
+                try {
+                    session.abandon()
+                } catch (_: Exception) {
+                }
+                throw e
+            } finally {
+                try {
+                    session.close()
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+            // Safe fallback to FileProvider ACTION_VIEW if OEM restricts Session API
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
         }
-        context.startActivity(intent)
     }
 
     /**
