@@ -176,9 +176,6 @@ adb shell "rm -f /data/local/tmp/shomer_prefs.xml"
 adb shell am force-stop org.shomer.protection
 adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$LOG"
 sleep 2
-adb shell settings put secure enabled_accessibility_services ""
-adb shell settings put secure accessibility_enabled 0
-sleep 1
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
 adb shell settings put secure accessibility_enabled 1
 sleep 3
