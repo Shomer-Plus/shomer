@@ -273,7 +273,9 @@ class LocalFilteringProxy(
     ) {
         var conn: HttpURLConnection? = null
         try {
-            conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+            // CRITICAL: Always use Proxy.NO_PROXY so the local proxy never loops back into itself
+            // when VpnService.Builder.setHttpProxy(127.0.0.1:8899) is active!
+            conn = (URL(fullUrl).openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection).apply {
                 requestMethod = method
                 instanceFollowRedirects = false
                 connectTimeout = 8_000
