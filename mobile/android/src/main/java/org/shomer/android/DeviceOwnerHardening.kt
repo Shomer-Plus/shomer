@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.UserManager
 
 /**
@@ -18,6 +19,13 @@ import android.os.UserManager
 object DeviceOwnerHardening {
 
     private const val PLAY_STORE_PACKAGE = "com.android.vending"
+
+    private val CHROMIUM_BROWSER_PACKAGES: List<String> = listOf(
+        "com.android.chrome",
+        "com.chrome.beta",
+        "com.microsoft.emmx",
+        "com.brave.browser",
+    )
 
     private val SOCIAL_AND_VIDEO_PACKAGES: List<String> = listOf(
         "com.zhiliaoapp.musically",   // TikTok Global
@@ -128,8 +136,72 @@ object DeviceOwnerHardening {
     }
 
     /**
+     * Pushes Managed Chromium Enterprise Policies (ADR-0024) when Device Owner is active.
+     * Blocks Google Images/Videos/Shopping/AI Mode/Ad-clicks, disables QUIC & Chrome Secure DNS,
+     * and enforces SafeSearch BEFORE Chrome sends a single network byte (zero flash!).
+     */
+    fun applyChromeManagedPolicy(
+        context: Context,
+        level: String,
+        enforceSafeSearch: Boolean,
+        blockImages: Boolean,
+        blockVideos: Boolean,
+        blockShopping: Boolean,
+        blockAiMode: Boolean,
+    ): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return false
+
+        val admin = adminComponent(context)
+        val normLevel = level.lowercase()
+        val isStrictOrKosher = normLevel == "kosher" || normLevel == "strict"
+
+        val urlBlocklist = mutableListOf(
+            "*://*.google.*/aclk*",
+            "*://*.google.*/pagead/*",
+            "*://googleadservices.com/*",
+            "*://*.googleadservices.com/*",
+            "*://*.doubleclick.net/*",
+        )
+        if (blockImages || isStrictOrKosher) {
+            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=isch*", "*://*.google.*/*udm=2*", "*://images.google.*/*"))
+        }
+        if (blockVideos || isStrictOrKosher) {
+            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=vid*", "*://*.google.*/*udm=7*", "*://*.google.*/*udm=39*"))
+        }
+        if (blockShopping || isStrictOrKosher) {
+            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=shop*", "*://*.google.*/*udm=28*", "*://shopping.google.*/*"))
+        }
+        if (blockAiMode || isStrictOrKosher) {
+            urlBlocklist.addAll(listOf("*://*.google.*/*udm=50*", "*://gemini.google.com/*"))
+        }
+
+        val restrictions = Bundle().apply {
+            putBoolean("ForceGoogleSafeSearch", enforceSafeSearch)
+            putInt("ForceYouTubeRestrict", if (blockVideos || isStrictOrKosher) 2 else 1)
+            putString("DnsOverHttpsMode", "off")
+            putBoolean("QuicAllowed", false)
+            putInt("IncognitoModeAvailability", if (isStrictOrKosher) 1 else 0)
+            putString("URLBlocklist", urlBlocklist.joinToString(prefix = "[\"", postfix = "\"]", separator = "\",\""))
+        }
+
+        return try {
+            for (pkg in CHROMIUM_BROWSER_PACKAGES) {
+                try {
+                    dpm.setApplicationRestrictions(admin, pkg, restrictions)
+                } catch (_: Exception) {
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
      * Guaranteed Anti-Lockout teardown: restores opportunistic Private DNS,
-     * unhides all managed apps, and clears all Shomer+ user restrictions.
+     * unhides all managed apps, clears Chrome restrictions, and clears all Shomer+ user restrictions.
      */
     fun clearHardening(context: Context): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
@@ -139,6 +211,9 @@ object DeviceOwnerHardening {
         val admin = adminComponent(context)
         return try {
             try { dpm.setApplicationHidden(admin, PLAY_STORE_PACKAGE, false) } catch (_: Exception) {}
+            for (pkg in CHROMIUM_BROWSER_PACKAGES) {
+                try { dpm.setApplicationRestrictions(admin, pkg, Bundle()) } catch (_: Exception) {}
+            }
             for (pkg in SOCIAL_AND_VIDEO_PACKAGES) {
                 try { dpm.setApplicationHidden(admin, pkg, false) } catch (_: Exception) {}
             }

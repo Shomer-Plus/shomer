@@ -2,20 +2,40 @@ package org.shomer.android
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
+import android.widget.TextView
 import org.shomer.protection.BlockedAppActivity
 import org.shomer.protection.ShomerPrefs
 
 /**
- * Shomer+ Unified App-Level Guard, Google Tab/Shopping/Sponsored Guard & WhatsApp Channel Guard
- * (ADR-0014 / ADR-0022 / ADR-0023).
+ * Shomer+ Zero-Flash App-Level Guard, Google Tab/Shopping/Sponsored Guard & WhatsApp Channel Guard
+ * (ADR-0014 / ADR-0022 / ADR-0023 / ADR-0024).
+ *
+ * Pre-render flash elimination:
+ * - `notificationTimeout="0"` for zero-delay event delivery.
+ * - Intercepts clicks on blocked Google Search tabs (Images/Videos/Shopping/News/AI Mode)
+ *   AND Sponsored cards ("ממומן" / "Sponsored") directly on `TYPE_VIEW_CLICKED`.
+ * - Flashes an instant opaque `TYPE_ACCESSIBILITY_OVERLAY` shield (~260ms) while
+ *   `GLOBAL_ACTION_HOME`/`BACK` completes so blocked frames are never visible to the eye.
  */
 class ChannelGuardService : AccessibilityService() {
 
     @Volatile
     private var lastInterceptElapsedMs: Long = 0L
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeOverlayView: View? = null
+    private val dismissOverlayRunnable = Runnable { removeInstantShieldOverlay() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
@@ -25,9 +45,10 @@ class ChannelGuardService : AccessibilityService() {
         // 1. Instant App-Level Blocking (YouTube, TikTok, Instagram, Chrome, AI apps, etc.)
         if (AppGuardMatcher.shouldBlockAppPackage(pkg, prefs.blockedAppPackages)) {
             val now = SystemClock.elapsedRealtime()
-            if (now - lastInterceptElapsedMs > 850L) {
+            if (now - lastInterceptElapsedMs > 350L) {
                 lastInterceptElapsedMs = now
                 prefs.incrementBlockedCount()
+                flashInstantShieldOverlay(prefs.isHebrew)
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 try {
                     val intent = Intent(this, BlockedAppActivity::class.java).apply {
@@ -50,14 +71,18 @@ class ChannelGuardService : AccessibilityService() {
             val blockShopping = prefs.blockGoogleShopping
             val blockAds = prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)
 
-            // 2a. High-precision Sponsored card click interception (zero false positives on organic search)
-            if (blockAds && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            // 2a. Zero-Flash Click Interception: BOTH blocked Google Tab Pills AND Sponsored Cards!
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 val source = event.source
                 if (source != null) {
                     try {
                         if (!source.isEditable && !AppGuardMatcher.isUrlBarViewId(source.viewIdResourceName)) {
-                            if (isInsideSponsoredCard(source)) {
-                                triggerBackWithDebounce(prefs)
+                            if (isClickedBlockedTabPill(source, blockImages, blockVideos, blockNews, blockAiMode, blockShopping)) {
+                                triggerBackWithShield(prefs)
+                                return
+                            }
+                            if (blockAds && isInsideSponsoredCard(source)) {
+                                triggerBackWithShield(prefs)
                                 return
                             }
                         }
@@ -72,7 +97,7 @@ class ChannelGuardService : AccessibilityService() {
                 val root = rootInActiveWindow ?: return
                 try {
                     if (containsBlockedBrowserState(root, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds)) {
-                        triggerBackWithDebounce(prefs)
+                        triggerBackWithShield(prefs)
                     }
                 } finally {
                     safeRecycle(root)
@@ -88,6 +113,7 @@ class ChannelGuardService : AccessibilityService() {
             val root = rootInActiveWindow ?: return
             try {
                 if (containsBlockedChannelUi(root, blockedLabels)) {
+                    flashInstantShieldOverlay(prefs.isHebrew)
                     performGlobalAction(GLOBAL_ACTION_BACK)
                 }
             } finally {
@@ -96,19 +122,91 @@ class ChannelGuardService : AccessibilityService() {
         }
     }
 
-    private fun triggerBackWithDebounce(prefs: ShomerPrefs) {
+    private fun triggerBackWithShield(prefs: ShomerPrefs) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastInterceptElapsedMs > 700L) {
+        if (now - lastInterceptElapsedMs > 220L) {
             lastInterceptElapsedMs = now
             prefs.incrementBlockedCount()
+            flashInstantShieldOverlay(prefs.isHebrew)
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
     }
 
     /**
-     * Walks up at most 3 small ancestor containers (childCount <= 12) from a clicked node
-     * to check if a direct child carries an exact "ממומן" / "Sponsored" badge.
+     * Instantly displays an opaque dark Shomer+ shield overlay using `TYPE_ACCESSIBILITY_OVERLAY`
+     * (no extra overlay permission needed for AccessibilityService) for 260ms so blocked frames
+     * never flash while `GLOBAL_ACTION_HOME`/`BACK` completes.
      */
+    private fun flashInstantShieldOverlay(isHe: Boolean) {
+        mainHandler.post {
+            try {
+                val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return@post
+                mainHandler.removeCallbacks(dismissOverlayRunnable)
+                if (activeOverlayView == null) {
+                    val shieldView = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setBackgroundColor(Color.parseColor("#070A0D"))
+                        addView(
+                            TextView(this@ChannelGuardService).apply {
+                                text = if (isHe) "שומר+ · נחסם" else "Shomer+ · Blocked"
+                                textSize = 18f
+                                setTextColor(Color.parseColor("#10B981"))
+                                gravity = Gravity.CENTER
+                            },
+                        )
+                    }
+                    val params = WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.OPAQUE,
+                    )
+                    wm.addView(shieldView, params)
+                    activeOverlayView = shieldView
+                }
+                mainHandler.postDelayed(dismissOverlayRunnable, 260L)
+            } catch (_: Exception) {
+                // Safe no-op if OEM restricts accessibility overlay
+            }
+        }
+    }
+
+    private fun removeInstantShieldOverlay() {
+        val view = activeOverlayView ?: return
+        activeOverlayView = null
+        try {
+            val wm = getSystemService(WINDOW_SERVICE) as? WindowManager
+            wm?.removeViewImmediate(view)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isClickedBlockedTabPill(
+        clicked: AccessibilityNodeInfo,
+        blockImages: Boolean,
+        blockVideos: Boolean,
+        blockNews: Boolean,
+        blockAiMode: Boolean,
+        blockShopping: Boolean,
+    ): Boolean {
+        if (AppGuardMatcher.isBlockedGoogleTabLabel(clicked.text?.toString(), blockImages, blockVideos, blockNews, blockAiMode, blockShopping) ||
+            AppGuardMatcher.isBlockedGoogleTabLabel(clicked.contentDescription?.toString(), blockImages, blockVideos, blockNews, blockAiMode, blockShopping)
+        ) {
+            return true
+        }
+        val parent = clicked.parent ?: return false
+        return try {
+            AppGuardMatcher.isBlockedGoogleTabLabel(parent.text?.toString(), blockImages, blockVideos, blockNews, blockAiMode, blockShopping) ||
+                AppGuardMatcher.isBlockedGoogleTabLabel(parent.contentDescription?.toString(), blockImages, blockVideos, blockNews, blockAiMode, blockShopping)
+        } finally {
+            safeRecycle(parent)
+        }
+    }
+
     private fun isInsideSponsoredCard(clicked: AccessibilityNodeInfo): Boolean {
         if (AppGuardMatcher.isSponsoredBadgeLabel(clicked.text?.toString()) ||
             AppGuardMatcher.isSponsoredBadgeLabel(clicked.contentDescription?.toString())
@@ -159,7 +257,6 @@ class ChannelGuardService : AccessibilityService() {
         val desc = node.contentDescription?.toString()
         val viewId = node.viewIdResourceName ?: ""
 
-        // 1. Address bar / URL inspection (never interrupt mid-typing when URL bar is focused)
         val isUrlNode = AppGuardMatcher.isUrlBarViewId(viewId)
         if ((isUrlNode && !node.isFocused) || (!node.isEditable && text != null && (text.startsWith("http://") || text.startsWith("https://")))) {
             if (blockAds && AppGuardMatcher.isBlockedAdRedirectUrl(text)) {
@@ -174,7 +271,6 @@ class ChannelGuardService : AccessibilityService() {
             }
         }
 
-        // 2. Selected Google Search tab pills (including Chromium ", selected" / ", נבחר" descriptions)
         val descIndicatesSelected = desc != null && (desc.endsWith(", selected", ignoreCase = true) || desc.endsWith(", נבחר"))
         if (node.isSelected || node.isFocused || descIndicatesSelected) {
             if (AppGuardMatcher.isBlockedGoogleTabLabel(text, blockImages, blockVideos, blockNews, blockAiMode, blockShopping) ||
@@ -237,6 +333,12 @@ class ChannelGuardService : AccessibilityService() {
             node.recycle()
         } catch (_: Exception) {
         }
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(dismissOverlayRunnable)
+        removeInstantShieldOverlay()
+        super.onDestroy()
     }
 
     override fun onInterrupt() {}
