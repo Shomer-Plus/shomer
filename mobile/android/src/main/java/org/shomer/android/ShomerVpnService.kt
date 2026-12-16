@@ -482,6 +482,7 @@ class ShomerVpnService : VpnService() {
 
         val dnsResponse: ByteArray = if (isBlocked) {
             pendingBlockedDelta.incrementAndGet()
+            flushBlockedCounter()
             DnsPacketProcessor.buildNxDomainDnsPayload(req.dnsPayload, req.questionEndOffset)
         } else {
             val safeSearchPayload = DnsPacketProcessor.buildSafeSearchDnsPayloadOrNull(
