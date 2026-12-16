@@ -442,16 +442,16 @@ sleep 2
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 12
 
-log "STEP 11: Switching back to Web Dashboard -> Selecting '$DEVICE_NAME' -> Apps Tab -> Toggling TikTok ON (Blocked!) & Saving..."
+log "STEP 11: Switching back to Web Dashboard -> Selecting '$DEVICE_NAME' -> Toggling TikTok ON + Google Images ON & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
 sleep 6
 cdp_close_tour
 sleep 1
 cdp_wait_and_click "$DEVICE_NAME" "$DEVICE_NAME" 10 || true
 sleep 2
-cdp_wait_and_click "אפליקציות" "Apps" 10 || true
+cdp_wait_and_click "טיקטוק" "TikTok" 10 || true
 sleep 2
-cdp_wait_and_click "טיקטוק" "TikTok" 12 || true
+cdp_wait_and_click "חסימת תמונות גוגל" "Block Google Images" 6 || true
 sleep 2
 cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
 sleep 4
