@@ -201,8 +201,12 @@ class LocalFilteringProxy(
                 sslSocket.startHandshake()
             } catch (_: Exception) {
                 // Self-healing: if a certificate-pinned Android app rejects our User CA,
-                // automatically bypass this host on subsequent retries so zero apps ever break!
-                autoBypassHosts.add(host)
+                // automatically bypass this host on subsequent retries — EXCEPT critical
+                // search/video hosts (google.com, youtube.com, bing.com) so a pinned background
+                // app can NEVER poison Chrome's content filtering (ADR-0029)!
+                if (!isProtectedFilterHost(host)) {
+                    autoBypassHosts.add(host)
+                }
                 return
             }
             val tlsIn = BufferedInputStream(sslSocket.inputStream)
@@ -225,6 +229,15 @@ class LocalFilteringProxy(
                 }
             }
 
+            val contentLen = reqHeaders.entries
+                .firstOrNull { it.key.equals("content-length", true) }
+                ?.value?.toIntOrNull() ?: 0
+            val reqBody = if (contentLen in 1..(2 * 1024 * 1024)) {
+                readExactBytes(tlsIn, contentLen)
+            } else {
+                null
+            }
+
             // Pre-Fetch URL Check across ALL websites (ads, blocked tabs, image/video extensions)
             val acceptHdr = reqHeaders.entries.firstOrNull { it.key.equals("accept", true) }?.value ?: ""
             val isMain = acceptHdr.contains("text/html", ignoreCase = true)
@@ -240,7 +253,7 @@ class LocalFilteringProxy(
                 return
             }
 
-            forwardAndSanitizeHttp(tlsOut, method, fullUrl, reqHeaders, cfg)
+            forwardAndSanitizeHttp(tlsOut, method, fullUrl, reqHeaders, cfg, reqBody)
         } catch (_: Exception) {
         } finally {
             try { sslSocket.close() } catch (_: Exception) {}
@@ -270,6 +283,7 @@ class LocalFilteringProxy(
         fullUrl: String,
         reqHeaders: Map<String, String>,
         cfg: HtmlDomSanitizer.Config,
+        reqBody: ByteArray? = null,
     ) {
         var conn: HttpURLConnection? = null
         try {
@@ -286,6 +300,10 @@ class LocalFilteringProxy(
                     setRequestProperty(k, v)
                 }
                 setRequestProperty("Accept-Encoding", "identity")
+                if (reqBody != null && reqBody.isNotEmpty() && (method == "POST" || method == "PUT" || method == "PATCH")) {
+                    doOutput = true
+                    outputStream.use { it.write(reqBody) }
+                }
             }
 
             val status = conn.responseCode
@@ -293,9 +311,16 @@ class LocalFilteringProxy(
             val contentType = conn.contentType ?: "application/octet-stream"
             val lowerCt = contentType.lowercase(Locale.US)
             val location = conn.getHeaderField("Location")
+            val preservedHeaders = collectPreservedHeaders(conn)
 
             if (status in 300..399 && !location.isNullOrBlank()) {
-                val resp = "HTTP/1.1 $status $statusMsg\r\nLocation: $location\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                val extra = buildString {
+                    append("Location: ").append(location).append("\r\n")
+                    for ((hk, hv) in preservedHeaders) {
+                        append(hk).append(": ").append(hv).append("\r\n")
+                    }
+                }
+                val resp = "HTTP/1.1 $status $statusMsg\r\n${extra}Content-Length: 0\r\nConnection: close\r\n\r\n"
                 out.write(resp.toByteArray(StandardCharsets.UTF_8))
                 out.flush()
                 return
@@ -323,12 +348,46 @@ class LocalFilteringProxy(
                 rawBytes
             }
 
-            writeHttpResponse(out, status, statusMsg, contentType, finalBytes)
+            writeHttpResponse(out, status, statusMsg, contentType, finalBytes, preservedHeaders)
         } catch (_: Exception) {
             writeHttpResponse(out, 502, "Bad Gateway", "text/plain", ByteArray(0))
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
         }
+    }
+
+    private fun isProtectedFilterHost(host: String): Boolean {
+        val h = host.lowercase(Locale.US).trimEnd('.')
+        return h == "google.com" || h.endsWith(".google.com") ||
+            h == "google.co.il" || h.endsWith(".google.co.il") ||
+            h == "youtube.com" || h.endsWith(".youtube.com") ||
+            h == "bing.com" || h.endsWith(".bing.com") ||
+            h == "duckduckgo.com" || h.endsWith(".duckduckgo.com")
+    }
+
+    private fun collectPreservedHeaders(conn: HttpURLConnection): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        for ((k, values) in conn.headerFields) {
+            if (k == null) continue
+            val lk = k.lowercase(Locale.US)
+            if (lk == "set-cookie" || lk == "vary" || lk.startsWith("access-control-")) {
+                for (v in values) {
+                    if (!v.isNullOrBlank()) out.add(k to v)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun readExactBytes(input: InputStream, length: Int): ByteArray {
+        val buf = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val n = input.read(buf, offset, length - offset)
+            if (n <= 0) break
+            offset += n
+        }
+        return if (offset == length) buf else buf.copyOf(offset)
     }
 
     private fun writeHttpResponse(
@@ -337,10 +396,17 @@ class LocalFilteringProxy(
         reason: String,
         contentType: String,
         body: ByteArray,
+        extraHeaders: List<Pair<String, String>> = emptyList(),
     ) {
+        val extra = buildString {
+            for ((hk, hv) in extraHeaders) {
+                append(hk).append(": ").append(hv).append("\r\n")
+            }
+        }
         val header = "HTTP/1.1 $status $reason\r\n" +
             "Content-Type: $contentType\r\n" +
             "Content-Length: ${body.size}\r\n" +
+            extra +
             "Cache-Control: no-store\r\n" +
             "Connection: close\r\n\r\n"
         out.write(header.toByteArray(StandardCharsets.UTF_8))

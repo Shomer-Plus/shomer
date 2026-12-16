@@ -87,11 +87,12 @@ class ChannelGuardService : AccessibilityService() {
 
         // 2. Browser Guard: Google Tabs (Images/Videos/News/AI/Shopping), Ad-Click Redirects & Sponsored Clicks
         if (AppGuardMatcher.isBrowserOrSearchApp(pkg)) {
-            val blockImages = prefs.blockGoogleImages || prefs.policyLevel.equals("kosher", true) || prefs.policyLevel.equals("strict", true)
-            val blockVideos = prefs.blockGoogleVideos
-            val blockNews = prefs.blockGoogleNews
-            val blockAiMode = prefs.blockGoogleAiMode
-            val blockShopping = prefs.blockGoogleShopping
+            val isStrictOrKosher = prefs.policyLevel.equals("kosher", true) || prefs.policyLevel.equals("strict", true)
+            val blockImages = prefs.blockGoogleImages || isStrictOrKosher
+            val blockVideos = prefs.blockGoogleVideos || isStrictOrKosher
+            val blockNews = prefs.blockGoogleNews || isStrictOrKosher
+            val blockAiMode = prefs.blockGoogleAiMode || isStrictOrKosher
+            val blockShopping = prefs.blockGoogleShopping || isStrictOrKosher
             val blockAds = prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)
 
             // 2a. Zero-Flash Click Interception: BOTH blocked Google Tab Pills AND Sponsored Cards!

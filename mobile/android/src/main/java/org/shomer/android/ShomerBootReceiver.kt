@@ -29,6 +29,9 @@ class ShomerBootReceiver : BroadcastReceiver() {
         val prefs = ShomerPrefs(context)
         if (!prefs.isPaired) return
 
+        // Re-arm 15-minute unattended WorkManager progressive sync after reboot / app update
+        org.shomer.protection.ProgressiveSyncScheduler.schedule(context)
+
         // Only start VPN if user already granted VPN consent
         if (VpnService.prepare(context) == null) {
             try {

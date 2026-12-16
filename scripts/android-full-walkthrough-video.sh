@@ -416,9 +416,28 @@ fi
 # ==============================================================================
 rotate_segment
 
-log "STEP 8: Opening tiktok.com right after pairing (default Kosher level MUST BLOCK IT)..."
+log "STEP 8: Under Default Kosher Protection -> Proving Native App Blocking (YouTube + Play Store), Google Images/AI Mode Block, and TikTok Block..."
+adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
+adb shell settings put secure accessibility_enabled 1
+sleep 2
+
+log "STEP 8a: Opening installed YouTube app (MUST BE BLOCKED with Shomer+ Shield)..."
+adb shell monkey -p com.google.android.youtube -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 5
+
+log "STEP 8b: Opening Google Play Store app (MUST BE BLOCKED with Shomer+ Shield)..."
+adb shell monkey -p com.android.vending -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 5
+
+log "STEP 8c: Opening Google Images (udm=2) & AI Mode (udm=50) in Chrome (MUST BE BLOCKED)..."
+adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=2" com.android.chrome >/dev/null 2>&1 || true
+sleep 5
+adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=50" com.android.chrome >/dev/null 2>&1 || true
+sleep 5
+
+log "STEP 8d: Opening tiktok.com right after pairing (default Kosher level MUST BLOCK IT)..."
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
-sleep 7
+sleep 6
 
 log "STEP 9: Switching to Web Dashboard -> Selecting '$DEVICE_NAME' -> Switching to 'הגנה בסיסית' (Allow Social) & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
@@ -437,12 +456,12 @@ adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || 
 sleep 3
 adb shell input tap 415 215 || true
 sleep 5
-tap_android_node "אישור" clickable || tap_android_node "OK" clickable || adb shell input tap 540 1320 || true
+tap_android_node "אישור" clickable || tap_android_node "OK" clickable || adb shell input tap 540 1426 || true
 sleep 2
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
-sleep 12
+sleep 11
 
-log "STEP 11: Switching back to Web Dashboard -> Selecting '$DEVICE_NAME' -> Toggling TikTok ON + Google Images ON & Saving..."
+log "STEP 11: Switching back to Web Dashboard -> Selecting '$DEVICE_NAME' -> Toggling TikTok ON & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
 sleep 6
 cdp_close_tour
@@ -450,8 +469,6 @@ sleep 1
 cdp_wait_and_click "$DEVICE_NAME" "$DEVICE_NAME" 10 || true
 sleep 2
 cdp_wait_and_click "טיקטוק" "TikTok" 10 || true
-sleep 2
-cdp_wait_and_click "חסימת תמונות גוגל" "Block Google Images" 6 || true
 sleep 2
 cdp_wait_and_click "שמור וסנכרן" "Save & Sync" 10 || true
 sleep 4
@@ -461,18 +478,9 @@ adb shell am start -W -n org.shomer.protection/.MainActivity >/dev/null 2>&1 || 
 sleep 3
 adb shell input tap 415 215 || true
 sleep 5
-tap_android_node "אישור" clickable || tap_android_node "OK" clickable || adb shell input tap 540 1320 || true
+tap_android_node "אישור" clickable || tap_android_node "OK" clickable || adb shell input tap 540 1426 || true
 sleep 2
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 8
-
-log "STEP 13: Enabling ChannelGuardService & demonstrating Google Images (udm=2) + AI Mode (udm=50) block..."
-adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
-adb shell settings put secure accessibility_enabled 1
-sleep 2
-adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=2" com.android.chrome >/dev/null 2>&1 || true
-sleep 5
-adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=50" com.android.chrome >/dev/null 2>&1 || true
-sleep 5
 
 log "FULL CDP WALKTHROUGH COMPLETE!"

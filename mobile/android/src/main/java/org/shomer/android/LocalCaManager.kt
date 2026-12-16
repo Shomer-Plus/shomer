@@ -98,7 +98,15 @@ class LocalCaManager(private val storageDir: File) {
     }
 
     private val random = SecureRandom()
-    private val leafSslContexts = ConcurrentHashMap<String, SSLContext>()
+    // Bounded 128-entry LRU cache (ADR-0029): prevents OOM on long-running devices
+    private val leafCacheLock = Any()
+    private val leafSslContexts = object : LinkedHashMap<String, SSLContext>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SSLContext>?): Boolean {
+            return size > 128
+        }
+    }
+    // Single shared 2048-bit RSA keypair across leaf certs: <5ms handshake instead of ~300ms per new host!
+    private val sharedLeafKeyPair: KeyPair by lazy { generateRsaKeyPair() }
 
     @Volatile
     private var caPrivateKey: PrivateKey? = null
@@ -195,14 +203,21 @@ class LocalCaManager(private val storageDir: File) {
 
     fun getSslContextForHost(rawHost: String): SSLContext {
         val host = rawHost.trim().lowercase(Locale.US).trimEnd('.')
-        return leafSslContexts.computeIfAbsent(host) { createLeafSslContext(it) }
+        synchronized(leafCacheLock) {
+            leafSslContexts[host]?.let { return it }
+        }
+        val created = createLeafSslContext(host)
+        synchronized(leafCacheLock) {
+            leafSslContexts[host] = created
+        }
+        return created
     }
 
     private fun createLeafSslContext(host: String): SSLContext {
         val caCert = ensureInitialized()
         val caKey = caPrivateKey ?: throw IllegalStateException("CA key not initialized")
 
-        val leafPair = generateRsaKeyPair()
+        val leafPair = sharedLeafKeyPair
         val now = System.currentTimeMillis()
         val notBefore = Date(now - 24L * 60 * 60 * 1000)
         val notAfter = Date(now + 365L * 24 * 60 * 60 * 1000)

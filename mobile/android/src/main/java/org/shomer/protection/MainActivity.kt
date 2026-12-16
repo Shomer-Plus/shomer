@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootScroll: ScrollView
     private lateinit var rootContainer: LinearLayout
-    private var statusBanner: TextView? = null
+    private var activeAuthBtn: TextView? = null
     private var syncBtnView: View? = null
     private var unlockBtnView: View? = null
     private var modePillView: TextView? = null
@@ -196,6 +196,7 @@ class MainActivity : AppCompatActivity() {
         renderScreen()
 
         if (prefs.isPaired) {
+            ProgressiveSyncScheduler.schedule(this)
             DeviceOwnerHardening.applyHardening(
                 context = this,
                 lockFactoryReset = prefs.lockMode != "unlocked",
@@ -434,22 +435,11 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(langPill)
         rootContainer.addView(topBar)
 
-        // Status / Error Banner (ONLY on Pairing/Login screen or actual errors — NEVER a green box above the Dashboard shield!)
-        val shouldShowBanner = !statusMessage.isNullOrBlank() && (!prefs.isPaired || isError)
-        val banner = TextView(this).apply {
-            textSize = 13f
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = roundedRect(
-                fillColor = if (isError) p.dangerBg else p.brandSoft,
-                strokeColor = if (isError) p.dangerBorder else p.brand,
-                radiusDp = 14,
-            )
-            setTextColor(if (isError) p.dangerText else p.brand)
-            visibility = if (shouldShowBanner) View.VISIBLE else View.GONE
-            text = if (shouldShowBanner) (statusMessage ?: "") else ""
+        // Zero thin green-bordered banners anywhere — errors use sleek centered ShomerStatusModal,
+        // and in-flight auth progress renders cleanly inside the primary action button.
+        if (isError && !statusMessage.isNullOrBlank()) {
+            showBanner(statusMessage, isError = true)
         }
-        statusBanner = banner
-        rootContainer.addView(banner, lpWithBottomMargin(14))
 
         if (prefs.isPaired) {
             renderDashboard(p)
@@ -459,16 +449,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showBanner(message: String, isError: Boolean = false) {
-        val p = palette()
-        statusBanner?.apply {
-            text = message
-            setTextColor(if (isError) p.dangerText else p.brand)
-            background = roundedRect(
-                fillColor = if (isError) p.dangerBg else p.brandSoft,
-                strokeColor = if (isError) p.dangerBorder else p.brand,
-                radiusDp = 14,
-            )
-            visibility = View.VISIBLE
+        if (!isError) return
+        ShomerStatusModal.show(
+            activity = this,
+            isHe = isHe,
+            title = t("שים לב", "Notice"),
+            subtitle = message,
+            isError = true,
+        )
+    }
+
+    private fun setAuthButtonBusy(busy: Boolean, defaultLabel: String) {
+        activeAuthBtn?.apply {
+            isEnabled = !busy
+            alpha = if (busy) 0.65f else 1f
+            text = if (busy) t("מתחבר...", "Connecting...") else defaultLabel
         }
     }
 
@@ -610,19 +605,18 @@ class MainActivity : AppCompatActivity() {
             )
             formBox.addView(deviceNameInput, lpWithBottomMargin(22))
 
-            formBox.addView(
-                makePrimaryButton(t("התחבר והפעל הגנה", "Sign In & Activate"), p) {
-                    val email = emailInput.text.toString().trim()
-                    val password = passwordInput.text.toString()
-                    val devName = deviceNameInput.text.toString().trim().ifBlank { "Android" }
-                    if (email.isEmpty() || password.isEmpty()) {
-                        showBanner(t("נא להזין אימייל וסיסמה", "Email and password are required"), isError = true)
-                        return@makePrimaryButton
-                    }
-                    performLoginAndPair(prefs.serverUrl, email, password, devName)
-                },
-                lpWithBottomMargin(16),
-            )
+            val signInBtn = makePrimaryButton(t("התחבר והפעל הגנה", "Sign In & Activate"), p) {
+                val email = emailInput.text.toString().trim()
+                val password = passwordInput.text.toString()
+                val devName = deviceNameInput.text.toString().trim().ifBlank { "Android" }
+                if (email.isEmpty() || password.isEmpty()) {
+                    showBanner(t("נא להזין אימייל וסיסמה", "Email and password are required"), isError = true)
+                    return@makePrimaryButton
+                }
+                performLoginAndPair(prefs.serverUrl, email, password, devName)
+            }
+            activeAuthBtn = signInBtn
+            formBox.addView(signInBtn, lpWithBottomMargin(16))
         } else {
             formBox.addView(fieldLabel(t("קוד חיבור מהאתר", "Pairing code from dashboard")))
             val codeInput = makeInput(
@@ -646,17 +640,16 @@ class MainActivity : AppCompatActivity() {
                 lpWithBottomMargin(20),
             )
 
-            formBox.addView(
-                makePrimaryButton(t("חבר והפעל הגנה", "Pair & Activate"), p) {
-                    val code = codeInput.text.toString().trim()
-                    if (code.isEmpty()) {
-                        showBanner(t("נא להזין קוד חיבור תקין", "Please enter a pairing code"), isError = true)
-                        return@makePrimaryButton
-                    }
-                    performPairWithCode(prefs.serverUrl, code)
-                },
-                lpWithBottomMargin(16),
-            )
+            val pairBtn = makePrimaryButton(t("חבר והפעל הגנה", "Pair & Activate"), p) {
+                val code = codeInput.text.toString().trim()
+                if (code.isEmpty()) {
+                    showBanner(t("נא להזין קוד חיבור תקין", "Please enter a pairing code"), isError = true)
+                    return@makePrimaryButton
+                }
+                performPairWithCode(prefs.serverUrl, code)
+            }
+            activeAuthBtn = pairBtn
+            formBox.addView(pairBtn, lpWithBottomMargin(16))
         }
 
         // Clean Web Signup Link
@@ -1170,7 +1163,8 @@ class MainActivity : AppCompatActivity() {
     private fun performPairWithCode(serverUrl: String, code: String) {
         if (isBusy) return
         isBusy = true
-        showBanner(t("מתחבר לשרת שומר+...", "Connecting to Shomer+..."))
+        val defaultLabel = t("חבר והפעל הגנה", "Pair & Activate")
+        setAuthButtonBusy(true, defaultLabel)
         ioExecutor.execute {
             try {
                 val result = ShomerApiClient.pairWithCode(serverUrl, code)
@@ -1181,8 +1175,9 @@ class MainActivity : AppCompatActivity() {
                         context = this,
                         lockFactoryReset = prefs.lockMode != "unlocked",
                     )
+                    ProgressiveSyncScheduler.schedule(this)
                     startSafeProtectionService()
-                    renderScreen(t("המכשיר חובר בהצלחה!", "Device paired successfully!"))
+                    renderScreen()
                     syncPolicy(silent = true)
                     requestAndStartLocalDnsVpn()
                     mainHandler.removeCallbacks(periodicSyncRunnable)
@@ -1191,6 +1186,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
+                    setAuthButtonBusy(false, defaultLabel)
                     showBanner(t("שגיאת חיבור: ${e.message ?: "נכשל"}", "Pairing failed: ${e.message ?: "Error"}"), isError = true)
                 }
             }
@@ -1205,7 +1201,8 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (isBusy) return
         isBusy = true
-        showBanner(t("מתחבר לחשבון...", "Signing in & pairing..."))
+        val defaultLabel = t("התחבר והפעל הגנה", "Sign In & Activate")
+        setAuthButtonBusy(true, defaultLabel)
         ioExecutor.execute {
             try {
                 val result = ShomerApiClient.loginAndPair(serverUrl, email, password, deviceName)
@@ -1216,8 +1213,9 @@ class MainActivity : AppCompatActivity() {
                         context = this,
                         lockFactoryReset = prefs.lockMode != "unlocked",
                     )
+                    ProgressiveSyncScheduler.schedule(this)
                     startSafeProtectionService()
-                    renderScreen(t("המכשיר חובר בהצלחה!", "Paired ${result.deviceName}"))
+                    renderScreen()
                     syncPolicy(silent = true)
                     requestAndStartLocalDnsVpn()
                     mainHandler.removeCallbacks(periodicSyncRunnable)
@@ -1226,6 +1224,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 mainHandler.post {
                     isBusy = false
+                    setAuthButtonBusy(false, defaultLabel)
                     showBanner(t("שגיאת התחברות: ${e.message ?: "נכשל"}", "Sign in failed: ${e.message ?: "Error"}"), isError = true)
                 }
             }
@@ -1535,7 +1534,14 @@ class MainActivity : AppCompatActivity() {
                 ShomerAdminReceiver.deactivateAdmin(this)
                 stopSafeProtectionService()
                 prefs.clearPairing()
-                renderScreen(t("המכשיר נותק והשירות אופס בהצלחה", "Disconnected & reset successfully"))
+                ProgressiveSyncScheduler.cancel(this)
+                renderScreen()
+                ShomerStatusModal.show(
+                    activity = this,
+                    isHe = isHe,
+                    title = t("המכשיר נותק", "Device Disconnected"),
+                    subtitle = t("ההגנה המקומית הופסקה והמכשיר נותק מהחשבון.", "Local protection stopped and device disconnected."),
+                )
             },
         )
     }

@@ -114,6 +114,11 @@ object HtmlDomSanitizer {
             return "ad_blocked"
         }
 
+        // 1b. YouTube Shorts blocking when video filtering is active (ADR-0029)
+        if (config.blockVideos && (host == "youtube.com" || host.endsWith(".youtube.com")) && lower.contains("/shorts/")) {
+            return "youtube_shorts_blocked"
+        }
+
         // 2. Google Search blocked tabs (Images / Videos / News / AI Mode / Shopping)
         if (AppGuardMatcher.isBlockedGoogleSearchUrl(
                 rawUrl = url,
@@ -179,7 +184,7 @@ object HtmlDomSanitizer {
         if (config.blockVideos) {
             out = VIDEO_TAG_RE.replace(out, "")
             out = VIDEO_IFRAME_RE.replace(out, "")
-            css.append("video,iframe[src*='youtube'],iframe[src*='vimeo'],iframe[src*='tiktok'],a[href*='tbm=vid'],a[href*='udm=7'],a[href*='udm=39']{display:none!important;}")
+            css.append("video,iframe[src*='youtube'],iframe[src*='vimeo'],iframe[src*='tiktok'],ytd-reel-shelf-renderer,ytm-reel-shelf-renderer,a[href*='/shorts/'],a[href*='tbm=vid'],a[href*='udm=7'],a[href*='udm=39']{display:none!important;}")
         }
 
         if (config.blockNews) {
@@ -196,8 +201,21 @@ object HtmlDomSanitizer {
             )
         }
 
-        if (config.blockImages || config.blockVideos || config.blockNews || config.blockAiMode || config.blockAds) {
-            out = GOOGLE_BLOCKED_TAB_LINK_RE.replace(out, "")
+        // Precision per-flag Google tab link stripping (ADR-0029: never strip tabs when only blockAds=true)
+        if (config.blockImages || config.blockVideos || config.blockNews || config.blockAiMode || config.blockShopping) {
+            val patterns = mutableListOf<String>()
+            if (config.blockImages) patterns.add("tbm=isch|udm=2\\b")
+            if (config.blockVideos) patterns.add("tbm=vid|udm=7\\b|udm=39\\b")
+            if (config.blockNews) patterns.add("tbm=nws")
+            if (config.blockShopping) patterns.add("tbm=shop|udm=28\\b")
+            if (config.blockAiMode) patterns.add("udm=50\\b")
+            if (patterns.isNotEmpty()) {
+                val tabRe = Regex(
+                    "<a\\b[^>]*href=['\"][^'\"]*(?:${patterns.joinToString("|")})[^'\"]*['\"][^>]*>.*?</a>",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+                )
+                out = tabRe.replace(out, "")
+            }
         }
 
         if (css.isNotEmpty()) {
