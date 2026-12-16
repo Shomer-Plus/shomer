@@ -70,89 +70,97 @@ expr = sys.argv[1]
 url_filter = sys.argv[2] if len(sys.argv) > 2 else ""
 
 tabs = json.loads(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=5).read().decode())
-target = None
-for t in tabs:
-    if t.get("type") == "page" and (not url_filter or url_filter in t.get("url", "")):
-        target = t
-        break
-if not target:
-    for t in tabs:
-        if t.get("type") == "page":
-            target = t
-            break
-if not target or not target.get("webSocketDebuggerUrl"):
+candidates = [t for t in tabs if t.get("type") == "page" and (not url_filter or url_filter in t.get("url", ""))]
+if not candidates:
+    candidates = [t for t in tabs if t.get("type") == "page"]
+if not candidates:
     sys.exit(1)
 
-ws_url = target["webSocketDebuggerUrl"].replace("ws://", "")
-host_port, path = ws_url.split("/", 1)
-if ":" in host_port:
-    host, port_s = host_port.split(":", 1)
-    port = int(port_s)
-else:
-    host, port = "127.0.0.1", 9222
-s = socket.create_connection((host, port), timeout=10)
-key = base64.b64encode(os.urandom(16)).decode()
-req = (
-    f"GET /{path} HTTP/1.1\r\n"
-    f"Host: {host}:{port}\r\n"
-    f"Upgrade: websocket\r\n"
-    f"Connection: Upgrade\r\n"
-    f"Sec-WebSocket-Key: {key}\r\n"
-    f"Sec-WebSocket-Version: 13\r\n\r\n"
-)
-s.sendall(req.encode())
-resp = b""
-while b"\r\n\r\n" not in resp:
-    resp += s.recv(4096)
-
-def send_ws(msg):
-    data = msg.encode("utf-8")
-    mask = os.urandom(4)
-    header = bytearray([0x81])
-    n = len(data)
-    if n < 126:
-        header.append(0x80 | n)
-    elif n < 65536:
-        header.append(0x80 | 126)
-        header.extend(struct.pack("!H", n))
+def eval_on_tab(t, js_expr):
+    ws_url = t["webSocketDebuggerUrl"].replace("ws://", "")
+    host_port, path = ws_url.split("/", 1)
+    if ":" in host_port:
+        host, port_s = host_port.split(":", 1)
+        port = int(port_s)
     else:
-        header.append(0x80 | 127)
-        header.extend(struct.pack("!Q", n))
-    header.extend(mask)
-    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
-    s.sendall(header + masked)
+        host, port = "127.0.0.1", 9222
+    s = socket.create_connection((host, port), timeout=10)
+    key = base64.b64encode(os.urandom(16)).decode()
+    req = (
+        f"GET /{path} HTTP/1.1\r\n"
+        f"Host: {host}:{port}\r\n"
+        f"Upgrade: websocket\r\n"
+        f"Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        f"Sec-WebSocket-Version: 13\r\n\r\n"
+    )
+    s.sendall(req.encode())
+    resp = b""
+    while b"\r\n\r\n" not in resp:
+        resp += s.recv(4096)
 
-def recv_ws():
-    def exact(k):
-        buf = b""
-        while len(buf) < k:
-            chunk = s.recv(k - len(buf))
-            if not chunk:
-                raise EOFError()
-            buf += chunk
-        return buf
-    h = exact(2)
-    length = h[1] & 0x7F
-    if length == 126:
-        length = struct.unpack("!H", exact(2))[0]
-    elif length == 127:
-        length = struct.unpack("!Q", exact(8))[0]
-    payload = exact(length)
-    return payload.decode("utf-8", errors="replace")
+    def send_ws(msg):
+        data = msg.encode("utf-8")
+        mask = os.urandom(4)
+        header = bytearray([0x81])
+        n = len(data)
+        if n < 126:
+            header.append(0x80 | n)
+        elif n < 65536:
+            header.append(0x80 | 126)
+            header.extend(struct.pack("!H", n))
+        else:
+            header.append(0x80 | 127)
+            header.extend(struct.pack("!Q", n))
+        header.extend(mask)
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+        s.sendall(header + masked)
 
-send_ws(json.dumps({
-    "id": 1,
-    "method": "Runtime.evaluate",
-    "params": {"expression": expr, "returnByValue": True, "awaitPromise": True}
-}))
-for _ in range(10):
-    msg = json.loads(recv_ws())
-    if msg.get("id") == 1:
-        val = msg.get("result", {}).get("result", {}).get("value", "")
-        if val is not None:
-            print(val)
-        break
-s.close()
+    def recv_ws():
+        def exact(k):
+            buf = b""
+            while len(buf) < k:
+                chunk = s.recv(k - len(buf))
+                if not chunk:
+                    raise EOFError()
+                buf += chunk
+            return buf
+        h = exact(2)
+        length = h[1] & 0x7F
+        if length == 126:
+            length = struct.unpack("!H", exact(2))[0]
+        elif length == 127:
+            length = struct.unpack("!Q", exact(8))[0]
+        payload = exact(length)
+        return payload.decode("utf-8", errors="replace")
+
+    send_ws(json.dumps({
+        "id": 1,
+        "method": "Runtime.evaluate",
+        "params": {"expression": js_expr, "returnByValue": True, "awaitPromise": True}
+    }))
+    out = None
+    for _ in range(10):
+        msg = json.loads(recv_ws())
+        if msg.get("id") == 1:
+            out = msg.get("result", {}).get("result", {}).get("value", "")
+            break
+    s.close()
+    return out
+
+target = candidates[0]
+if len(candidates) > 1:
+    for c in candidates:
+        try:
+            if eval_on_tab(c, "document.visibilityState") == "visible":
+                target = c
+                break
+        except Exception:
+            pass
+
+val = eval_on_tab(target, expr)
+if val is not None:
+    print(val)
 PY
 
 cdp_click_text() {
@@ -207,21 +215,34 @@ cdp_set_device_name_and_android() {
   adb forward tcp:9222 localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
   local js="(() => {
     const name = $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$dev_name");
-    const inp = document.querySelector('input[type=\"text\"]');
+    const root = document.querySelector('[role=\"dialog\"]') || document;
+    const inp = root.querySelector('input[type=\"text\"]');
     if (inp) {
+      inp.focus();
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
       setter.call(inp, name);
       inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    const sel = document.querySelector('button[aria-label=\"מערכת הפעלה\"], button[aria-label=\"Platform\"]');
-    if (sel) { sel.click(); return 'OPENED_PLATFORM'; }
+    const sel = root.querySelector('button[aria-label=\"מערכת הפעלה\"], button[aria-label=\"Platform\"]');
+    if (sel) { sel.click(); return 'OPENED_PLATFORM:' + (inp ? inp.value : 'NO_INP'); }
     return 'NO_SEL';
   })()"
   local res
   res=$(python3 /tmp/cdp_eval.py "$js" "shomer-plus" 2>&1 || echo "CDP_ERR")
   log "CDP set name '$dev_name' & open platform -> $res"
   sleep 1
-  cdp_click_text "Android" || cdp_click_text "אנדרואיד" || true
+  local js_android="(() => {
+    const root = document.querySelector('[role=\"dialog\"]') || document;
+    const opts = Array.from(root.querySelectorAll('button, [role=\"option\"]'));
+    const el = opts.find(e => (e.innerText || '').trim() === 'Android' && e.getBoundingClientRect().width > 0);
+    if (!el) return 'ANDROID_NOT_FOUND';
+    el.click();
+    return 'ANDROID_SELECTED';
+  })()"
+  local res2
+  res2=$(python3 /tmp/cdp_eval.py "$js_android" "shomer-plus" 2>&1 || echo "CDP_ERR")
+  log "CDP select Android -> $res2"
 }
 
 cdp_read_pairing_code() {
