@@ -4,6 +4,10 @@ import {
   isValidProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
 import { enforceShomerCriticalAllowlist } from "@/lib/domain/emergency-allowlist";
+import {
+  isFilteringModeLoosening,
+  isValidFilteringMode,
+} from "@/lib/domain/filtering-mode";
 import { validateScheduleRules, type ScheduleMode } from "@/lib/domain/schedules";
 import { isValidServiceId } from "@/lib/domain/services-catalog";
 import { ESSENTIAL_APPS } from "@/lib/ios-profile-builder";
@@ -64,6 +68,8 @@ export function defaultPolicy(): DevicePolicy {
     guardianPinHash: null,
     enabledCategories: ["adult", "gambling", "malware", "phishing"],
     blockedServices: [],
+    filteringMode: "local_on_device",
+    customProxyUrl: null,
     customBlocklist: [],
     customAllowlist: [],
     unlockAvailableAt: null,
@@ -92,6 +98,8 @@ export function toPublicDevice(d: FamilyDevice): PublicDevice {
       ...restPolicy,
       enabledCategories: restPolicy.enabledCategories ?? [],
       blockedServices: restPolicy.blockedServices ?? [],
+      filteringMode: restPolicy.filteringMode ?? "local_on_device",
+      customProxyUrl: restPolicy.customProxyUrl ?? null,
       customBlocklist: restPolicy.customBlocklist ?? [],
       customAllowlist: restPolicy.customAllowlist ?? [],
       schedules: restPolicy.schedules ?? [],
@@ -244,6 +252,29 @@ export function validatePolicyPatch(raw: unknown): PolicyPatch {
     }
     patch.blockedServices = deduped;
   }
+  if (input.filteringMode !== undefined) {
+    if (!isValidFilteringMode(input.filteringMode)) {
+      throw new ServiceError("Invalid filteringMode.", "INVALID_POLICY_PATCH", 400);
+    }
+    patch.filteringMode = input.filteringMode;
+  }
+  if (input.customProxyUrl !== undefined) {
+    if (input.customProxyUrl === null || input.customProxyUrl === "") {
+      patch.customProxyUrl = null;
+    } else if (typeof input.customProxyUrl === "string") {
+      const trimmed = input.customProxyUrl.trim();
+      if (trimmed.length > 256 || !/^https:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[^\s]*)?$/i.test(trimmed)) {
+        throw new ServiceError(
+          "customProxyUrl must be a valid HTTPS URL.",
+          "INVALID_POLICY_PATCH",
+          400
+        );
+      }
+      patch.customProxyUrl = trimmed;
+    } else {
+      throw new ServiceError("customProxyUrl must be a string or null.", "INVALID_POLICY_PATCH", 400);
+    }
+  }
   if (input.customBlocklist !== undefined) {
     patch.customBlocklist = validateStringArray(input.customBlocklist, "customBlocklist");
   }
@@ -316,6 +347,7 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
   if (patch.enforceSafeSearch === false && current.enforceSafeSearch) return true;
   if (patch.allowRemoteUninstall === true && !current.allowRemoteUninstall) return true;
   if (patch.allowKosherTube === true && !current.allowKosherTube) return true;
+  if (isFilteringModeLoosening(current.filteringMode, patch.filteringMode)) return true;
   if (patch.delayHours !== undefined && patch.delayHours < current.delayHours) return true;
   if (patch.schedules !== undefined && (current.schedules?.length ?? 0) > 0) {
     const nextById = new Map(patch.schedules.map((s) => [s.id, s]));
@@ -523,6 +555,11 @@ export function evaluatePolicyUpdate(
     guardianPinHash: nextPinHash,
     enabledCategories: patch.enabledCategories ?? current.enabledCategories ?? [],
     blockedServices: patch.blockedServices ?? current.blockedServices ?? [],
+    filteringMode: patch.filteringMode ?? current.filteringMode ?? "local_on_device",
+    customProxyUrl:
+      patch.customProxyUrl !== undefined
+        ? patch.customProxyUrl
+        : (current.customProxyUrl ?? null),
     customBlocklist: safeLists.customBlocklist,
     customAllowlist: rawAllowlist,
     schedules: patch.schedules ?? current.schedules ?? [],

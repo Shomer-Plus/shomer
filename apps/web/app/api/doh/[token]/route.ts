@@ -9,10 +9,24 @@ import {
   evaluateDomainAgainstFilter,
   type EffectiveDnsFilter,
 } from "@/lib/domain/effective-blocklist";
+import { isShomerCriticalDomain } from "@/lib/domain/emergency-allowlist";
+import {
+  isBlockedByCommunityFeed,
+  matchDomainInSet,
+  triggerCommunityFeedWarmup,
+} from "@/lib/server/community-doh-cache";
 import { getHouseholdService } from "@/lib/server/household-service";
 
+interface CachedDohPolicy {
+  expiresAt: number;
+  filter: EffectiveDnsFilter;
+  allowedSet: ReadonlySet<string>;
+  checkAdultFeed: boolean;
+  checkGamblingFeed: boolean;
+}
+
 const POLICY_CACHE_TTL_MS = 15_000;
-const policyCache = new Map<string, { expiresAt: number; filter: EffectiveDnsFilter }>();
+const policyCache = new Map<string, CachedDohPolicy>();
 
 const FALLBACK_UPSTREAM_DOH_URLS = [
   "https://family.cloudflare-dns.com/dns-query",
@@ -20,29 +34,45 @@ const FALLBACK_UPSTREAM_DOH_URLS = [
   "https://doh.cleanbrowsing.org/doh/family-filter/",
 ] as const;
 
-async function resolveFilterForToken(token: string): Promise<EffectiveDnsFilter> {
+async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
   const now = Date.now();
   const cached = policyCache.get(token);
   if (cached && cached.expiresAt > now) {
-    return cached.filter;
+    return cached;
   }
 
   let filter: EffectiveDnsFilter;
+  let checkAdultFeed = true;
+  let checkGamblingFeed = true;
   try {
     const synced = await getHouseholdService().getPolicyByDeviceToken(token);
-    filter = synced
-      ? deriveEffectiveDnsFilter(synced.policy, new Date(now))
-      : deriveEffectiveDnsFilter({ level: "family", enforceSafeSearch: true }, new Date(now));
+    if (synced) {
+      filter = deriveEffectiveDnsFilter(synced.policy, new Date(now));
+      const lvl = synced.policy.level;
+      const cats = new Set(synced.policy.enabledCategories ?? []);
+      checkAdultFeed = true;
+      checkGamblingFeed = lvl !== "basic" || cats.has("gambling");
+    } else {
+      filter = deriveEffectiveDnsFilter({ level: "family", enforceSafeSearch: true }, new Date(now));
+    }
   } catch {
     filter = deriveEffectiveDnsFilter({ level: "family", enforceSafeSearch: true }, new Date(now));
   }
+
+  const entry: CachedDohPolicy = {
+    expiresAt: now + POLICY_CACHE_TTL_MS,
+    filter,
+    allowedSet: new Set(filter.allowedDomains),
+    checkAdultFeed,
+    checkGamblingFeed,
+  };
 
   // Cap in-memory cache size to prevent unbounded growth
   if (policyCache.size > 2000) {
     policyCache.clear();
   }
-  policyCache.set(token, { expiresAt: now + POLICY_CACHE_TTL_MS, filter });
-  return filter;
+  policyCache.set(token, entry);
+  return entry;
 }
 
 function dnsMessageResponse(wire: Uint8Array): NextResponse {
@@ -51,20 +81,37 @@ function dnsMessageResponse(wire: Uint8Array): NextResponse {
     headers: {
       "Content-Type": "application/dns-message",
       "Cache-Control": "no-store, max-age=0",
+      "X-Shomer-Zero-Log": "true",
     },
   });
 }
 
 async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise<NextResponse> {
+  // ZERO-LOG CONTRACT (ADR-0021): never log parsed.qname to console, disk, or DB.
+  triggerCommunityFeedWarmup();
+
   const parsed = parseDnsQueryWire(queryWire);
   if (!parsed) {
     return NextResponse.json({ error: "Invalid DNS wire query" }, { status: 400 });
   }
 
-  const filter = await resolveFilterForToken(token);
+  const resolved = await resolveFilterForToken(token);
+  const { filter } = resolved;
 
   const decision = evaluateDomainAgainstFilter(parsed.qname, filter);
   if (decision.blocked) {
+    return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
+  }
+
+  // RAM-only HaGeZi community enrichment (unless explicitly allowed or critical Shomer domain)
+  if (
+    !isShomerCriticalDomain(parsed.qname) &&
+    !matchDomainInSet(parsed.qname, resolved.allowedSet) &&
+    isBlockedByCommunityFeed(parsed.qname, {
+      adult: resolved.checkAdultFeed,
+      gambling: resolved.checkGamblingFeed,
+    })
+  ) {
     return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
   }
 

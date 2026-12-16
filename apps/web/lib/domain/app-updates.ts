@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 23,
-  minRequiredVersionCode: 22,
-  latestVersionName: "0.3.3",
+  latestVersionCode: 24,
+  minRequiredVersionCode: 23,
+  latestVersionName: "0.4.0",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "חסימה עמוקה של כל שרתי תמונות האמנים/ויקימדיה/ספוטיפיי/תמונות גוגל ומניעת עקיפה דרך מנועי חיפוש לא מסוננים.",
+    "בחירת מצב סינון כפול: סינון מקומי במכשיר או ענן ללא לוגים (Zero-Log DoH) עם מאגרי HaGeZi וגיבוי אוטומטי מלא.",
   releaseNotesEn:
-    "Deepened image/thumbnail CDN blocking (Google, Wikimedia, Spotify, Apple Music, Bing, DDG) and blocked unfiltered search engines.",
+    "Dual Filtering Modes: switch seamlessly between On-Device Local filtering and Zero-Log Cloud DoH with HaGeZi feeds and automatic failover.",
 };
 
 export function evaluateClientUpdate(

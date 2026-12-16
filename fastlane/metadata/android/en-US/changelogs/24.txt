@@ -1,0 +1,2 @@
+- Dual Filtering Modes (ADR-0021): choose between Local On-Device filtering and Zero-Log Cloud DoH (with RAM-only HaGeZi feeds and automatic failover).
+- Seamless mode sync between the Web Dashboard and Android app, respecting Guardian Lock and Time-Delay cooldowns.

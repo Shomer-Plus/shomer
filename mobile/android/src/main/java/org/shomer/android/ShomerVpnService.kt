@@ -17,11 +17,14 @@ import android.util.Log
 import org.shomer.protection.MainActivity
 import org.shomer.protection.ShomerApiClient
 import org.shomer.protection.ShomerPrefs
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.URL
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -75,6 +78,7 @@ class ShomerVpnService : VpnService() {
         )
 
         private const val UPSTREAM_TIMEOUT_MS = 1500
+        private const val CLOUD_DOH_TIMEOUT_MS = 2500
         private const val BACKGROUND_SYNC_INTERVAL_SEC = 15L
         private const val MAX_DNS_TTL_SECONDS = 30
 
@@ -122,6 +126,15 @@ class ShomerVpnService : VpnService() {
 
     @Volatile
     private var allowlistOnly: Boolean = false
+
+    @Volatile
+    private var filteringMode: String = "local_on_device"
+
+    @Volatile
+    private var serverBaseUrl: String = ShomerPrefs.DEFAULT_SERVER_URL
+
+    @Volatile
+    private var deviceToken: String = ""
 
     @Volatile
     private var criticalServerHost: String = "shomer-plus.onrender.com"
@@ -261,6 +274,7 @@ class ShomerVpnService : VpnService() {
             val prevAllowed = allowedDomains
             val prevSafeSearch = enforceSafeSearch
             val prevAllowlistOnly = allowlistOnly
+            val prevFilteringMode = filteringMode
             val prevVersion = lastAppliedPolicyVersion
 
             prefs.savePolicySync(synced)
@@ -269,6 +283,7 @@ class ShomerVpnService : VpnService() {
             val newUpstreams = synced.upstreamDns.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
             val newSafeSearch = synced.policy.enforceSafeSearch
             val newAllowlistOnly = synced.allowlistOnly
+            val newFilteringMode = synced.policy.filteringMode
 
             val policyChanged =
                 synced.policyVersion != prevVersion ||
@@ -276,6 +291,7 @@ class ShomerVpnService : VpnService() {
                     newAllowed != prevAllowed ||
                     newSafeSearch != prevSafeSearch ||
                     newAllowlistOnly != prevAllowlistOnly ||
+                    newFilteringMode != prevFilteringMode ||
                     newUpstreams != upstreamServers
 
             blockedDomains = newBlocked
@@ -284,6 +300,9 @@ class ShomerVpnService : VpnService() {
             upstreamServers = newUpstreams
             enforceSafeSearch = newSafeSearch
             allowlistOnly = newAllowlistOnly
+            filteringMode = newFilteringMode
+            serverBaseUrl = ShomerApiClient.normalizeBaseUrl(prefs.serverUrl)
+            deviceToken = prefs.deviceToken
             criticalServerHost = extractHost(prefs.serverUrl)
             lastAppliedPolicyVersion = synced.policyVersion
 
@@ -321,6 +340,7 @@ class ShomerVpnService : VpnService() {
         val newUpstreams = prefs.upstreamDns
         val newSafeSearch = prefs.enforceSafeSearch
         val newAllowlistOnly = prefs.allowlistOnly && newAllowed.isNotEmpty()
+        val newFilteringMode = prefs.filteringMode
         val newVersion = prefs.policyVersion
 
         val changed =
@@ -329,6 +349,7 @@ class ShomerVpnService : VpnService() {
                 newAllowed != allowedDomains ||
                 newSafeSearch != enforceSafeSearch ||
                 newAllowlistOnly != allowlistOnly ||
+                newFilteringMode != filteringMode ||
                 newUpstreams != upstreamServers
 
         blockedDomains = newBlocked
@@ -337,6 +358,9 @@ class ShomerVpnService : VpnService() {
         upstreamServers = newUpstreams
         enforceSafeSearch = newSafeSearch
         allowlistOnly = newAllowlistOnly
+        filteringMode = newFilteringMode
+        serverBaseUrl = ShomerApiClient.normalizeBaseUrl(prefs.serverUrl)
+        deviceToken = prefs.deviceToken
         criticalServerHost = extractHost(prefs.serverUrl)
         lastAppliedPolicyVersion = newVersion
         return changed
@@ -524,6 +548,12 @@ class ShomerVpnService : VpnService() {
     }
 
     private fun forwardDnsToUpstream(queryPayload: ByteArray): ByteArray? {
+        // Mode B (ADR-0021): Zero-Log Cloud DoH via /api/doh/<token> with automatic UDP failover
+        if (filteringMode == "cloud_zero_log_doh" && deviceToken.isNotBlank()) {
+            val cloudReply = forwardDnsViaCloudDoh(queryPayload)
+            if (cloudReply != null) return cloudReply
+        }
+
         val servers = upstreamServers.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
         for (serverIp in servers) {
             var socket: DatagramSocket? = null
@@ -545,6 +575,50 @@ class ShomerVpnService : VpnService() {
             }
         }
         return null
+    }
+
+    /**
+     * RFC 8484 DNS-over-HTTPS query to Shomer+ Zero-Log Cloud DoH.
+     * Because this app package is excluded via `addDisallowedApplication(packageName)`,
+     * HTTPS traffic bypasses the TUN cleanly without routing loops.
+     */
+    private fun forwardDnsViaCloudDoh(queryPayload: ByteArray): ByteArray? {
+        val token = deviceToken
+        val base = serverBaseUrl
+        if (token.isBlank() || base.isBlank()) return null
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$base/api/doh/$token").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = CLOUD_DOH_TIMEOUT_MS
+                readTimeout = CLOUD_DOH_TIMEOUT_MS
+                useCaches = false
+                doOutput = true
+                setRequestProperty("Content-Type", "application/dns-message")
+                setRequestProperty("Accept", "application/dns-message")
+            }
+            conn.outputStream.use { out ->
+                out.write(queryPayload)
+                out.flush()
+            }
+            if (conn.responseCode != 200) return null
+            val bytes = conn.inputStream.use { input ->
+                val baos = ByteArrayOutputStream()
+                val buf = ByteArray(1024)
+                var n = input.read(buf)
+                while (n != -1) {
+                    baos.write(buf, 0, n)
+                    if (baos.size() > 4096) break
+                    n = input.read(buf)
+                }
+                baos.toByteArray()
+            }
+            if (bytes.size >= 12) bytes else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
     }
 
     private fun teardownVpn() {
@@ -640,8 +714,13 @@ class ShomerVpnService : VpnService() {
             if (prefs.isHebrew) "שומר+ ממתין להפעלה" else "Shomer+ Waiting for Activation"
         }
 
+        val isCloudMode = prefs.filteringMode == "cloud_zero_log_doh"
         val subtitle = if (vpnLive) {
-            if (prefs.isHebrew) "המכשיר מוגן (IPv4+IPv6) ומתעדכן אוטומטית מהאתר" else "Protected (IPv4+IPv6) & auto-syncing from dashboard"
+            if (prefs.isHebrew) {
+                if (isCloudMode) "סינון ענן ללא לוגים (DoH) · סנכרון אוטומטי" else "סינון מקומי (IPv4+IPv6) · סנכרון אוטומטי"
+            } else {
+                if (isCloudMode) "Zero-Log Cloud DoH · Auto-syncing" else "Local Filtering (IPv4+IPv6) · Auto-syncing"
+            }
         } else {
             if (prefs.isHebrew) "פתח את שומר+ ולחץ «הפעל הגנה עכשיו»" else "Open Shomer+ and tap Activate Protection"
         }

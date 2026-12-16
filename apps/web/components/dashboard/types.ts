@@ -1,3 +1,4 @@
+import type { FilteringMode } from "@/lib/domain/filtering-mode";
 import type { ProtectionProfileId } from "@/lib/domain/protection-profiles";
 import type { ScheduleRule } from "@/lib/domain/schedules";
 
@@ -29,6 +30,8 @@ export interface DevicePolicyDto {
   hasGuardianPin: boolean;
   enabledCategories?: string[];
   blockedServices?: string[];
+  filteringMode?: FilteringMode;
+  customProxyUrl?: string | null;
   customBlocklist?: string[];
   customAllowlist?: string[];
   schedules?: ScheduleRule[];

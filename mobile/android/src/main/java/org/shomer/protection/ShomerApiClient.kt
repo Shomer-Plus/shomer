@@ -24,6 +24,8 @@ data class ShomerPolicy(
     val allowedAppIds: List<String> = emptyList(),
     val enabledCategories: List<String> = emptyList(),
     val blockedServices: List<String> = emptyList(),
+    val filteringMode: String = "local_on_device",
+    val customProxyUrl: String? = null,
 )
 
 data class PairResult(
@@ -360,6 +362,8 @@ object ShomerApiClient {
             allowedAppIds = parseStringArray(obj.optJSONArray("allowedAppIds")),
             enabledCategories = parseStringArray(obj.optJSONArray("enabledCategories")),
             blockedServices = parseStringArray(obj.optJSONArray("blockedServices")),
+            filteringMode = obj.optString("filteringMode", "local_on_device").ifBlank { "local_on_device" },
+            customProxyUrl = if (obj.isNull("customProxyUrl")) null else obj.optString("customProxyUrl", "").ifBlank { null },
         )
     }
 
