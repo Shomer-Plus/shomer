@@ -307,8 +307,8 @@ if [ -n "$PAIR_CODE" ]; then
   sleep 2
   adb shell input keyevent 4 || true
   sleep 1
-  tap_android_node "התחבר והפעל הגנה" clickable || tap_android_node "Connect" clickable || true
-  sleep 6
+  tap_android_node "חבר והפעל הגנה" clickable || tap_android_node "Pair & Activate" clickable || tap_android_node "חבר" clickable || true
+  sleep 8
 fi
 
 log "STEP 6: Activating Local VPN Protection via real UI tap..."
@@ -319,7 +319,11 @@ for attempt in 1 2 3; do
   tap_android_node "ok" clickable || adb shell input tap 894 1520 || true
 done
 sleep 3
-log "VPN tun0 active: $(adb shell 'ip addr show' | grep -c tun0 || true)"
+if ! adb shell "ip addr show" | grep -q "tun0"; then
+  log "FATAL: VPN tun0 is NOT active after pairing with $PAIR_CODE!"
+  exit 1
+fi
+log "PASS: Real Shomer+ Local VPN (tun0) is ACTIVE after manual pairing with $PAIR_CODE!"
 
 log "STEP 7: Installing ShomerLocalCA.crt into Android 14 User CA Store..."
 sleep 2
