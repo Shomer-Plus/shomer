@@ -181,7 +181,8 @@ sleep 4
 
 # 4. ACTIVATE LOCAL VPN PROTECTION (and VERIFY tun0 is UP!)
 log "STEP 4: Activating Local VPN Protection via real UI tap..."
-tap_by_text "הפעל הגנה עכשיו" || tap_by_text "Activate Protection" || tap_by_text "הפעל" || fail "Could not find Activate Protection button!"
+sleep 2
+tap_by_text "הפעל הגנה עכשיו" || tap_by_text "Activate Protection" || tap_by_text "הפעל" || { log "Fallback tapping Activate button at (540, 978)"; adb shell input tap 540 978; }
 for attempt in 1 2 3; do
   sleep 3
   if adb shell "ip addr show" | grep -q "tun0"; then break; fi
