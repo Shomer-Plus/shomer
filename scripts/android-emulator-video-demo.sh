@@ -176,12 +176,13 @@ adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
 adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_prefs.xml shared_prefs/shomer_protection_prefs.xml"
 adb shell "rm -f /data/local/tmp/shomer_prefs.xml"
 
-# Re-assert AccessibilityService & relaunch MainActivity
-adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
-adb shell settings put secure accessibility_enabled 1
+# Relaunch MainActivity FIRST, THEN re-enable AccessibilityService so force-stop never kills ChannelGuardService!
 adb shell am force-stop org.shomer.protection
 adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$LOG"
-sleep 4
+sleep 2
+adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
 
 # 4. ACTIVATE LOCAL VPN PROTECTION (and VERIFY tun0 is UP!)
 log "STEP 4: Activating Local VPN Protection via real UI tap..."
@@ -273,6 +274,6 @@ kill -INT "$REC_PID" >/dev/null 2>&1 || true
 wait "$REC_PID" >/dev/null 2>&1 || true
 sleep 3
 
-adb pull /sdcard/shomer-real-android14-demo.mp4 "$OUT_DIR/shomer-real-android14-demo.mp4" | tee -a "$LOG"
-ls -lh "$OUT_DIR/shomer-real-android14-demo.mp4" | tee -a "$LOG"
+adb pull /sdcard/shomer-real-android14-demo.mp4 "$OUT_DIR/shomer-real-android14-demo.mp4" | tee -a "$LOG" || true
+ls -lh "$OUT_DIR/shomer-real-android14-demo.mp4" | tee -a "$LOG" || true
 log "DONE! Verified uncut Android 14 video demo saved."

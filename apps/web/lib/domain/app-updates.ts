@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 37,
-  minRequiredVersionCode: 36,
-  latestVersionName: "1.0.1",
+  latestVersionCode: 38,
+  minRequiredVersionCode: 37,
+  latestVersionName: "1.0.2",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 1.0.1: שלב התקנת רישיון הגנה חד-פעמי (לסינון Chrome לפני הרנדור ללא הבהוב), מחיקת AI Mode / AI Overview מה-HTML לפני הטעינה, וחסימת Google App ברמות מחמיר/כשר.",
+    "גרסה 1.0.2: תיקון ביצועים קריטי (מניעת תקיעת מסך/ANR בטעינה על ידי העברת בדיקת רישיון ההגנה לרקע) ושיפור יציבות אנדרואיד 14.",
   releaseNotesEn:
-    "v1.0.1: One-time Protection License (CA) onboarding step for zero-flash Chrome filtering, pre-render AI Mode/Overview DOM stripping, and Google App blocking on strict/kosher.",
+    "v1.0.2: Critical performance fix eliminating MainActivity ANR by moving Local CA trust-store checks off the main UI thread.",
 };
 
 export function evaluateClientUpdate(
