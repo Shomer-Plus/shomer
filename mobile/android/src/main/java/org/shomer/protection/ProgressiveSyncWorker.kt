@@ -15,7 +15,6 @@ import androidx.work.WorkerParameters
 import org.shomer.android.AppUpdateEvaluator
 import org.shomer.android.DeviceOwnerHardening
 import org.shomer.android.ProgressiveSyncPolicy
-import org.shomer.android.ShomerApiClient
 import org.shomer.android.ShomerVpnService
 import java.util.concurrent.TimeUnit
 
@@ -54,15 +53,15 @@ class ProgressiveSyncWorker(
                 level = synced.policy.level,
                 enforceSafeSearch = synced.policy.enforceSafeSearch,
                 blockImages = synced.policy.blockGoogleImages,
-                blockVideos = synced.policy.blockGoogleVideos,
-                blockShopping = synced.policy.blockGoogleShopping,
-                blockAiMode = synced.policy.blockGoogleAiMode,
+                blockVideos = synced.blockGoogleVideos,
+                blockShopping = synced.blockGoogleShopping,
+                blockAiMode = synced.blockGoogleAiMode,
             )
 
             // 2. Reload (or revive) ShomerVpnService if user already granted VPN consent
             if (VpnService.prepare(applicationContext) == null) {
                 try {
-                    val action = if (ShomerVpnService.isRunning) {
+                    val action = if (ShomerVpnService.isVpnActive) {
                         ShomerVpnService.ACTION_RELOAD_POLICY
                     } else {
                         ShomerVpnService.ACTION_START
@@ -79,17 +78,19 @@ class ProgressiveSyncWorker(
             // 3. Progressive App Update Check (notify even if user never opens MainActivity)
             try {
                 val manifest = ShomerApiClient.fetchAndroidUpdateManifest(prefs.serverUrl)
-                val decision = AppUpdateEvaluator.evaluate(
-                    currentVersionCode = BuildConfig.VERSION_CODE,
-                    isEnterpriseFlavor = BuildConfig.HAS_CHANNEL_GUARD,
-                    manifest = manifest,
-                )
-                InAppUpdateInstaller.notifyUpdateAvailableIfNew(
-                    context = applicationContext,
-                    prefs = prefs,
-                    decision = decision,
-                    isHe = prefs.isHebrew,
-                )
+                if (manifest != null) {
+                    val decision = AppUpdateEvaluator.evaluate(
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        isEnterpriseFlavor = BuildConfig.HAS_CHANNEL_GUARD,
+                        manifest = manifest,
+                    )
+                    InAppUpdateInstaller.notifyUpdateAvailableIfNew(
+                        context = applicationContext,
+                        prefs = prefs,
+                        decision = decision,
+                        isHe = prefs.isHebrew,
+                    )
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Progressive update check skipped: ${e.message}")
             }

@@ -366,17 +366,19 @@ class ShomerVpnService : VpnService() {
                 lastProgressiveUpdateCheckMs = nowMs
                 try {
                     val manifest = ShomerApiClient.fetchAndroidUpdateManifest(prefs.serverUrl)
-                    val decision = AppUpdateEvaluator.evaluate(
-                        currentVersionCode = org.shomer.protection.BuildConfig.VERSION_CODE,
-                        isEnterpriseFlavor = org.shomer.protection.BuildConfig.HAS_CHANNEL_GUARD,
-                        manifest = manifest,
-                    )
-                    org.shomer.protection.InAppUpdateInstaller.notifyUpdateAvailableIfNew(
-                        context = this,
-                        prefs = prefs,
-                        decision = decision,
-                        isHe = prefs.isHebrew,
-                    )
+                    if (manifest != null) {
+                        val decision = AppUpdateEvaluator.evaluate(
+                            currentVersionCode = org.shomer.protection.BuildConfig.VERSION_CODE,
+                            isEnterpriseFlavor = org.shomer.protection.BuildConfig.HAS_CHANNEL_GUARD,
+                            manifest = manifest,
+                        )
+                        org.shomer.protection.InAppUpdateInstaller.notifyUpdateAvailableIfNew(
+                            context = this,
+                            prefs = prefs,
+                            decision = decision,
+                            isHe = prefs.isHebrew,
+                        )
+                    }
                 } catch (_: Exception) {
                 }
             }
