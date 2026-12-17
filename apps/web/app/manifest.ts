@@ -2,25 +2,21 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "שומר+ — הגנת תוכן וסינון אינטרנט חינמי",
+    name: "שומר+ | Shomer+ — סינון אינטרנט חינם וקוד פתוח",
     short_name: "שומר+",
     description:
-      "הגנת תוכן וסינון אינטרנט חינמי בקוד פתוח לכל המכשירים בבית — אנדרואיד, ווינדוס, אייפון ומק.",
-    start_url: "/dashboard",
-    scope: "/",
+      "סינון אינטרנט חינם, קוד פתוח ומקומי על המכשיר לאנדרואיד, ווינדוס, אייפון ומק. חסימת אפליקציות, ערוצי וואטסאפ ותמונות גוגל.",
+    start_url: "/",
     display: "standalone",
-    orientation: "portrait",
-    background_color: "#070A0D",
-    theme_color: "#10B981",
     dir: "rtl",
     lang: "he",
-    categories: ["utilities", "security", "lifestyle"],
+    background_color: "#ffffff",
+    theme_color: "#059669",
     icons: [
       {
         src: "/icon.svg",
         sizes: "any",
         type: "image/svg+xml",
-        purpose: "any",
       },
     ],
   };

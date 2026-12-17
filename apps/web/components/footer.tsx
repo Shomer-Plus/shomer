@@ -91,10 +91,10 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/#compare"
+                  href="/compare"
                   className="transition-colors hover:text-[var(--fg)]"
                 >
-                  {isHe ? "השוואה" : "Compare"}
+                  {isHe ? "השוואה מול רימון ונטפרי" : "Compare Providers"}
                 </Link>
               </li>
               <li>
