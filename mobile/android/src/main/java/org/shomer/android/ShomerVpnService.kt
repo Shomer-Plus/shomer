@@ -849,7 +849,7 @@ class ShomerVpnService : VpnService() {
         ).build()
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(org.shomer.protection.R.mipmap.ic_launcher)
+            .setSmallIcon(org.shomer.protection.R.drawable.ic_launcher_foreground)
             .setColor(0xFF059669.toInt())
             .setContentTitle(title)
             .setContentText(subtitle)
