@@ -326,11 +326,11 @@ object OnboardingPermissionsCard {
                     radiusDp = 10,
                 )
             } else {
-                setTextColor(p.btnPrimaryText)
+                setTextColor(p.primaryBtnText)
                 background = ShomerTheme.roundedRect(
                     context,
-                    fillColor = p.btnPrimaryBg,
-                    strokeColor = p.btnPrimaryBg,
+                    fillColor = p.primaryBtnBg,
+                    strokeColor = p.primaryBtnBg,
                     radiusDp = 10,
                 )
                 setOnClickListener { onAction() }
