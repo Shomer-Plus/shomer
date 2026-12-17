@@ -4,9 +4,11 @@ import {
   PUBLIC_SITEMAP_ROUTES,
   SEO_KEYWORDS,
   buildAlternates,
+  buildBreadcrumbJsonLd,
   buildFaqPageJsonLd,
   buildOrganizationJsonLd,
   buildSoftwareApplicationJsonLd,
+  buildWebSiteJsonLd,
   getMetadataBaseUrl,
   getSiteBaseUrl,
   serializeJsonLd,
@@ -91,7 +93,7 @@ describe("Bilingual SEO & Structured Data Domain (ADR-0011)", () => {
 
     it("exposes all expected public sitemap routes", () => {
       const paths = PUBLIC_SITEMAP_ROUTES.map((route) => route.path);
-      expect(paths).toEqual(["/", "/guide", "/support", "/reseller", "/dashboard"]);
+      expect(paths).toEqual(["/", "/compare", "/guide", "/reseller", "/support", "/dashboard"]);
     });
   });
 
@@ -110,14 +112,33 @@ describe("Bilingual SEO & Structured Data Domain (ADR-0011)", () => {
       expect(app.operatingSystem).toContain("iOS");
     });
 
-    it("builds valid Organization JSON-LD", () => {
+    it("builds valid Organization JSON-LD with GitHub sameAs", () => {
       const org = buildOrganizationJsonLd("https://shomer-plus.onrender.com");
       expect(org["@context"]).toBe("https://schema.org");
       expect(org["@type"]).toBe("Organization");
       expect(org.name).toBe("Shomer+");
       expect(org.url).toBe("https://shomer-plus.onrender.com");
       expect(org.logo).toBe("https://shomer-plus.onrender.com/opengraph-image");
+      expect(org.sameAs).toContain("https://github.com/Shomer-Plus/shomer");
       expect(org.knowsLanguage).toEqual(["he", "en"]);
+    });
+
+    it("builds valid WebSite and BreadcrumbList JSON-LD", () => {
+      const site = buildWebSiteJsonLd("https://shomer-plus.onrender.com");
+      expect(site["@type"]).toBe("WebSite");
+      expect(site.name).toBe("שומר+");
+      expect(site.inLanguage).toEqual(["he-IL", "en-US"]);
+
+      const crumbs = buildBreadcrumbJsonLd(
+        [
+          { name: "דף הבית", path: "/" },
+          { name: "השוואה", path: "/compare" },
+        ],
+        "https://shomer-plus.onrender.com"
+      );
+      expect(crumbs["@type"]).toBe("BreadcrumbList");
+      expect(crumbs.itemListElement).toHaveLength(2);
+      expect(crumbs.itemListElement[1].item).toBe("https://shomer-plus.onrender.com/compare");
     });
 
     it("builds valid FAQPage JSON-LD and drops blank entries", () => {

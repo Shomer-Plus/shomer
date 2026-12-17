@@ -19,6 +19,12 @@ export const SITE_DESCRIPTION =
 export const SEO_KEYWORDS: readonly string[] = [
   "סינון אינטרנט חינם",
   "אלטרנטיבה לאינטרנט רימון",
+  "אינטרנט כשר חינם",
+  "בקרת הורים חינם",
+  "חסימת אתרים לאנדרואיד",
+  "חסימת אפליקציות לאנדרואיד",
+  "חסימת טיקטוק ויוטיוב",
+  "סינון תמונות גוגל",
   "חסימת ערוצי וואטסאפ",
   "טלפון עסקי כשר",
   "סינון תכנים למחשב",
@@ -28,6 +34,8 @@ export const SEO_KEYWORDS: readonly string[] = [
   "Shomer+",
   "free kosher internet filter",
   "open source parental control",
+  "free parental control android",
+  "block tiktok youtube android",
   "Windows Android iPhone content filter",
   "on-device DNS content filter",
   "WhatsApp channel blocker",
@@ -50,9 +58,10 @@ export interface PublicSitemapRoute {
 
 export const PUBLIC_SITEMAP_ROUTES: readonly PublicSitemapRoute[] = [
   { path: "/", changeFrequency: "weekly", priority: 1.0 },
+  { path: "/compare", changeFrequency: "weekly", priority: 0.95 },
   { path: "/guide", changeFrequency: "weekly", priority: 0.9 },
-  { path: "/support", changeFrequency: "monthly", priority: 0.7 },
   { path: "/reseller", changeFrequency: "weekly", priority: 0.8 },
+  { path: "/support", changeFrequency: "monthly", priority: 0.7 },
   { path: "/dashboard", changeFrequency: "weekly", priority: 0.6 },
 ] as const;
 
@@ -93,7 +102,33 @@ export interface OrganizationJsonLd {
   url: string;
   logo: string;
   description: string;
+  sameAs: string[];
   knowsLanguage: string[];
+}
+
+export interface WebSiteJsonLd {
+  "@context": "https://schema.org";
+  "@type": "WebSite";
+  name: string;
+  alternateName: string[];
+  url: string;
+  inLanguage: string[];
+}
+
+export interface BreadcrumbItem {
+  name: string;
+  path: string;
+}
+
+export interface BreadcrumbListJsonLd {
+  "@context": "https://schema.org";
+  "@type": "BreadcrumbList";
+  itemListElement: Array<{
+    "@type": "ListItem";
+    position: number;
+    name: string;
+    item: string;
+  }>;
 }
 
 export interface FaqEntry {
@@ -222,7 +257,48 @@ export function buildOrganizationJsonLd(baseUrl?: string): OrganizationJsonLd {
     url,
     logo: `${url}/opengraph-image`,
     description: SITE_DESCRIPTION,
+    sameAs: ["https://github.com/Shomer-Plus/shomer"],
     knowsLanguage: ["he", "en"],
+  };
+}
+
+/**
+ * Builds Schema.org `WebSite` JSON-LD so Google Search displays "שומר+" as the official Site Name.
+ */
+export function buildWebSiteJsonLd(baseUrl?: string): WebSiteJsonLd {
+  const url = getSiteBaseUrl(baseUrl);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "שומר+",
+    alternateName: ["Shomer+", "שומר פלוס", "Shomer Plus"],
+    url,
+    inLanguage: ["he-IL", "en-US"],
+  };
+}
+
+/**
+ * Builds Schema.org `BreadcrumbList` JSON-LD for rich breadcrumb trails in Google Search results.
+ */
+export function buildBreadcrumbJsonLd(
+  items: readonly BreadcrumbItem[],
+  baseUrl?: string
+): BreadcrumbListJsonLd {
+  const base = getSiteBaseUrl(baseUrl);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((entry, idx) => {
+      const path = normalizePathname(entry.path);
+      return {
+        "@type": "ListItem",
+        position: idx + 1,
+        name: entry.name,
+        item: path === "/" ? `${base}/` : `${base}${path}`,
+      };
+    }),
   };
 }
 

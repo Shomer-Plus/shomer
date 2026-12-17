@@ -9,6 +9,7 @@ import {
   buildAlternates,
   buildOrganizationJsonLd,
   buildSoftwareApplicationJsonLd,
+  buildWebSiteJsonLd,
   getMetadataBaseUrl,
   serializeJsonLd,
 } from "@/lib/domain/seo";
@@ -83,6 +84,13 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
   },
 };
 
@@ -95,6 +103,7 @@ export default function RootLayout({
     buildSoftwareApplicationJsonLd()
   );
   const organizationJsonLd = serializeJsonLd(buildOrganizationJsonLd());
+  const webSiteJsonLd = serializeJsonLd(buildWebSiteJsonLd());
 
   return (
     <html
@@ -116,6 +125,10 @@ export default function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: organizationJsonLd }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: webSiteJsonLd }}
         />
       </head>
       <body className="min-h-screen antialiased">

@@ -9,9 +9,17 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/blocked"],
+        disallow: [
+          "/api/",
+          "/blocked",
+          "/dashboard/analytics",
+          "/dashboard/apps",
+          "/dashboard/lock",
+          "/dashboard/schedules",
+        ],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
+    host: baseUrl,
   };
 }
