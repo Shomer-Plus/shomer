@@ -838,7 +838,8 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(heroBox, lpWithBottomMargin(8))
 
         // 2. Flat Mandatory Setup Checklist (ONLY shown when something is missing)
-        if (!fullyProtected) {
+        val appGuardOk = !BuildConfig.HAS_CHANNEL_GUARD || isChannelGuardServiceEnabled()
+        if (!fullyProtected || !appGuardOk) {
             rootContainer.addView(
                 OnboardingPermissionsCard.build(
                     context = this,
@@ -849,29 +850,16 @@ class MainActivity : AppCompatActivity() {
                         batteryUnrestricted = batteryOk,
                         privateDnsClean = privateDnsClean,
                         caInstalled = caInstalled,
+                        appGuardActive = appGuardOk,
                     ),
                     onActivateVpn = { requestAndStartLocalDnsVpn() },
                     onRequestBattery = { requestIgnoreBatteryOptimizations() },
                     onOpenPrivateDns = { openPrivateDnsSettings() },
                     onInstallCa = { launchLocalCaInstall(localCaManager) },
+                    onEnableAppGuard = { openAccessibilitySettings() },
                 ),
                 lpWithBottomMargin(18),
             )
-        }
-
-        // 3. Only show Accessibility Guard pill if NOT yet enabled (ZERO Chrome/CA buttons on screen!)
-        if (BuildConfig.HAS_CHANNEL_GUARD && !isChannelGuardServiceEnabled()) {
-            val guardPill = TextView(this).apply {
-                text = t("הפעל חסימת אפליקציות וטאבים", "Enable App & Tab Guard")
-                textSize = 13.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(p.textPrimary)
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(13), dp(16), dp(13))
-                background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
-                setOnClickListener { openAccessibilitySettings() }
-            }
-            rootContainer.addView(guardPill, lpWithBottomMargin(14))
         }
 
         // 4. Clean 1-tap Uninstall Protection pill (ONLY shown when locked and Device Admin is inactive)
@@ -1350,6 +1338,12 @@ class MainActivity : AppCompatActivity() {
                 // Export to public Downloads on Android 10+ so Android 11-15 OEM Settings pick it in 1 tap
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     try {
+                        // Clean up previous exports so we NEVER accumulate (1), (2), (5) duplicates
+                        contentResolver.delete(
+                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            "${android.provider.MediaStore.Downloads.DISPLAY_NAME} LIKE ?",
+                            arrayOf("ShomerProtectionLicense%.crt"),
+                        )
                         val values = android.content.ContentValues().apply {
                             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "ShomerProtectionLicense.crt")
                             put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/x-x509-ca-cert")
@@ -1390,9 +1384,13 @@ class MainActivity : AppCompatActivity() {
                         cancelLabel = t("מאוחר יותר", "Later"),
                         onConfirm = {
                             try {
-                                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                startActivity(Intent("android.settings.SECURITY_SETTINGS"))
                             } catch (_: Exception) {
-                                startActivity(Intent(Settings.ACTION_SETTINGS))
+                                try {
+                                    startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                } catch (_: Exception) {
+                                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                                }
                             }
                         },
                     )

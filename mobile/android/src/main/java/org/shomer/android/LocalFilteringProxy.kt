@@ -239,9 +239,12 @@ class LocalFilteringProxy(
             }
 
             // Pre-Fetch URL Check across ALL websites (ads, blocked tabs, image/video extensions)
+            // Allowlisted sites (e.g. dirshu.co.il) permit full media (images/videos) while keeping ad-blocking active!
+            val refererHdr = reqHeaders.entries.firstOrNull { it.key.equals("referer", true) }?.value
+            val effectiveCfg = HtmlDomSanitizer.effectiveConfigForRequest(fullUrl, refererHdr, cfg)
             val acceptHdr = reqHeaders.entries.firstOrNull { it.key.equals("accept", true) }?.value ?: ""
             val isMain = acceptHdr.contains("text/html", ignoreCase = true)
-            val blockReason = HtmlDomSanitizer.getBlockReasonForUrl(fullUrl, cfg, isMainFrame = isMain)
+            val blockReason = HtmlDomSanitizer.getBlockReasonForUrl(fullUrl, effectiveCfg, isMainFrame = isMain)
             if (blockReason != null) {
                 onBlockedEvent()
                 if (isMain) {
@@ -253,7 +256,7 @@ class LocalFilteringProxy(
                 return
             }
 
-            forwardAndSanitizeHttp(tlsOut, method, fullUrl, reqHeaders, cfg, reqBody)
+            forwardAndSanitizeHttp(tlsOut, method, fullUrl, reqHeaders, effectiveCfg, reqBody)
         } catch (_: Exception) {
         } finally {
             try { sslSocket.close() } catch (_: Exception) {}
@@ -267,14 +270,16 @@ class LocalFilteringProxy(
         headers: Map<String, String>,
     ) {
         val cfg = configProvider()
-        val blockReason = HtmlDomSanitizer.getBlockReasonForUrl(targetUrl, cfg, isMainFrame = true)
+        val refererHdr = headers.entries.firstOrNull { it.key.equals("referer", true) }?.value
+        val effectiveCfg = HtmlDomSanitizer.effectiveConfigForRequest(targetUrl, refererHdr, cfg)
+        val blockReason = HtmlDomSanitizer.getBlockReasonForUrl(targetUrl, effectiveCfg, isMainFrame = true)
         if (blockReason != null) {
             onBlockedEvent()
             val html = HtmlDomSanitizer.renderBlockedPageHtml(blockReason, isHebrewProvider())
             writeHttpResponse(clientOut, 403, "Forbidden", "text/html; charset=utf-8", html.toByteArray(StandardCharsets.UTF_8))
             return
         }
-        forwardAndSanitizeHttp(clientOut, method, targetUrl, headers, cfg)
+        forwardAndSanitizeHttp(clientOut, method, targetUrl, headers, effectiveCfg)
     }
 
     private fun forwardAndSanitizeHttp(

@@ -93,6 +93,56 @@ class RimonHardeningAndProgressiveSyncTest {
         assertTrue(pkgs.contains("com.android.vending"))
         assertTrue(pkgs.contains("com.zhiliaoapp.musically"))
         assertTrue(pkgs.contains("com.google.android.googlequicksearchbox"))
+        assertTrue(pkgs.contains("com.xiaomi.mipicks"))
+        assertTrue(pkgs.contains("com.xiaomi.discover"))
+        assertTrue(pkgs.contains("com.sec.android.app.samsungapps"))
+        assertTrue(pkgs.contains("com.huawei.appmarket"))
+        assertTrue(pkgs.contains("com.heytap.market"))
+        assertTrue(pkgs.contains("com.vivo.appstore"))
         assertNotNull(pkgs)
+    }
+
+    @Test
+    fun `allowlisted sites like dirshu co il allow full images and videos while keeping ad blocking active`() {
+        val strictCfg = HtmlDomSanitizer.Config(
+            blockImages = true,
+            blockVideos = true,
+            blockNews = true,
+            blockAiMode = true,
+            blockShopping = true,
+            blockAds = true,
+            allowedDomains = setOf("dirshu.co.il"),
+        )
+
+        // Direct request to allowlisted site -> images & videos allowed, ads STILL blocked!
+        val directEff = HtmlDomSanitizer.effectiveConfigForRequest("https://www.dirshu.co.il/photo.jpg", null, strictCfg)
+        assertFalse(directEff.blockImages)
+        assertFalse(directEff.blockVideos)
+        assertTrue(directEff.blockAds)
+        assertNull(HtmlDomSanitizer.getBlockReasonForUrl("https://www.dirshu.co.il/photo.jpg", directEff, isMainFrame = false))
+
+        // CDN image loaded from allowlisted page via Referer -> ALSO allowed!
+        val cdnEff = HtmlDomSanitizer.effectiveConfigForRequest(
+            "https://cdn.example.net/lesson.jpg",
+            "https://www.dirshu.co.il/article/123",
+            strictCfg,
+        )
+        assertFalse(cdnEff.blockImages)
+        assertTrue(cdnEff.blockAds)
+        assertNull(HtmlDomSanitizer.getBlockReasonForUrl("https://cdn.example.net/lesson.jpg", cdnEff, isMainFrame = false))
+
+        // Ad click on allowlisted page -> STILL blocked!
+        assertEquals(
+            "ad_blocked",
+            HtmlDomSanitizer.getBlockReasonForUrl("https://googleadservices.com/pagead/aclk?sa=L", directEff, isMainFrame = false),
+        )
+
+        // Non-allowlisted site -> images STILL blocked!
+        val otherEff = HtmlDomSanitizer.effectiveConfigForRequest("https://random-site.com/pic.jpg", null, strictCfg)
+        assertTrue(otherEff.blockImages)
+        assertEquals(
+            "image_blocked",
+            HtmlDomSanitizer.getBlockReasonForUrl("https://random-site.com/pic.jpg", otherEff, isMainFrame = false),
+        )
     }
 }

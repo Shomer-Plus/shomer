@@ -36,10 +36,14 @@ object AppGuardMatcher {
         "com.android.vending",
         "com.xiaomi.mipicks",
         "com.xiaomi.market",
+        "com.xiaomi.discover",
         "com.sec.android.app.samsungapps",
         "com.huawei.appmarket",
         "com.hihonor.appmarket",
         "com.heytap.market",
+        "com.oppo.market",
+        "com.oneplus.store",
+        "com.vivo.appstore",
         "com.amazon.venezia",
     )
 
