@@ -90,6 +90,44 @@ object HtmlDomSanitizer {
     }
 
     /**
+     * Checks whether `host` matches any explicitly allowlisted domain (exact or subdomain).
+     */
+    fun isHostAllowlisted(host: String, allowedDomains: Set<String>): Boolean {
+        if (host.isEmpty() || allowedDomains.isEmpty()) return false
+        val h = host.lowercase(Locale.US).trimEnd('.')
+        var current = h
+        while (current.isNotEmpty()) {
+            if (allowedDomains.contains(current)) return true
+            val dot = current.indexOf('.')
+            if (dot <= 0) break
+            current = current.substring(dot + 1)
+        }
+        return false
+    }
+
+    /**
+     * Allowlist Full-Media Policy:
+     * When a user explicitly allowlists a trusted website (e.g. `dirshu.co.il`),
+     * all of its images, videos, and content are permitted — while ad/tracker blocking stays active!
+     * Checks both the request URL host and its HTTP `Referer` host (so CDN images/videos
+     * loaded by an allowlisted page also render cleanly).
+     */
+    fun effectiveConfigForRequest(rawUrl: String, referer: String?, config: Config): Config {
+        val host = extractHostFromUrl(rawUrl)
+        val refHost = if (!referer.isNullOrBlank()) extractHostFromUrl(referer) else ""
+        val trusted = isHostAllowlisted(host, config.allowedDomains) ||
+            isHostAllowlisted(refHost, config.allowedDomains)
+        if (!trusted) return config
+        return config.copy(
+            blockImages = false,
+            blockVideos = false,
+            blockNews = false,
+            blockShopping = false,
+            blockAiMode = false,
+        )
+    }
+
+    /**
      * Pre-fetch URL decision executed BEFORE 1 byte leaves the device.
      * Returns `null` if allowed, or a short reason string if blocked.
      */

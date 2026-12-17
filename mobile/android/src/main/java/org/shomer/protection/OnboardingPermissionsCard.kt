@@ -22,11 +22,12 @@ object OnboardingPermissionsCard {
         val batteryUnrestricted: Boolean,
         val privateDnsClean: Boolean,
         val caInstalled: Boolean = true,
+        val appGuardActive: Boolean = true,
     ) {
         val completedCount: Int
-            get() = listOf(vpnActive, batteryUnrestricted, privateDnsClean, caInstalled).count { it }
+            get() = listOf(vpnActive, batteryUnrestricted, privateDnsClean, caInstalled, appGuardActive).count { it }
         val allDone: Boolean
-            get() = completedCount == 4
+            get() = completedCount == 5
     }
 
     fun build(
@@ -38,6 +39,7 @@ object OnboardingPermissionsCard {
         onRequestBattery: () -> Unit,
         onOpenPrivateDns: () -> Unit,
         onInstallCa: () -> Unit = {},
+        onEnableAppGuard: () -> Unit = {},
     ): View {
         fun t(he: String, en: String) = if (isHe) he else en
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -62,7 +64,7 @@ object OnboardingPermissionsCard {
                 )
                 addView(
                     TextView(context).apply {
-                        text = t("✓ כל 4 הרשאות ההגנה מוגדרות ופעילות", "✓ All 4 Protection Permissions Active")
+                        text = t("✓ כל 5 הרשאות ההגנה מוגדרות ופעילות", "✓ All 5 Protection Permissions Active")
                         textSize = 13f
                         textDirection = txtDir
                         setTypeface(typeface, Typeface.BOLD)
@@ -96,7 +98,7 @@ object OnboardingPermissionsCard {
         headerRow.addView(
             ShomerTheme.makeBadge(
                 context,
-                "${state.completedCount}/4",
+                "${state.completedCount}/5",
                 bgColor = p.warnBg,
                 textColor = p.warnText,
                 borderColor = p.warnBorder,
@@ -178,6 +180,26 @@ object OnboardingPermissionsCard {
                 ),
                 actionLabel = if (state.caInstalled) t("מותקן ✓", "Installed ✓") else t("התקן", "Install"),
                 onAction = onInstallCa,
+            ),
+            ShomerTheme.lpBottom(context, 10),
+        )
+
+        card.addView(ShomerTheme.divider(context, p, bottomMarginDp = 10))
+
+        card.addView(
+            stepRow(
+                context = context,
+                p = p,
+                dir = dir,
+                txtDir = txtDir,
+                done = state.appGuardActive,
+                title = t("5. חסימת אפליקציות וחנויות (נגישות)", "5. Universal App & Store Blocker"),
+                subtitle = t(
+                    "חוסם פתיחה של Play Store, GetApps, Galaxy Store, YouTube ו-TikTok בכל מכשיר אנדרואיד.",
+                    "Blocks Play Store, GetApps, Galaxy Store, YouTube & TikTok from opening on any Android device.",
+                ),
+                actionLabel = if (state.appGuardActive) t("פעיל ✓", "Active ✓") else t("הפעל", "Enable"),
+                onAction = onEnableAppGuard,
             ),
         )
 

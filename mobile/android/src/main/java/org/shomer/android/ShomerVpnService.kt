@@ -830,27 +830,34 @@ class ShomerVpnService : VpnService() {
         val pendingIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags)
 
         val title = if (vpnLive) {
-            if (prefs.isHebrew) "שומר+ פעיל · ${formatLevelHe(prefs.policyLevel)}" else "Shomer+ Active · ${prefs.policyLevel.uppercase()}"
+            if (prefs.isHebrew) "שומר+ · מוגן" else "Shomer+ · Protected"
         } else {
-            if (prefs.isHebrew) "שומר+ ממתין להפעלה" else "Shomer+ Waiting for Activation"
+            if (prefs.isHebrew) "שומר+ · ממתין להפעלה" else "Shomer+ · Waiting"
         }
 
-        val isCloudMode = prefs.filteringMode == "cloud_zero_log_doh"
         val subtitle = if (vpnLive) {
-            if (prefs.isHebrew) {
-                if (isCloudMode) "סינון ענן ללא לוגים (DoH) · סנכרון אוטומטי" else "סינון מקומי (IPv4+IPv6) · סנכרון אוטומטי"
-            } else {
-                if (isCloudMode) "Zero-Log Cloud DoH · Auto-syncing" else "Local Filtering (IPv4+IPv6) · Auto-syncing"
-            }
+            if (prefs.isHebrew) formatLevelHe(prefs.policyLevel) else prefs.policyLevel.replaceFirstChar { it.uppercase() }
         } else {
-            if (prefs.isHebrew) "פתח את שומר+ ולחץ «הפעל הגנה עכשיו»" else "Open Shomer+ and tap Activate Protection"
+            if (prefs.isHebrew) "לחץ להפעלת ההגנה" else "Tap to activate protection"
         }
+
+        val actionLabel = if (prefs.isHebrew) "ניהול" else "Manage"
+        val manageAction = Notification.Action.Builder(
+            null,
+            actionLabel,
+            pendingIntent,
+        ).build()
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(org.shomer.protection.R.mipmap.ic_launcher)
+            .setColor(0xFF059669.toInt())
             .setContentTitle(title)
             .setContentText(subtitle)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setShowWhen(false)
             .setOngoing(true)
+            .addAction(manageAction)
             .setContentIntent(pendingIntent)
             .build()
     }
