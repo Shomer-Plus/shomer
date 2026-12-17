@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 40,
-  minRequiredVersionCode: 39,
-  latestVersionName: "0.0.0.2",
+  latestVersionCode: 43,
+  minRequiredVersionCode: 42,
+  latestVersionName: "0.0.0.5",
   standardApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.2: תיקון X.509 קריטי לתעודות הפרוקסי ב-Chrome אנדרואיד 14 (EKU serverAuth + KeyUsage + AKI/SKI) למניעת ERR_CERT_AUTHORITY_INVALID.",
+    "גרסה 0.0.0.5: אשף הפעלה מודרך שלב-אחר-שלב, רשימה לבנה עם מדיה מלאה (כמו dirshu.co.il) וחסימת מודעות, התראה קבועה מעוצבת, סנכרון פרוגרסיבי כל 15 דקות וחסימת חנויות אפליקציות אוניברסלית.",
   releaseNotesEn:
-    "v0.0.0.2: Critical Chrome Android 14 X.509 fix adding EKU serverAuth, KeyUsage, and AKI/SKI to LocalCaManager certificates.",
+    "v0.0.0.5: Auto-advancing Guided Setup Wizard, full-media allowlist (except ads), sleek persistent notification, 15-min progressive background sync, and universal OEM App Store blocking.",
 };
 
 export function evaluateClientUpdate(

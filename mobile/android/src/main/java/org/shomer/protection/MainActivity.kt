@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity() {
     private var pairingTab: Int = 1 // 1 = Account Sign In (default, matches Web), 0 = Pairing Code
     private var showAdvancedServer: Boolean = false
     private var showMoreOptions: Boolean = false
+    private var showAllSetupSteps: Boolean = false
     private var pendingUpdate: AppUpdateEvaluator.Decision? = null
     private var updateModal: InAppUpdateModal? = null
     private var dismissedOptionalUpdateCode: Int = 0
@@ -837,7 +838,7 @@ class MainActivity : AppCompatActivity() {
         }
         rootContainer.addView(heroBox, lpWithBottomMargin(8))
 
-        // 2. Flat Mandatory Setup Checklist (ONLY shown when something is missing)
+        // 2. Guided Auto-Advancing Setup Wizard (ONLY shown when any step is missing)
         val appGuardOk = !BuildConfig.HAS_CHANNEL_GUARD || isChannelGuardServiceEnabled()
         if (!fullyProtected || !appGuardOk) {
             rootContainer.addView(
@@ -849,14 +850,19 @@ class MainActivity : AppCompatActivity() {
                         vpnActive = vpnLive,
                         batteryUnrestricted = batteryOk,
                         privateDnsClean = privateDnsClean,
-                        caInstalled = caInstalled,
                         appGuardActive = appGuardOk,
+                        caInstalled = caInstalled,
                     ),
+                    showAllSteps = showAllSetupSteps,
+                    onToggleShowAll = {
+                        showAllSetupSteps = !showAllSetupSteps
+                        renderScreen()
+                    },
                     onActivateVpn = { requestAndStartLocalDnsVpn() },
                     onRequestBattery = { requestIgnoreBatteryOptimizations() },
                     onOpenPrivateDns = { openPrivateDnsSettings() },
-                    onInstallCa = { launchLocalCaInstall(localCaManager) },
                     onEnableAppGuard = { openAccessibilitySettings() },
+                    onInstallCa = { launchLocalCaInstall(localCaManager) },
                 ),
                 lpWithBottomMargin(18),
             )
