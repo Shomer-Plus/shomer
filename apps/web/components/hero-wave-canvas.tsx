@@ -116,7 +116,13 @@ function createOutgoingPhotons(): OutgoingPhoton[] {
  * spring-damped pointer physics, travelling light photons purified through an optical focal star,
  * 18 harmonic resonance rings, and a clean unified outgoing light beam.
  */
-export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
+export function HeroWaveCanvas({
+  isRtl = false,
+  className,
+}: {
+  isRtl?: boolean;
+  className?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [canvasPainted, setCanvasPainted] = useState(false);
   const pointerRef = useRef({
@@ -684,7 +690,10 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="relative mt-4 h-[250px] w-full select-none sm:mt-6 sm:h-[360px] lg:h-[440px]"
+      className={
+        className ??
+        "relative mt-4 h-[250px] w-full select-none sm:mt-6 sm:h-[360px] lg:h-[440px]"
+      }
       style={{
         maskImage:
           "linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)",
