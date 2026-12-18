@@ -56,6 +56,11 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   keywords: [...SEO_KEYWORDS],
   applicationName: SITE_NAME,
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: ["/icon.svg"],
+    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: {
     capable: true,
     title: "שומר+",
