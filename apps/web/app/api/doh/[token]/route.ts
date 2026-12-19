@@ -5,6 +5,11 @@ import {
   parseDnsQueryWire,
 } from "@/lib/domain/doh-wire";
 import {
+  evaluateDnsSecurityResponse,
+  extractDnsResponseRecords,
+  isSuspiciousIdnHomograph,
+} from "@/lib/domain/dns-security";
+import {
   deriveEffectiveDnsFilter,
   evaluateDomainAgainstFilter,
   type EffectiveDnsFilter,
@@ -103,7 +108,7 @@ async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise
   const { filter } = resolved;
 
   const decision = evaluateDomainAgainstFilter(parsed.qname, filter);
-  if (decision.blocked) {
+  if (decision.blocked || isSuspiciousIdnHomograph(parsed.qname)) {
     return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
   }
 
@@ -143,6 +148,28 @@ async function handleDohWireQuery(token: string, queryWire: Uint8Array): Promise
       });
       if (upstreamRes.ok) {
         const upstreamBytes = new Uint8Array(await upstreamRes.arrayBuffer());
+        // ADR-0032 Phase 2: CNAME Uncloaking + DNS Rebinding Shield before returning to device
+        if (
+          !isShomerCriticalDomain(parsed.qname) &&
+          !matchDomainInSet(parsed.qname, resolved.explicitAllowedSet)
+        ) {
+          const records = extractDnsResponseRecords(upstreamBytes);
+          const securityVerdict = evaluateDnsSecurityResponse({
+            queryDomain: parsed.qname,
+            records,
+            isDomainBlocked: (candidate) =>
+              evaluateDomainAgainstFilter(candidate, filter).blocked ||
+              isBlockedByCommunityFeed(candidate, {
+                adult: resolved.checkAdultFeed,
+                gambling: resolved.checkGamblingFeed,
+                ads_trackers: resolved.checkAdsFeed,
+                malware: true,
+              }),
+          });
+          if (securityVerdict.blocked) {
+            return dnsMessageResponse(buildNxDomainWire(queryWire, parsed.questionEndOffset));
+          }
+        }
         return dnsMessageResponse(upstreamBytes);
       }
     } catch {
