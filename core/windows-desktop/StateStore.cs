@@ -24,6 +24,8 @@ public sealed class AppState
     [JsonPropertyName("isAdmin")] public bool IsAdmin { get; set; } = false;
     [JsonPropertyName("isPaused")] public bool IsPaused { get; set; } = false;
     [JsonPropertyName("systemLockActive")] public bool SystemLockActive { get; set; } = false;
+    [JsonPropertyName("lockMode")] public string LockMode { get; set; } = "standard";
+    [JsonPropertyName("guardianPinHash")] public string GuardianPinHash { get; set; } = "";
 }
 
 public static class StateStore

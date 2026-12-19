@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 
 namespace ShomerDesktop;
 
@@ -14,6 +16,11 @@ internal static class Program
     private static int Main(string[] args)
     {
         bool silent = args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));
+
+        if (args.Any(a => a.Equals("--service", StringComparison.OrdinalIgnoreCase)))
+        {
+            return RunHeadlessServiceAsync().GetAwaiter().GetResult();
+        }
 
         if (args.Any(a => a.Equals("--self-test", StringComparison.OrdinalIgnoreCase)))
         {
@@ -88,10 +95,172 @@ internal static class Program
 
     private static int RunUninstallCleanup()
     {
+        ServiceManagerOps.UninstallService();
         InstallerOps.StopOtherInstances();
         InstallerOps.RestoreNetworkSettings(forceElevateIfNeeded: true);
         StateStore.Clear();
         return 0;
+    }
+
+    /// <summary>
+    /// Headless Windows LocalSystem service runner (--service).
+    /// Runs DnsEngine, BlocklistSyncManager, and periodic policy sync without WinForms UI,
+    /// and guarantees Anti-Lockout network teardown on stop, signal, or crash.
+    /// </summary>
+    private static async Task<int> RunHeadlessServiceAsync()
+    {
+        using var cts = new CancellationTokenSource();
+        using var dns = new DnsEngine();
+        var blocklistSync = new BlocklistSyncManager(
+            cacheDir: Path.Combine(StateStore.DataDir, "blocklists"));
+        using var apiHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+
+        int teardownExecuted = 0;
+        void GuaranteedTeardown()
+        {
+            if (Interlocked.Exchange(ref teardownExecuted, 1) != 0) return;
+            try { cts.Cancel(); } catch { }
+            try { dns.Stop(); } catch { }
+            try
+            {
+                if (InstallerOps.IsAdministrator())
+                {
+                    InstallerOps.RestoreNetworkSettings(forceElevateIfNeeded: false);
+                }
+            }
+            catch { }
+        }
+
+        RegisterCrashStopHook(GuaranteedTeardown);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => GuaranteedTeardown();
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => GuaranteedTeardown();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+
+        try
+        {
+            AppState state = StateStore.Load();
+            dns.ApplyPolicy(state);
+            bool isAdmin = InstallerOps.IsAdministrator();
+            dns.Start(tryPort53: isAdmin);
+
+            if (isAdmin && dns.ListeningPort == 53 && !state.IsPaused)
+            {
+                var (lockOk, _) = await InstallerOps.EnableSystemWideLockAsync(dns);
+                if (lockOk)
+                {
+                    state.SystemLockActive = true;
+                    state.DnsEndpoint = "127.0.0.1:53";
+                    StateStore.Save(state);
+                }
+            }
+
+            DateTime lastBlocklistAttemptUtc = DateTime.MinValue;
+            TimeSpan blocklistRefreshInterval = TimeSpan.FromHours(6);
+            TimeSpan blocklistRetryInterval = TimeSpan.FromMinutes(15);
+
+            // Initial sync on startup (non-fatal if offline)
+            await SyncHeadlessPolicyOnceAsync(apiHttp, dns, state, cts.Token);
+            try
+            {
+                lastBlocklistAttemptUtc = DateTime.UtcNow;
+                await blocklistSync.SyncAsync(dns, state.Level, state.EnabledCategories, cts.Token);
+            }
+            catch { }
+
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+            while (await timer.WaitForNextTickAsync(cts.Token))
+            {
+                await SyncHeadlessPolicyOnceAsync(apiHttp, dns, state, cts.Token);
+
+                if (InstallerOps.IsAdministrator() && !state.IsPaused && state.SystemLockActive && dns.ListeningPort == 53)
+                {
+                    InstallerOps.ReapplyAdapterDnsIfAdmin(dns);
+                }
+
+                var elapsed = DateTime.UtcNow - lastBlocklistAttemptUtc;
+                var minInterval = dns.SyncedPackDomainCount > 0 ? blocklistRefreshInterval : blocklistRetryInterval;
+                if (!state.IsPaused && elapsed >= minInterval)
+                {
+                    lastBlocklistAttemptUtc = DateTime.UtcNow;
+                    try
+                    {
+                        await blocklistSync.SyncAsync(dns, state.Level, state.EnabledCategories, cts.Token);
+                    }
+                    catch { }
+                }
+            }
+
+            return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return 0;
+        }
+        finally
+        {
+            GuaranteedTeardown();
+        }
+    }
+
+    private static async Task SyncHeadlessPolicyOnceAsync(
+        HttpClient apiHttp,
+        DnsEngine dns,
+        AppState state,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(state.DeviceToken) || string.IsNullOrWhiteSpace(state.ServerUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{state.ServerUrl.TrimEnd('/')}/api/sync/policy");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", state.DeviceToken);
+            using var resp = await apiHttp.SendAsync(req, ct);
+            if (!resp.IsSuccessStatusCode) return;
+
+            using var jdoc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+            var root = jdoc.RootElement;
+            if (root.TryGetProperty("policyVersion", out var pv)) state.PolicyVersion = pv.GetInt32();
+            if (root.TryGetProperty("policy", out var pol))
+            {
+                if (pol.TryGetProperty("level", out var lv)) state.Level = lv.GetString() ?? "kosher";
+                if (pol.TryGetProperty("blockGoogleImages", out var bi)) state.BlockGoogleImages = bi.GetBoolean();
+                if (pol.TryGetProperty("enforceSafeSearch", out var ss)) state.EnforceSafeSearch = ss.GetBoolean();
+                if (pol.TryGetProperty("allowRemoteUninstall", out var ru)) state.AllowRemoteUninstall = ru.GetBoolean();
+                if (pol.TryGetProperty("lockMode", out var lm) && !string.IsNullOrWhiteSpace(lm.GetString()))
+                    state.LockMode = lm.GetString()!.Trim();
+                if (pol.TryGetProperty("guardianPinHash", out var ph))
+                    state.GuardianPinHash = ph.GetString() ?? "";
+
+                if (TryReadPolicyStringList(pol, "allowedAppIds", out var apps)) state.AllowedAppIds = apps;
+                if (TryReadPolicyStringList(pol, "enabledCategories", out var cats)) state.EnabledCategories = cats;
+                if (TryReadPolicyStringList(pol, "customBlocklist", out var blk)) state.CustomBlocklist = blk;
+                if (TryReadPolicyStringList(pol, "customAllowlist", out var alw)) state.CustomAllowlist = alw;
+            }
+
+            StateStore.Save(state);
+            dns.ApplyPolicy(state);
+        }
+        catch { }
+    }
+
+    private static bool TryReadPolicyStringList(JsonElement obj, string propName, out List<string> result)
+    {
+        result = [];
+        if (!obj.TryGetProperty(propName, out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return false;
+        foreach (var item in arr.EnumerateArray())
+        {
+            var s = item.GetString();
+            if (!string.IsNullOrWhiteSpace(s)) result.Add(s.Trim());
+        }
+        return true;
     }
 
     private static int RunDnsSelfTest()
