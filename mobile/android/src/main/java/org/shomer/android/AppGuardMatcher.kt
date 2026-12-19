@@ -98,6 +98,11 @@ object AppGuardMatcher {
         if (level == "kosher" || level == "strict") {
             result.addAll(OFFLINE_STRICT_AND_KOSHER_PACKAGES)
         }
+        // ADR-0032 Phase 4: Block built-in VPN browsers (Opera, Tor) & third-party VPN bypass apps
+        // across kosher, strict, and family tiers so children cannot circumvent local filtering.
+        if (level == "kosher" || level == "strict" || level == "family") {
+            result.addAll(BypassAppFirewallCatalog.HIGH_RISK_BYPASS_PACKAGES)
+        }
         return result
     }
 
