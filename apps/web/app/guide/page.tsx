@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { GuideClient, type GuideFaqItem } from "@/components/guide-client";
+import { HonestProtectionMatrix } from "@/components/guide/honest-protection-matrix";
 
 const GUIDE_FAQ_ITEMS: readonly GuideFaqItem[] = [
   {
@@ -131,6 +132,7 @@ export default function GuidePage() {
       <Navbar />
       <main className="flex-1">
         <GuideClient faqItems={GUIDE_FAQ_ITEMS} />
+        <HonestProtectionMatrix />
       </main>
       <Footer />
     </div>
