@@ -88,13 +88,15 @@ export function ScenariosShowcase() {
   const { locale } = useLocale();
   const isHe = locale === "he";
   const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    if (paused) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % SCENARIOS.length);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [paused]);
 
   const current = SCENARIOS[activeIndex];
 
@@ -106,12 +108,6 @@ export function ScenariosShowcase() {
     >
       <div className="mx-auto max-w-[1240px] px-5 sm:px-8">
         <div className="mb-12 max-w-[680px]">
-          <span
-            style={{ color: "var(--brand)" }}
-            className="font-mono text-[12px] font-medium tracking-widest uppercase"
-          >
-            {isHe ? "ביומיום שלכם" : "REAL-WORLD MODES"}
-          </span>
           <h2
             style={{
               fontSize: "clamp(30px, 3.8vw, 46px)",
@@ -143,7 +139,13 @@ export function ScenariosShowcase() {
           </p>
         </div>
 
-        <div className="grid items-stretch gap-6 lg:grid-cols-[1.25fr_1fr]">
+        <div
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          onFocus={() => setPaused(true)}
+          onBlur={() => setPaused(false)}
+          className="grid items-stretch gap-6 lg:grid-cols-[1.25fr_1fr]"
+        >
           {/* Animated Live Visual Stage */}
           <div className="astra-surface relative min-h-[350px] w-full overflow-hidden sm:min-h-[400px]">
             <AnimatePresence mode="wait">
