@@ -72,6 +72,21 @@ jobs:
         working-directory: apps/web
         run: pnpm build
 
+  windows-desktop-tests:
+    name: Windows Desktop Client (xUnit Tests)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Run Windows Desktop xUnit tests
+        run: dotnet test core/windows-desktop.Tests/ShomerDesktop.Tests.csproj --verbosity normal
+
   deploy-production:
     name: Trigger Render Deploy & Health Check
     needs: web-ci

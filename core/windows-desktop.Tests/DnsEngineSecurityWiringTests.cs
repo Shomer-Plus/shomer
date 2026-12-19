@@ -166,4 +166,56 @@ public sealed class DnsEngineSecurityWiringTests
         Assert.Equal(0, resp[3] & 0x0F); // NOERROR
         Assert.Equal(new byte[] { 104, 21, 55, 10 }, resp[^4..]);
     }
+
+    private static byte[] BuildSyntheticAaaaResponse(byte[] req, string qname, string ipv6)
+    {
+        var q = EncodeLabels(qname);
+        var ipBytes = IPAddress.Parse(ipv6).GetAddressBytes();
+        var pkt = new List<byte>
+        {
+            req[0], req[1], 0x81, 0x80, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00
+        };
+        pkt.AddRange(q);
+        pkt.AddRange([0x00, 0x1C, 0x00, 0x01]); // QTYPE=AAAA (28), QCLASS=IN
+        pkt.AddRange([0xC0, 0x0C, 0x00, 0x1C, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x10]);
+        pkt.AddRange(ipBytes);
+        return pkt.ToArray();
+    }
+
+    [Theory]
+    [InlineData("::1")]
+    [InlineData("fc00::1")]
+    [InlineData("fe80::1")]
+    [InlineData("::ffff:192.168.1.1")]
+    public async Task Loopback_DnsRebindingIpv6AnswerForPublicDomain_ReturnsNxDomain(string privateIpv6)
+    {
+        using var engine = new DnsEngine();
+        engine.ApplyPolicy(new AppState { Level = "basic" });
+        engine.UpstreamForwarderOverride = (req, _, _) =>
+            Task.FromResult<byte[]?>(BuildSyntheticAaaaResponse(req, "rebind6.example", privateIpv6));
+
+        var logs = new List<string>();
+        engine.OnLog += (_, msg) => logs.Add(msg);
+        engine.StartOnPort(NextSafeHighPort());
+
+        var resp = await SendUdpQueryAsync(engine.ListeningPort, BuildQuery("rebind6.example", qtype: 28));
+        Assert.Equal(3, resp[3] & 0x0F); // NXDOMAIN
+        Assert.Contains(logs, m => m.Contains("dns_rebinding", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Loopback_CleanPublicDomainWithPublicIpv6_PassesThrough()
+    {
+        using var engine = new DnsEngine();
+        engine.ApplyPolicy(new AppState { Level = "kosher" });
+        const string cloudflareIpv6 = "2606:4700:4700::1111";
+        engine.UpstreamForwarderOverride = (req, _, _) =>
+            Task.FromResult<byte[]?>(BuildSyntheticAaaaResponse(req, "dirshu.co.il", cloudflareIpv6));
+        engine.StartOnPort(NextSafeHighPort());
+
+        var resp = await SendUdpQueryAsync(engine.ListeningPort, BuildQuery("dirshu.co.il", qtype: 28));
+        Assert.Equal(0, resp[3] & 0x0F); // NOERROR
+        Assert.Equal(1, resp[7]); // ANCOUNT=1
+        Assert.Equal(IPAddress.Parse(cloudflareIpv6).GetAddressBytes(), resp[^16..]);
+    }
 }
