@@ -160,9 +160,14 @@ adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
 adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_protection_prefs.xml shared_prefs/shomer_protection_prefs.xml"
 adb shell "rm -f /data/local/tmp/shomer_protection_prefs.xml"
 
-# Relaunch MainActivity so DeviceOwnerHardening + Local CA silent install run with paired state
+# Grant Android 14 VPN consent (appops ACTIVATE_VPN) BEFORE relaunching paired MainActivity
+# so MainActivity.onCreate() itself starts ShomerVpnService cleanly (exported=false preserved!).
+adb shell appops set org.shomer.protection ACTIVATE_VPN allow >/dev/null 2>&1 || true
+
+# Relaunch MainActivity so DeviceOwnerHardening + Local CA + LIVE ShomerVpnService start with paired state
 adb shell am force-stop org.shomer.protection
 launch_main_activity_and_verify_focus "02-shomer-paired-kosher" 5
+sleep 3
 
 log "6. Verifying Local CA certificate generated on device"
 if adb shell "run-as org.shomer.protection ls files/shomer_ca/ShomerLocalCA.crt" >/dev/null 2>&1; then
@@ -171,11 +176,7 @@ else
   log "INFO: Triggering CA check via service start"
 fi
 
-log "6b. Granting Android 14 VPN consent (appops ACTIVATE_VPN) & starting LIVE ShomerVpnService"
-adb shell appops set org.shomer.protection ACTIVATE_VPN allow >/dev/null 2>&1 || true
-adb shell am start-foreground-service -n org.shomer.protection/org.shomer.android.ShomerVpnService -a org.shomer.android.ACTION_START_PROTECTION | tee -a "$REPORT"
-sleep 4
-
+log "6b. Verifying LIVE ShomerVpnService kernel TUN interface (tun0 -> 10.215.173.1)"
 TUN_INFO=$(adb shell ip addr show tun0 2>/dev/null || true)
 log "Live TUN interface state: $TUN_INFO"
 if echo "$TUN_INFO" | grep -q "10.215.173.1"; then
