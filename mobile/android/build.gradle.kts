@@ -31,6 +31,10 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        noCompress += "tflite"
+    }
+
     packaging {
         resources {
             excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
@@ -78,5 +82,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.79")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     testImplementation("junit:junit:4.13.2")
 }

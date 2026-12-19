@@ -44,6 +44,12 @@ class LocalFilteringProxy(
 
     private val running = AtomicBoolean(false)
     private val autoBypassHosts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val ownedNsfwEngine: NsfwVisionEngine? = if (nsfwVisionEngine == null) {
+        NsfwVisionEngine(classifier = PixelHeuristicNsfwClassifier)
+    } else {
+        null
+    }
+    private val effectiveNsfwEngine: NsfwVisionEngine = nsfwVisionEngine ?: ownedNsfwEngine!!
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
@@ -80,6 +86,7 @@ class LocalFilteringProxy(
         workerPool = null
         try { acceptThread?.interrupt() } catch (_: Exception) {}
         acceptThread = null
+        try { ownedNsfwEngine?.close() } catch (_: Exception) {}
     }
 
     private fun acceptLoop(ss: ServerSocket) {
@@ -352,23 +359,24 @@ class LocalFilteringProxy(
             val bodyStream = if (status in 200..399) conn.inputStream else conn.errorStream
             val rawBytes = bodyStream?.use { readBoundedBytes(it, 6 * 1024 * 1024) } ?: ByteArray(0)
 
-            // ADR-0032 Phase 3 (Issue #169): On-device NSFW Vision Guard for non-allowlisted
-            // image/jpeg, image/png, image/webp responses (bounded concurrency, LRU SHA-256 cache,
-            // graceful fallback when optional .tflite weights asset is absent).
+            // ADR-0032 Phase 3 (Issue #169): Active on-device NSFW Vision Guard for non-allowlisted
+            // image/jpeg, image/png, image/webp responses (Path A TFLite MobileNetV2 or Path B
+            // active PixelHeuristicNsfwClassifier, bounded concurrency, LRU SHA-256 cache,
+            // and automatic SAFETY_MUST_ALLOW bypass for dirshu.co.il / gov.il).
             if (status in 200..299 &&
                 rawBytes.isNotEmpty() &&
-                nsfwVisionEngine != null &&
                 NsfwVisionGuard.isInspectableImageContentType(contentType)
             ) {
                 val host = HtmlDomSanitizer.extractHostFromUrl(fullUrl)
                 val refererHdr = reqHeaders.entries.firstOrNull { it.key.equals("referer", true) }?.value
                 val refHost = if (!refererHdr.isNullOrBlank()) HtmlDomSanitizer.extractHostFromUrl(refererHdr) else null
-                val outcome = nsfwVisionEngine.inspectImage(
+                val effectiveAllowlist = cfg.allowedDomains + BlocklistSyncManager.SAFETY_MUST_ALLOW
+                val outcome = effectiveNsfwEngine.inspectImage(
                     host = host,
                     contentType = contentType,
                     imageBytes = rawBytes,
                     tier = nsfwTierProvider(),
-                    allowlistedHosts = cfg.allowedDomains,
+                    allowlistedHosts = effectiveAllowlist,
                     refererHost = refHost,
                 )
                 if (outcome.blocked) {

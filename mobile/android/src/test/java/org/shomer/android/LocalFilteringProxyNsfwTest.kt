@@ -13,6 +13,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.CRC32
+import java.util.zip.Deflater
 
 /**
  * End-to-end loopback JVM verification of [LocalFilteringProxy] + [NsfwVisionEngine] (Issue #169).
@@ -257,6 +259,142 @@ class LocalFilteringProxyNsfwTest {
         } finally {
             proxy.stop()
             visionEngine.close()
+            try { upstream.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun makeEncodedTestPng(width: Int, height: Int, pixelAt: (Int, Int) -> Int): ByteArray {
+        val scanlines = ByteArray(height * (1 + width * 3))
+        var pos = 0
+        for (y in 0 until height) {
+            scanlines[pos++] = 0
+            for (x in 0 until width) {
+                val base = pixelAt(x, y)
+                val r = (((base ushr 16) and 0xFF) + ((x * 7 + y * 13) % 5) - 2).coerceIn(0, 255)
+                val g = (((base ushr 8) and 0xFF) + ((x * 11 + y * 3) % 5) - 2).coerceIn(0, 255)
+                val b = ((base and 0xFF) + ((x * 5 + y * 17) % 5) - 2).coerceIn(0, 255)
+                scanlines[pos++] = r.toByte()
+                scanlines[pos++] = g.toByte()
+                scanlines[pos++] = b.toByte()
+            }
+        }
+        val deflater = Deflater(Deflater.BEST_SPEED)
+        deflater.setInput(scanlines)
+        deflater.finish()
+        val idatOut = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n > 0) idatOut.write(buf, 0, n)
+        }
+        deflater.end()
+
+        fun be32(v: Int) = byteArrayOf(
+            ((v ushr 24) and 0xFF).toByte(),
+            ((v ushr 16) and 0xFF).toByte(),
+            ((v ushr 8) and 0xFF).toByte(),
+            (v and 0xFF).toByte(),
+        )
+        fun writeChunk(out: ByteArrayOutputStream, type: String, data: ByteArray) {
+            val t = type.toByteArray(Charsets.US_ASCII)
+            val crc = CRC32().apply { update(t); update(data) }.value.toInt()
+            out.write(be32(data.size))
+            out.write(t)
+            out.write(data)
+            out.write(be32(crc))
+        }
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        val ihdr = ByteArray(13).apply {
+            System.arraycopy(be32(width), 0, this, 0, 4)
+            System.arraycopy(be32(height), 0, this, 4, 4)
+            this[8] = 8
+            this[9] = 2
+        }
+        writeChunk(out, "IHDR", ihdr)
+        writeChunk(out, "IDAT", idatOut.toByteArray())
+        if (out.size() + 12 < NsfwVisionGuard.MIN_INSPECT_BYTES) {
+            val padLen = NsfwVisionGuard.MIN_INSPECT_BYTES - out.size() + 64
+            writeChunk(out, "tEXt", ("Comment\u0000" + "x".repeat(padLen)).toByteArray(Charsets.ISO_8859_1))
+        }
+        writeChunk(out, "IEND", ByteArray(0))
+        return out.toByteArray()
+    }
+
+    @Test
+    fun proxyDefaultActiveVisionEngineBlocksHighSkinPassesSafeAndBypassesSafetyMustAllowDomains() {
+        val skinColor = (0xFF shl 24) or (224 shl 16) or (168 shl 8) or 132
+        val darkBg = (0xFF shl 24) or (28 shl 16) or (36 shl 8) or 52
+        val skyBlue = (0xFF shl 24) or (70 shl 16) or (145 shl 8) or 225
+        val grassGreen = (0xFF shl 24) or (62 shl 16) or (150 shl 8) or 74
+
+        val highSkinPng = makeEncodedTestPng(256, 256) { x, y ->
+            if (x in 20..236 && y in 20..236) skinColor else darkBg
+        }
+        val safeLandscapePng = makeEncodedTestPng(256, 256) { _, y ->
+            if (y < 128) skyBlue else grassGreen
+        }
+        val corruptJpeg = ByteArray(5_000) { 0x55 }.also {
+            it[0] = 0xFF.toByte(); it[1] = 0xD8.toByte()
+        }
+
+        val upstream = startMockUpstream(
+            mapOf(
+                "/highskin.png" to MockResponse("image/png", highSkinPng),
+                "/landscape.png" to MockResponse("image/png", safeLandscapePng),
+                "/corrupt.jpg" to MockResponse("image/jpeg", corruptJpeg),
+            ),
+        )
+        val blockedEvents = AtomicInteger(0)
+        // Note: nsfwVisionEngine is intentionally omitted (null) -> uses active default PixelHeuristicNsfwClassifier!
+        // Note: allowedDomains is empty -> SAFETY_MUST_ALLOW (dirshu.co.il, gov.il) MUST still bypass!
+        val proxy = LocalFilteringProxy(
+            caManager = LocalCaManager(tempFolder.newFolder("ca3")),
+            configProvider = {
+                HtmlDomSanitizer.Config(
+                    blockImages = false,
+                    blockVideos = false,
+                    blockAds = false,
+                    allowedDomains = emptySet(),
+                )
+            },
+            isCaTrustedProvider = { false },
+            isHebrewProvider = { true },
+            onBlockedEvent = { blockedEvents.incrementAndGet() },
+            nsfwTierProvider = { NsfwVisionGuard.ProtectionTier.STRICT_OR_KOSHER },
+            proxyPort = 0,
+        )
+
+        try {
+            assertTrue(proxy.start())
+            val upBase = "http://127.0.0.1:${upstream.localPort}"
+
+            // 1. High-skin PNG blocked by active default classifier
+            val r1 = sendProxyGet(proxy.boundPort, "$upBase/highskin.png")
+            assertTrue(r1.contentType.startsWith("image/svg+xml"))
+            assertEquals(NsfwVisionGuard.BLOCKED_IMAGE_PLACEHOLDER_SVG, String(r1.body, StandardCharsets.UTF_8))
+            assertEquals(1, blockedEvents.get())
+
+            // 2. Safe landscape PNG passed through intact
+            val r2 = sendProxyGet(proxy.boundPort, "$upBase/landscape.png")
+            assertEquals("image/png", r2.contentType)
+            assertArrayEquals(safeLandscapePng, r2.body)
+
+            // 3. SAFETY_MUST_ALLOW referer (gov.il & dirshu.co.il) bypasses even with empty allowedDomains
+            val r3 = sendProxyGet(proxy.boundPort, "$upBase/highskin.png", referer = "https://www.gov.il/he/pages/home")
+            assertEquals("image/png", r3.contentType)
+            assertArrayEquals(highSkinPng, r3.body)
+
+            val r4 = sendProxyGet(proxy.boundPort, "$upBase/highskin.png", referer = "https://www.dirshu.co.il/torah")
+            assertEquals("image/png", r4.contentType)
+            assertArrayEquals(highSkinPng, r4.body)
+
+            // 4. Corrupt JPEG fails open gracefully (no crash, original bytes returned)
+            val r5 = sendProxyGet(proxy.boundPort, "$upBase/corrupt.jpg")
+            assertEquals("image/jpeg", r5.contentType)
+            assertArrayEquals(corruptJpeg, r5.body)
+        } finally {
+            proxy.stop()
             try { upstream.close() } catch (_: Exception) {}
         }
     }
