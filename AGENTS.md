@@ -19,3 +19,6 @@
    - Every change must pass `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build` with 0 errors.
 5. **Communication Language Policy (Mandatory):**
    - ALWAYS respond to the user in **Hebrew only** (`עברית בלבד`), even when the user writes in English. Keep code identifiers, file paths, and technical terms accurate, while all explanations and responses are strictly in Hebrew.
+6. **Git PR & Branch Governance (Mandatory):**
+   - **NEVER merge any PR into `main` without explicit user approval first.** Always open a PR, verify CI is green, present the PR link and summary to the user, and wait for their approval before merging.
+   - **NEVER delete branches** (`--delete-branch` is forbidden). Every feature/fix/docs branch must remain preserved on GitHub so the full development history stays visible.
