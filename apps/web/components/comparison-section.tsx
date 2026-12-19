@@ -91,7 +91,7 @@ export function ComparisonSection() {
     >
       <div className="mx-auto max-w-[1240px] px-5 sm:px-8">
         <motion.div
-          initial={false}
+          initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.55, ease: EASE_OUT }}
@@ -133,7 +133,7 @@ export function ComparisonSection() {
         </motion.div>
 
         <motion.div
-          initial={false}
+          initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.15 }}
           transition={{ duration: 0.55, delay: 0.06, ease: EASE_OUT }}
@@ -189,7 +189,7 @@ export function ComparisonSection() {
             {ROWS.map((row, idx) => (
               <motion.div
                 key={row.id}
-                initial={false}
+                initial={{ opacity: 0, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
                 transition={{

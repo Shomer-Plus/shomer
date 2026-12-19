@@ -3,7 +3,8 @@ import { Navbar } from "@/components/navbar";
 import { HeroSection } from "@/components/hero-section";
 import { Footer } from "@/components/footer";
 
-// Code-split below-the-fold sections while keeping immediate visible SSR paint (zero contentVisibility blanks).
+// Code-split below-the-fold sections so above-the-fold Hero paints and hydrates immediately
+// while preserving the exact same visual layout and SSR HTML.
 const EditorialShowcase = dynamic(() =>
   import("@/components/editorial-showcase").then((m) => m.EditorialShowcase)
 );
@@ -32,13 +33,27 @@ export default function HomePage() {
       <Navbar />
       <main className="flex-1">
         <HeroSection />
-        <EditorialShowcase />
-        <ScenariosShowcase />
-        <ComparisonSection />
-        <PlatformsStrip />
-        <LockWorkflowSection />
-        <PricingTransparency />
-        <OpenSourceBand />
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 640px" }}>
+          <EditorialShowcase />
+        </div>
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 640px" }}>
+          <ScenariosShowcase />
+        </div>
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 640px" }}>
+          <ComparisonSection />
+        </div>
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 520px" }}>
+          <PlatformsStrip />
+        </div>
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 520px" }}>
+          <LockWorkflowSection />
+        </div>
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 480px" }}>
+          <PricingTransparency />
+        </div>
+        <div style={{ contentVisibility: "auto", containIntrinsicSize: "1px 360px" }}>
+          <OpenSourceBand />
+        </div>
       </main>
       <Footer />
     </div>

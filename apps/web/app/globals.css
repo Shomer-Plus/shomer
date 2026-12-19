@@ -166,11 +166,11 @@ h1, h2, h3, h4 {
 }
 
 .t3-grid-bg {
-  background: radial-gradient(
-    72% 55% at 50% 0%,
-    color-mix(in srgb, var(--brand) 6%, transparent) 0%,
-    transparent 75%
-  );
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(80% 60% at 50% 35%, #000 40%, transparent 100%);
 }
 
 .t3-tile {
@@ -316,22 +316,4 @@ html.light .astra-ambient-hero {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-
-/* Impeccable craft-floor: themed browser surfaces & balanced headings */
-::selection {
-  background-color: color-mix(in srgb, var(--brand) 22%, transparent);
-  color: var(--fg);
-}
-
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
-
-a:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
 }
