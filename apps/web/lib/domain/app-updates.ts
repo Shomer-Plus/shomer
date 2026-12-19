@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 43,
-  minRequiredVersionCode: 42,
-  latestVersionName: "0.0.0.5",
+  latestVersionCode: 44,
+  minRequiredVersionCode: 43,
+  latestVersionName: "0.0.0.1",
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-standard.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.1/shomer-standard.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.1/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.1/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.5: אשף הפעלה מודרך שלב-אחר-שלב, רשימה לבנה עם מדיה מלאה (כמו dirshu.co.il) וחסימת מודעות, התראה קבועה מעוצבת, סנכרון פרוגרסיבי כל 15 דקות וחסימת חנויות אפליקציות אוניברסלית.",
+    "גרסה 0.0.0.1 (בסיס Git Flow רשמי): מאגר 1M+ דומיינים מ-HaGeZi + OISD, הגנת CNAME Uncloaking ו-DNS Rebinding, חסימת QUIC/DoT ודפדפני VPN עוקפים, מנוע NSFW מקומי ואשף התקנה מודרך.",
   releaseNotesEn:
-    "v0.0.0.5: Auto-advancing Guided Setup Wizard, full-media allowlist (except ads), sleek persistent notification, 15-min progressive background sync, and universal OEM App Store blocking.",
+    "v0.0.0.1 (Official Git Flow baseline): 1M+ HaGeZi + OISD blocklist compiler, CNAME Uncloaking & DNS Rebinding shield, QUIC/DoT & bypass-VPN firewall, on-device NSFW policy, and guided setup wizard.",
 };
 
 export function evaluateClientUpdate(
