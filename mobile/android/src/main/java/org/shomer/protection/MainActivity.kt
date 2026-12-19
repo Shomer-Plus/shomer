@@ -45,6 +45,7 @@ import org.shomer.android.ChannelGuardService
 import org.shomer.android.DeviceOwnerHardening
 import org.shomer.android.ShomerAdminReceiver
 import org.shomer.android.LocalCaManager
+import org.shomer.android.ProminentDisclosurePolicy
 import org.shomer.android.ShomerVpnService
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -293,7 +294,52 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun runWithProminentDisclosure(
+        permission: ProminentDisclosurePolicy.SensitivePermission,
+        onProceed: () -> Unit,
+    ) {
+        val gate = ProminentDisclosurePolicy.ConsentGate(prefs.disclosureConsentStore())
+        gate.request(
+            permission = permission,
+            onShowDisclosure = { spec, onAccept, onDecline ->
+                val title = if (isHe) spec.titleHe else spec.titleEn
+                val message = ProminentDisclosurePolicy.formatMessage(spec, isHebrew = isHe)
+                val acceptLabel = if (isHe) {
+                    ProminentDisclosurePolicy.ACCEPT_LABEL_HE
+                } else {
+                    ProminentDisclosurePolicy.ACCEPT_LABEL_EN
+                }
+                val declineLabel = if (isHe) {
+                    ProminentDisclosurePolicy.DECLINE_LABEL_HE
+                } else {
+                    ProminentDisclosurePolicy.DECLINE_LABEL_EN
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(message)
+                    .setCancelable(true)
+                    .setPositiveButton(acceptLabel) { dialog, _ ->
+                        dialog.dismiss()
+                        onAccept()
+                    }
+                    .setNegativeButton(declineLabel) { dialog, _ ->
+                        dialog.dismiss()
+                        onDecline()
+                    }
+                    .setOnCancelListener { onDecline() }
+                    .show()
+            },
+            onProceed = onProceed,
+        )
+    }
+
     private fun requestAndStartLocalDnsVpn() {
+        runWithProminentDisclosure(ProminentDisclosurePolicy.SensitivePermission.VPN_SERVICE) {
+            launchSystemVpnPrepareOrStart()
+        }
+    }
+
+    private fun launchSystemVpnPrepareOrStart() {
         val prepareIntent = VpnService.prepare(this)
         if (prepareIntent != null) {
             try {
@@ -1462,6 +1508,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAccessibilitySettings() {
+        runWithProminentDisclosure(ProminentDisclosurePolicy.SensitivePermission.ACCESSIBILITY_SERVICE) {
+            launchAccessibilitySettingsIntent()
+        }
+    }
+
+    private fun launchAccessibilitySettingsIntent() {
         Toast.makeText(
             this,
             t("הפעל את שומר+ ברשימת שירותי הנגישות", "Enable Shomer+ under Accessibility Services"),
