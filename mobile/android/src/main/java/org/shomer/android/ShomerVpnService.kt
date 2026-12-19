@@ -584,6 +584,12 @@ class ShomerVpnService : VpnService() {
         tunOut: FileOutputStream,
         sessionId: Long,
     ) {
+        // ADR-0032 Slice 4: Drop QUIC (UDP 443) and DoT/DoQ (TCP/UDP 853) bypass packets immediately
+        if (AntiBypassPacketInspector.inspectIpPacket(packet, length) != AntiBypassPacketInspector.PacketAction.ALLOW) {
+            pendingBlockedDelta.incrementAndGet()
+            return
+        }
+
         val req = DnsPacketProcessor.parseUdpDnsRequest(packet, length) ?: return
 
         // Drop sinkholed public DNS bypass attempts (only answer queries aimed at our virtual DNS IPs)
