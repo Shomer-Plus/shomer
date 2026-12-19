@@ -6,8 +6,6 @@ import { motion } from "framer-motion";
 import { Cpu, HeartHandshake, Layers } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 
-const EASE_OUT = [0.22, 1, 0.36, 1] as const;
-
 export function EditorialShowcase() {
   const { locale } = useLocale();
   const isHe = locale === "he";
@@ -61,21 +59,9 @@ export function EditorialShowcase() {
       className="py-20 sm:py-24"
     >
       <div className="mx-auto max-w-[1240px] px-5 sm:px-8">
-        {/* Section Eyebrow & Editorial Intro */}
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55, ease: EASE_OUT }}
-          className="mb-12 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end"
-        >
+        {/* Editorial Intro — zero eyebrow kicker (Impeccable craft-floor) */}
+        <div className="mb-12 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
           <div className="max-w-[640px]">
-            <span
-              style={{ color: "var(--brand)" }}
-              className="font-mono text-[12px] font-medium tracking-widest uppercase"
-            >
-              {isHe ? "פשוט, מהיר, שקט" : "QUIET BY DESIGN"}
-            </span>
             <h2
               style={{
                 fontSize: "clamp(28px, 3.6vw, 44px)",
@@ -83,7 +69,7 @@ export function EditorialShowcase() {
                 letterSpacing: "-0.03em",
                 color: "var(--fg)",
               }}
-              className="mt-2 font-semibold"
+              className="font-semibold"
             >
               {isHe
                 ? "הגנה שקטה. אינטרנט שתמיד עובד."
@@ -99,16 +85,13 @@ export function EditorialShowcase() {
               ? "עובד בשקט ברקע, שומר על חיבור מהיר ויציב, ותמיד משאיר את השליטה בידיים שלכם."
               : "Runs silently in the background, keeps your connection fast and reliable, and always keeps you in control."}
           </p>
-        </motion.div>
+        </div>
 
         {/* Asymmetric Editorial Visual Bento Grid */}
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Primary Editorial Card — Family Calm */}
           <motion.article
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.6, ease: EASE_OUT }}
+            initial={false}
             className="astra-surface group relative overflow-hidden lg:col-span-7"
           >
             <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[16/11] lg:h-full lg:min-h-[440px]">
@@ -167,10 +150,7 @@ export function EditorialShowcase() {
 
           {/* Secondary Optical Engineering Card — DNS Optics */}
           <motion.article
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.6, delay: 0.08, ease: EASE_OUT }}
+            initial={false}
             className="astra-surface group relative overflow-hidden lg:col-span-5"
           >
             <div className="relative aspect-[4/3] w-full overflow-hidden lg:h-full lg:min-h-[440px]">
@@ -232,50 +212,39 @@ export function EditorialShowcase() {
           </motion.article>
         </div>
 
-        {/* Bottom 3-Column Architectural Metric Bar */}
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
-          {metrics.map((item, idx) => {
+        {/* Unified Swiss-Style Architectural Trust Rail (zero repetitive metric card boxes) */}
+        <div
+          style={{
+            borderTop: "1px solid var(--border)",
+            borderBottom: "1px solid var(--border)",
+          }}
+          className="mt-10 grid divide-y divide-[var(--border)] md:grid-cols-3 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse"
+        >
+          {metrics.map((item) => {
             const Icon = item.icon;
             return (
-              <motion.div
+              <div
                 key={item.label}
-                initial={{ opacity: 0, y: 14 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{
-                  duration: 0.5,
-                  delay: 0.06 * idx,
-                  ease: EASE_OUT,
-                }}
-                className="astra-surface flex flex-col justify-between p-6 sm:p-7"
+                className="flex flex-col justify-between gap-3 py-6 md:px-7 md:first:ps-0 md:last:pe-0"
               >
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-baseline justify-between gap-3">
                   <span
                     dir="ltr"
                     style={{
                       color: "var(--fg)",
                       letterSpacing: "-0.03em",
                     }}
-                    className="font-display text-[30px] leading-none font-semibold tabular-nums sm:text-[34px]"
+                    className="font-display text-[28px] leading-none font-semibold tabular-nums sm:text-[32px]"
                   >
                     {item.value}
                   </span>
-                  <span
-                    style={{
-                      backgroundColor: "var(--brand-soft)",
-                      color: "var(--brand)",
-                      borderColor: "color-mix(in srgb, var(--brand) 20%, transparent)",
-                    }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
-                  >
-                    <Icon className="h-4 w-4" />
-                  </span>
+                  <Icon
+                    aria-hidden="true"
+                    style={{ color: "var(--brand)" }}
+                    className="h-4 w-4 shrink-0"
+                  />
                 </div>
-
-                <div
-                  style={{ borderTop: "1px solid var(--border)" }}
-                  className="mt-4 pt-4"
-                >
+                <div>
                   <div
                     style={{ color: "var(--fg)" }}
                     className="text-[14.5px] font-semibold tracking-[-0.01em]"
@@ -284,12 +253,12 @@ export function EditorialShowcase() {
                   </div>
                   <p
                     style={{ color: "var(--fg-muted)" }}
-                    className="mt-1.5 text-[13.5px] leading-relaxed"
+                    className="mt-1 text-[13.5px] leading-relaxed"
                   >
                     {item.detail}
                   </p>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>

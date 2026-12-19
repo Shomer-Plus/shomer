@@ -91,7 +91,7 @@ export function OpenSourceBand() {
 
       <div className="relative z-10 mx-auto max-w-[1240px] px-5 sm:px-8">
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={false}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.55, ease: EASE_OUT }}
@@ -130,7 +130,7 @@ export function OpenSourceBand() {
         <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
           {/* Step-by-step Quick Setup Preview */}
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.55, ease: EASE_OUT }}
@@ -194,7 +194,7 @@ export function OpenSourceBand() {
 
           {/* Closing Value & Dual CTA Card */}
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT }}
