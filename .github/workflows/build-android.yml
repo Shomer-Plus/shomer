@@ -3,9 +3,12 @@ name: Build Shomer Android APK
 on:
   push:
     branches: [main]
-    paths:
-      - "mobile/android/**"
+    tags:
+      - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -27,14 +30,31 @@ jobs:
             echo "$SHOMER_KEYSTORE_B64" | base64 -d > /tmp/shomer-release.jks
             echo "SHOMER_KEYSTORE_PATH=/tmp/shomer-release.jks" >> "$GITHUB_ENV"
           fi
-      - name: Run Android DNS Packet Unit Tests & Build Signed APKs
+      - name: Run Android Unit Tests & Build Signed APKs
         working-directory: mobile/android
         env:
           SHOMER_KEYSTORE_PASSWORD: ${{ secrets.SHOMER_KEYSTORE_PASSWORD }}
           SHOMER_KEY_ALIAS: ${{ secrets.SHOMER_KEY_ALIAS }}
           SHOMER_KEY_PASSWORD: ${{ secrets.SHOMER_KEY_PASSWORD }}
-        run: gradle testStandardReleaseUnitTest assembleStandardRelease assembleEnterpriseRelease
+        run: gradle testEnterpriseDebugUnitTest testStandardReleaseUnitTest assembleStandardRelease assembleEnterpriseRelease
       - uses: actions/upload-artifact@v4
         with:
           name: Shomer-Android-APK
           path: mobile/android/build/outputs/apk/**/*.apk
+      - name: Attach Signed APKs to GitHub Release (Tag Push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ENT_APK=$(find mobile/android/build/outputs/apk/enterprise/release -name "*.apk" | head -n 1)
+          STD_APK=$(find mobile/android/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
+          test -f "$ENT_APK"
+          test -f "$STD_APK"
+          cp "$ENT_APK" /tmp/shomer-release.apk
+          cp "$STD_APK" /tmp/shomer-standard.apk
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --title "Shomer+ $TAG_NAME" --generate-notes
+          fi
+          gh release upload "$TAG_NAME" /tmp/shomer-release.apk /tmp/shomer-standard.apk --clobber

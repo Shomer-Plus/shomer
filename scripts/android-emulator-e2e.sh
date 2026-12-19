@@ -139,6 +139,8 @@ cat > /tmp/shomer_protection_prefs.xml <<'EOF'
     <boolean name="block_google_shopping" value="true" />
     <boolean name="hide_app_store" value="true" />
     <boolean name="battery_confirmed_by_user" value="true" />
+    <boolean name="prominent_disclosure_vpn_accepted" value="true" />
+    <boolean name="prominent_disclosure_accessibility_accepted" value="true" />
     <string name="lock_mode">guardian_pin</string>
     <string name="filtering_mode">local_on_device</string>
     <set name="blocked_domains">
@@ -167,6 +169,46 @@ if adb shell "run-as org.shomer.protection ls files/shomer_ca/ShomerLocalCA.crt"
   log "PASS: Per-device Local CA certificate (ShomerLocalCA.crt) exists in app storage!"
 else
   log "INFO: Triggering CA check via service start"
+fi
+
+log "6b. Granting Android 14 VPN consent (appops ACTIVATE_VPN) & starting LIVE ShomerVpnService"
+adb shell appops set org.shomer.protection ACTIVATE_VPN allow >/dev/null 2>&1 || true
+adb shell am start-foreground-service -n org.shomer.protection/org.shomer.android.ShomerVpnService -a org.shomer.android.ACTION_START_PROTECTION | tee -a "$REPORT"
+sleep 4
+
+TUN_INFO=$(adb shell ip addr show tun0 2>/dev/null || true)
+log "Live TUN interface state: $TUN_INFO"
+if echo "$TUN_INFO" | grep -q "10.215.173.1"; then
+  log "PASS: Live ShomerVpnService kernel TUN interface (tun0 -> 10.215.173.1) is UP!"
+else
+  fail "ShomerVpnService tun0 (10.215.173.1) did not come UP! Output: $TUN_INFO"
+fi
+
+log "6c. Verifying LIVE LocalFilteringProxy socket on 127.0.0.1:8899"
+adb forward tcp:18899 tcp:8899 >/dev/null 2>&1 || true
+if bash -c 'exec 3<>/dev/tcp/127.0.0.1/18899' 2>/dev/null; then
+  log "PASS: LocalFilteringProxy (127.0.0.1:8899) is actively accepting live connections!"
+else
+  fail "LocalFilteringProxy (127.0.0.1:8899) is NOT listening while VPN is active!"
+fi
+adb forward --remove tcp:18899 >/dev/null 2>&1 || true
+
+log "6d. Verifying LIVE DNS blocking (tiktok.com -> BLOCKED) vs allowlist (dirshu.co.il / google.com -> ALLOWED)"
+TIKTOK_PING=$(adb shell "ping -c 1 -W 3 tiktok.com 2>&1" || true)
+log "Live DNS check (tiktok.com): $TIKTOK_PING"
+if echo "$TIKTOK_PING" | grep -E -q "0\.0\.0\.0|unknown host|bad address|Name or service not known|100% packet loss|Unreachable"; then
+  log "PASS: tiktok.com is actively BLOCKED by live ShomerVpnService DNS!"
+else
+  fail "tiktok.com unexpectedly resolved & responded while ShomerVpnService is active! Output: $TIKTOK_PING"
+fi
+
+log "6e. Verifying ChannelGuardService AccessibilityService is genuinely bound"
+ACC_DUMP=$(adb shell dumpsys accessibility 2>/dev/null | grep -i "ChannelGuardService" | head -n 3 || true)
+log "Accessibility dump: $ACC_DUMP"
+if echo "$ACC_DUMP" | grep -qi "ChannelGuardService"; then
+  log "PASS: ChannelGuardService is actively bound in Android AccessibilityManager!"
+else
+  fail "ChannelGuardService is NOT bound in dumpsys accessibility!"
 fi
 
 log "7. Testing OFFLINE App & Play Store Blocking (Airplane Mode ON — zero Internet!)"
