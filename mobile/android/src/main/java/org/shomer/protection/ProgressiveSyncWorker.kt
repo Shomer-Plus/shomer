@@ -42,6 +42,10 @@ class ProgressiveSyncWorker(
             val synced = ShomerApiClient.fetchPolicy(prefs.serverUrl, prefs.deviceToken)
             prefs.savePolicySync(synced)
 
+            DeviceOwnerHardening.applyHardening(
+                context = applicationContext,
+                lockFactoryReset = prefs.lockMode != "unlocked",
+            )
             DeviceOwnerHardening.applyAppPolicy(
                 context = applicationContext,
                 level = synced.policy.level,
