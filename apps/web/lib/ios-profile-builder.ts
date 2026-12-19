@@ -24,6 +24,10 @@ export interface MobileProfileOptions {
   guardianPin: string;
   customBlocklist?: string[];
   customAllowlist?: string[];
+  dohToken?: string;
+  dohServerUrl?: string;
+  dohOrigin?: string;
+  supervisedMode?: boolean;
 }
 
 export type IosProfileOptions = MobileProfileOptions;
@@ -54,6 +58,28 @@ function escapeXml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
+}
+
+const DEFAULT_SHOMER_DOH_ORIGIN = "https://shomer-plus.onrender.com";
+const FALLBACK_CLOUDFLARE_FAMILY_DOH = "https://family.cloudflare-dns.com/dns-query";
+
+function resolveIosDohServerUrl(opts: MobileProfileOptions): string {
+  const explicit = opts.dohServerUrl?.trim();
+  if (explicit && explicit.startsWith("https://")) {
+    return explicit;
+  }
+  const token = opts.dohToken?.trim();
+  if (token) {
+    const rawOrigin =
+      opts.dohOrigin?.trim() ||
+      (typeof process !== "undefined" ? process.env?.NEXT_PUBLIC_APP_URL?.trim() : undefined) ||
+      "";
+    const origin = rawOrigin.startsWith("https://")
+      ? rawOrigin.replace(/\/+$/, "")
+      : DEFAULT_SHOMER_DOH_ORIGIN;
+    return `${origin}/api/doh/${encodeURIComponent(token)}`;
+  }
+  return FALLBACK_CLOUDFLARE_FAMILY_DOH;
 }
 
 export function generateIosMobileConfig(opts: MobileProfileOptions): string {
@@ -128,6 +154,11 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
 
   const trimmedPin = opts.guardianPin.trim();
   const hasRemovalPassword = opts.lockProfileRemoval && trimmedPin.length >= 4;
+  const prohibitDisablement = Boolean(opts.supervisedMode || hasRemovalPassword);
+  const dohServerUrl = resolveIosDohServerUrl(opts);
+  const prohibitDisablementXml = prohibitDisablement
+    ? "\n        <key>ProhibitDisablement</key>\n        <true/>"
+    : "";
   const removalPasswordBlock = hasRemovalPassword
     ? `    <dict>
       <key>PayloadDisplayName</key>
@@ -157,7 +188,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
         <key>DNSProtocol</key>
         <string>HTTPS</string>
         <key>ServerURL</key>
-        <string>https://family.cloudflare-dns.com/dns-query</string>
+        <string>${escapeXml(dohServerUrl)}</string>${prohibitDisablementXml}
       </dict>
       <key>PayloadDescription</key>
       <string>Shomer Encrypted On-Device Family DNS</string>

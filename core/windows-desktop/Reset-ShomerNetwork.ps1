@@ -44,10 +44,11 @@ try {
     if (-not $Silent) { Write-Host "[OK] Reset DNS to automatic (DHCP) on all network adapters." -ForegroundColor Green }
 } catch {}
 
-# 3. Remove all Shomer-* Windows Firewall rules
+# 3. Remove all Shomer-* Windows Firewall rules (including Shomer-Block-DoT-853 TCP/UDP 853)
 try {
     Get-NetFirewallRule -DisplayName "Shomer-*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-    if (-not $Silent) { Write-Host "[OK] Removed all Shomer-* Windows Firewall rules." -ForegroundColor Green }
+    Remove-NetFirewallRule -DisplayName "Shomer-Block-DoT-853*" -ErrorAction SilentlyContinue
+    if (-not $Silent) { Write-Host "[OK] Removed all Shomer-* Windows Firewall rules (including DoT/DoQ 853)." -ForegroundColor Green }
 } catch {}
 
 # 4. Remove all 5 HKLM browser DoH Group Policy values (Chrome, Edge, Brave, Firefox)

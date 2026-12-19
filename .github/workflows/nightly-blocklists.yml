@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compile-and-verify-blocklists:
-    name: Compile & Verify HaGeZi + OISD Packs
+    name: Compile, Verify & Publish HaGeZi + OISD Packs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,3 +31,17 @@ jobs:
           name: shomer-blocklists-compiled
           path: dist/blocklists/*
           retention-days: 14
+
+      - name: Publish Dedicated blocklists-latest Data Release (Separate from App Versions)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view blocklists-latest >/dev/null 2>&1; then
+            gh release upload blocklists-latest dist/blocklists/* --clobber
+          else
+            gh release create blocklists-latest dist/blocklists/* \
+              --title "Shomer+ Nightly Blocklists (HaGeZi + OISD)" \
+              --notes "Automated nightly compiled open-source DNS blocklist packs (1M+ domains, SHA-256 verified, $0 CDN). Separate from app version tags." \
+              --prerelease
+          fi

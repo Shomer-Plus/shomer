@@ -11,8 +11,8 @@ android {
         applicationId = "org.shomer.protection"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.0.0.5"
+        versionCode = 44
+        versionName = "0.0.0.1"
     }
 
     flavorDimensions += "distribution"

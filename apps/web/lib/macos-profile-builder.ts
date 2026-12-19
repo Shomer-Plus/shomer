@@ -10,6 +10,10 @@ export interface MacOsProfileOptions {
   customAllowlist?: string[];
   lockProfileRemoval?: boolean;
   guardianPin?: string;
+  dohToken?: string;
+  dohServerUrl?: string;
+  dohOrigin?: string;
+  supervisedMode?: boolean;
 }
 
 function escapeXml(str: string): string {
@@ -114,6 +118,38 @@ const KOSHER_EXTRA_URLS = [
   ...STRICT_DISTRACTION_URLS,
 ];
 
+const DEFAULT_SHOMER_DOH_ORIGIN = "https://shomer-plus.onrender.com";
+
+function resolveMacOsDohServerUrl(
+  opts: MacOsProfileOptions,
+  isBasic: boolean
+): { serverUrl: string; isCustomDoh: boolean } {
+  const explicit = opts.dohServerUrl?.trim();
+  if (explicit && explicit.startsWith("https://")) {
+    return { serverUrl: explicit, isCustomDoh: true };
+  }
+  const token = opts.dohToken?.trim();
+  if (token) {
+    const rawOrigin =
+      opts.dohOrigin?.trim() ||
+      (typeof process !== "undefined" ? process.env?.NEXT_PUBLIC_APP_URL?.trim() : undefined) ||
+      "";
+    const origin = rawOrigin.startsWith("https://")
+      ? rawOrigin.replace(/\/+$/, "")
+      : DEFAULT_SHOMER_DOH_ORIGIN;
+    return {
+      serverUrl: `${origin}/api/doh/${encodeURIComponent(token)}`,
+      isCustomDoh: true,
+    };
+  }
+  return {
+    serverUrl: isBasic
+      ? "https://security.cloudflare-dns.com/dns-query"
+      : "https://family.cloudflare-dns.com/dns-query",
+    isCustomDoh: false,
+  };
+}
+
 export function generateMacOsMobileConfig(opts: MacOsProfileOptions): string {
   const seedBase = opts.deviceId?.trim() || opts.deviceName?.trim() || opts.level;
   const profileUuid = deterministicUuid(`shomer:macos:profile:${seedBase}`);
@@ -122,9 +158,10 @@ export function generateMacOsMobileConfig(opts: MacOsProfileOptions): string {
   const removalUuid = deterministicUuid(`shomer:macos:removal:${seedBase}`);
 
   const isBasic = opts.level === "basic";
-  const dohServerUrl = isBasic
-    ? "https://security.cloudflare-dns.com/dns-query"
-    : "https://family.cloudflare-dns.com/dns-query";
+  const { serverUrl: dohServerUrl, isCustomDoh } = resolveMacOsDohServerUrl(
+    opts,
+    isBasic
+  );
   const serverAddresses = isBasic
     ? ["1.1.1.2", "1.0.0.2"]
     : ["1.1.1.3", "1.0.0.3"];
@@ -179,6 +216,10 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
   const trimmedPin = (opts.guardianPin ?? "").trim();
   const hasRemovalPassword =
     (opts.lockProfileRemoval ?? true) && trimmedPin.length >= 4;
+  const prohibitDisablement = Boolean(opts.supervisedMode || hasRemovalPassword);
+  const prohibitDisablementXml = prohibitDisablement
+    ? "\n        <key>ProhibitDisablement</key>\n        <true/>"
+    : "";
 
   const removalPasswordBlock = hasRemovalPassword
     ? `
@@ -202,9 +243,11 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
     ? `Shomer — ${opts.deviceName.trim()} (macOS)`
     : "Shomer — macOS Protection";
 
-  const serverAddressesXml = serverAddresses
-    .map((ip) => `          <string>${ip}</string>`)
-    .join("\n");
+  const serverAddressesBlock = isCustomDoh
+    ? ""
+    : `\n        <key>ServerAddresses</key>\n        <array>\n${serverAddresses
+        .map((ip) => `          <string>${ip}</string>`)
+        .join("\n")}\n        </array>`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -216,13 +259,9 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
       <key>DNSSettings</key>
       <dict>
         <key>DNSProtocol</key>
-        <string>HTTPS</string>
-        <key>ServerAddresses</key>
-        <array>
-${serverAddressesXml}
-        </array>
+        <string>HTTPS</string>${serverAddressesBlock}
         <key>ServerURL</key>
-        <string>${dohServerUrl}</string>
+        <string>${escapeXml(dohServerUrl)}</string>${prohibitDisablementXml}
       </dict>
       <key>PayloadDescription</key>
       <string>Shomer Encrypted DNS-over-HTTPS Protection for macOS</string>

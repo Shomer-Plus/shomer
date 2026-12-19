@@ -523,6 +523,23 @@ export function createPostgresHouseholdService(pool: Pool): HouseholdService {
       };
     },
 
+    async getPolicyByDeviceId(deviceId) {
+      await ready();
+      const res = await pool.query<DeviceRow>(
+        `SELECT id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at
+         FROM devices
+         WHERE id = $1`,
+        [deviceId]
+      );
+      if (!res.rows[0]) return null;
+      const pub = toPublicDevice(rowToFamilyDevice(res.rows[0]));
+      return {
+        deviceId: pub.id,
+        policyVersion: pub.policyVersion,
+        policy: pub.policy,
+      };
+    },
+
     async updatePolicyByDeviceToken(deviceToken, rawPatch) {
       await ready();
       const tokenHash = sha256(deviceToken);

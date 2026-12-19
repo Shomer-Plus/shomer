@@ -23,4 +23,16 @@ class BypassAppFirewallCatalogTest {
         assertFalse(BypassAppFirewallCatalog.isHighRiskBypassApp("com.waze"))
         assertFalse(BypassAppFirewallCatalog.isHighRiskBypassApp(""))
     }
+
+    @Test
+    fun appGuardMatcherBlocksBypassBrowsersAndVpnsInKosherStrictAndFamilyModes() {
+        val kosher = AppGuardMatcher.defaultOfflineBlockedPackages("kosher", hideAppStore = true)
+        val family = AppGuardMatcher.defaultOfflineBlockedPackages("family", hideAppStore = false)
+        assertTrue(kosher.contains("com.opera.browser"))
+        assertTrue(kosher.contains("com.psiphon3"))
+        assertTrue(family.contains("org.torproject.torbrowser"))
+        assertTrue(family.contains("ch.protonvpn.android"))
+        assertFalse(kosher.contains("com.whatsapp"))
+        assertFalse(family.contains("com.android.chrome"))
+    }
 }

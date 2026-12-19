@@ -154,6 +154,38 @@ describe("macOS .mobileconfig builder", () => {
     expect(permitBlock).toContain("<string>https://bad-site.com</string>");
     expect(permitBlock).toContain("<string>https://trusted.edu</string>");
   });
+
+  it("routes macOS DNSSettings.ServerURL to per-family /api/doh/<token>, omits Cloudflare ServerAddresses, and emits ProhibitDisablement when locked/supervised", () => {
+    const xml = generateMacOsMobileConfig({
+      deviceId: "dev_mac_999",
+      deviceName: "Family iMac",
+      level: "family",
+      blockGoogleImages: false,
+      dohToken: "dev_mac_999",
+      dohOrigin: "https://shomer.example.org",
+      supervisedMode: true,
+    });
+
+    expect(xml).toContain(
+      "<string>https://shomer.example.org/api/doh/dev_mac_999</string>"
+    );
+    expect(xml).not.toContain("https://family.cloudflare-dns.com/dns-query");
+    expect(xml).not.toContain("<key>ServerAddresses</key>");
+    expect(xml).toContain("<key>ProhibitDisablement</key>\n        <true/>");
+
+    // Unlocked without supervisedMode omits ProhibitDisablement and falls back to render origin
+    const unlockedXml = generateMacOsMobileConfig({
+      deviceId: "dev_mac_unlocked",
+      level: "basic",
+      blockGoogleImages: false,
+      lockProfileRemoval: false,
+      dohToken: "tok_mac_02",
+    });
+    expect(unlockedXml).toContain(
+      "<string>https://shomer-plus.onrender.com/api/doh/tok_mac_02</string>"
+    );
+    expect(unlockedXml).not.toContain("<key>ProhibitDisablement</key>");
+  });
 });
 
 describe("Linux systemd-resolved DoT script builder", () => {

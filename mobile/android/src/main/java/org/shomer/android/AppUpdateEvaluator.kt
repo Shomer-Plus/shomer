@@ -1,10 +1,14 @@
 package org.shomer.android
 
+import java.net.URL
+
 /**
  * Pure SOLID Update Evaluator for Shomer+ Android Progressive & Mandatory Updates (ADR-0019).
  * Zero Android framework imports so it runs fast in standard JVM JUnit tests.
  */
 object AppUpdateEvaluator {
+
+    const val MIN_VALID_APK_BYTES: Long = 100_000L
 
     enum class Status {
         UP_TO_DATE,
@@ -54,5 +58,27 @@ object AppUpdateEvaluator {
             releaseNotesHe = manifest.releaseNotesHe,
             releaseNotesEn = manifest.releaseNotesEn,
         )
+    }
+
+    /**
+     * Resolves absolute or relative HTTP redirect `Location` headers safely against `currentUrl`.
+     */
+    fun resolveRedirectUrl(currentUrl: String, location: String): String {
+        val trimmed = location.trim()
+        require(trimmed.isNotEmpty()) { "Redirect Location header is blank" }
+        return URL(URL(currentUrl), trimmed).toString()
+    }
+
+    /**
+     * Validates that a downloaded APK meets the minimum size threshold and begins with the
+     * ZIP/APK local file header magic bytes (`PK\x03\x04`) — rejects HTML error pages / captive portals.
+     */
+    fun isValidApkHeader(headerBytes: ByteArray, fileSizeBytes: Long): Boolean {
+        if (fileSizeBytes < MIN_VALID_APK_BYTES) return false
+        if (headerBytes.size < 4) return false
+        return headerBytes[0] == 0x50.toByte() &&
+            headerBytes[1] == 0x4B.toByte() &&
+            headerBytes[2] == 0x03.toByte() &&
+            headerBytes[3] == 0x04.toByte()
     }
 }

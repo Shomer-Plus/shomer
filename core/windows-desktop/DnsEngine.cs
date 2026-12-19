@@ -20,11 +20,13 @@ public sealed class DnsEngine : IDisposable
     private CancellationTokenSource? _cts;
     private HashSet<string> _blocked = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _syncedPackDomains = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CacheEntry> _dnsCache = new(StringComparer.OrdinalIgnoreCase);
     private string[]? _ossListDomains;
     private bool _enforceSafeSearch = true;
     private string _level = "kosher";
     private readonly object _lock = new();
+    internal Func<byte[], string, CancellationToken, Task<byte[]?>>? UpstreamForwarderOverride { get; set; }
 
     private static readonly HttpClient DohHttp = new(new SocketsHttpHandler
     {
@@ -93,6 +95,7 @@ public sealed class DnsEngine : IDisposable
 
     public int ListeningPort { get; private set; }
     public bool IsRunning => _udp is not null && ListeningPort > 0;
+    public int SyncedPackDomainCount => Volatile.Read(ref _syncedPackDomains).Count;
     public event Action<string, string>? OnLog;
 
     private static readonly HashSet<string> CriticalRecoveryDomains = new(StringComparer.OrdinalIgnoreCase)
@@ -216,6 +219,29 @@ public sealed class DnsEngine : IDisposable
             _level = level;
         }
         _dnsCache.Clear();
+    }
+
+    /// <summary>
+    /// Atomically swaps the synced open-source blocklist pack domains (HaGeZi / OISD)
+    /// into the live engine without interrupting concurrent DNS queries.
+    /// Critical recovery domains are always stripped and custom allowlists still take precedence.
+    /// </summary>
+    public int SwapSyncedBlocklistDomains(IEnumerable<string> domains)
+    {
+        var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in domains)
+        {
+            var clean = NormalizeDomain(raw);
+            if (!string.IsNullOrEmpty(clean) && !CriticalRecoveryDomains.Contains(clean))
+            {
+                next.Add(clean);
+            }
+        }
+
+        Interlocked.Exchange(ref _syncedPackDomains, next);
+        _dnsCache.Clear();
+        OnLog?.Invoke("sync", $"Blocklist packs swapped atomically ({next.Count:N0} domains)");
+        return next.Count;
     }
 
     private string[] LoadOptionalOssLists()
@@ -399,6 +425,15 @@ public sealed class DnsEngine : IDisposable
                 return;
             }
 
+            // IDN Homograph Guard (ADR-0032 / Issue #189): block deceptive xn-- punycode spoofing
+            if (!IsExplicitlyAllowed(domain) && DnsSecurityInspector.IsSuspiciousIdnHomograph(domain))
+            {
+                byte[] nx = BuildNxDomain(req, questionEnd);
+                await SafeSendAsync(udp, nx, ep);
+                OnLog?.Invoke("blocked", $"BLOCKED [idn_homograph] {domain}");
+                return;
+            }
+
             // Enforce Google/Bing SafeSearch VIP on A-record queries (qtype == 1)
             bool safeOn;
             string level;
@@ -434,11 +469,22 @@ public sealed class DnsEngine : IDisposable
             }
 
             // Multi-upstream resilient forwarding
-            byte[]? upstreamAnswer = await ForwardUpstreamAsync(req, level, ct);
+            byte[]? upstreamAnswer = UpstreamForwarderOverride is not null
+                ? await UpstreamForwarderOverride(req, level, ct)
+                : await ForwardUpstreamAsync(req, level, ct);
             if (upstreamAnswer is not null && upstreamAnswer.Length >= 12)
             {
-                CacheResponse(cacheKey, upstreamAnswer);
-                await SafeSendAsync(udp, upstreamAnswer, ep);
+                // CNAME Uncloaking & DNS Rebinding Shield (ADR-0032 / Issue #189)
+                var (filteredReply, verdict) = InspectAndFilterUpstreamResponse(domain, req, questionEnd, upstreamAnswer);
+                if (verdict.Blocked)
+                {
+                    await SafeSendAsync(udp, filteredReply, ep);
+                    OnLog?.Invoke("blocked", $"BLOCKED [{verdict.Reason}] {domain} ({verdict.MatchedValue})");
+                    return;
+                }
+
+                CacheResponse(cacheKey, filteredReply);
+                await SafeSendAsync(udp, filteredReply, ep);
                 return;
             }
 
@@ -637,18 +683,62 @@ public sealed class DnsEngine : IDisposable
         return false;
     }
 
+    internal bool IsExplicitlyAllowed(string domain)
+    {
+        if (string.IsNullOrEmpty(domain)) return false;
+        string clean = NormalizeDomain(domain);
+        if (string.IsNullOrEmpty(clean)) return false;
+        if (CriticalRecoveryDomains.Contains(clean)) return true;
+        HashSet<string> allowed;
+        lock (_lock)
+        {
+            allowed = _allowed;
+        }
+        return MatchesDomainSet(clean, allowed);
+    }
+
+    internal (byte[] Response, DnsSecurityInspector.SecurityVerdict Verdict) InspectAndFilterUpstreamResponse(
+        string domain,
+        byte[] req,
+        int questionEnd,
+        byte[] upstreamAnswer)
+    {
+        if (IsExplicitlyAllowed(domain))
+        {
+            return (upstreamAnswer, new DnsSecurityInspector.SecurityVerdict(false, "allowlisted"));
+        }
+
+        var records = DnsSecurityInspector.ExtractResponseRecords(upstreamAnswer);
+        var verdict = DnsSecurityInspector.EvaluateResponse(domain, records, IsBlocked);
+        if (verdict.Blocked)
+        {
+            return (BuildNxDomain(req, questionEnd), verdict);
+        }
+
+        return (upstreamAnswer, verdict);
+    }
+
     internal bool IsBlocked(string domain)
     {
         if (string.IsNullOrEmpty(domain)) return false;
         string clean = NormalizeDomain(domain);
         if (string.IsNullOrEmpty(clean)) return false;
         if (CriticalRecoveryDomains.Contains(clean)) return false;
+
+        HashSet<string> allowed;
+        HashSet<string> blocked;
         lock (_lock)
         {
-            // Custom allowlist ALWAYS overrides blocklist
-            if (MatchesDomainSet(clean, _allowed)) return false;
-            return MatchesDomainSet(clean, _blocked);
+            allowed = _allowed;
+            blocked = _blocked;
         }
+
+        // Custom allowlist ALWAYS overrides both policy blocklist and synced HaGeZi/OISD packs
+        if (MatchesDomainSet(clean, allowed)) return false;
+        if (MatchesDomainSet(clean, blocked)) return true;
+
+        var synced = Volatile.Read(ref _syncedPackDomains);
+        return MatchesDomainSet(clean, synced);
     }
 
     internal static (string domain, ushort qtype, int questionEnd) ParseQuestion(byte[] buf)

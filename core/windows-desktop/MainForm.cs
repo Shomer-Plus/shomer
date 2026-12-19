@@ -12,9 +12,16 @@ public sealed class MainForm : Form
 {
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly DnsEngine _dns = new();
+    private readonly BlocklistSyncManager _blocklistSync = new(
+        cacheDir: Path.Combine(StateStore.DataDir, "blocklists"));
+    private readonly CancellationTokenSource _blocklistSyncCts = new();
     private readonly NotifyIcon _tray = new();
     private readonly System.Windows.Forms.Timer _syncTimer = new() { Interval = 15000 };
     private static readonly HttpClient ApiHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly TimeSpan BlocklistRefreshInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan BlocklistRetryInterval = TimeSpan.FromMinutes(15);
+    private int _blocklistSyncInFlight;
+    private DateTime _lastBlocklistAttemptUtc = DateTime.MinValue;
 
     private AppState _state = StateStore.Load();
     private readonly string _initialMode;
@@ -83,6 +90,7 @@ public sealed class MainForm : Form
 
     private void ShutdownAndRestoreNetwork()
     {
+        try { _blocklistSyncCts.Cancel(); } catch { }
         try { _syncTimer.Stop(); } catch { }
         try { _dns.Dispose(); } catch { }
         try { _tray.Visible = false; } catch { }
@@ -110,7 +118,11 @@ public sealed class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Shomer / פתח את שומר", null, (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); });
         menu.Items.Add("Open Web Dashboard / לוח הבקרה", null, (_, _) => OpenWebDashboard());
-        menu.Items.Add("Sync Now / סנכרן עכשיו", null, async (_, _) => await SyncPolicyAsync());
+        menu.Items.Add("Sync Now / סנכרן עכשיו", null, async (_, _) =>
+        {
+            await SyncPolicyAsync();
+            _ = SyncBlocklistsSafelyAsync(force: true);
+        });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Pause / Resume Protection / השהה / הפעל הגנה", null, async (_, _) =>
         {
@@ -177,6 +189,7 @@ public sealed class MainForm : Form
         }
 
         _ = SyncPolicyAsync();
+        _ = SyncBlocklistsSafelyAsync(force: true);
     }
 
     private async Task DisableProtectionAsync()
@@ -275,6 +288,7 @@ public sealed class MainForm : Form
 
                 case "sync_now":
                     await SyncPolicyAsync();
+                    _ = SyncBlocklistsSafelyAsync(force: true);
                     break;
 
                 case "run_live_check":
@@ -433,6 +447,8 @@ public sealed class MainForm : Form
 
             using var jdoc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var root = jdoc.RootElement;
+            string prevLevel = _state.Level;
+            var prevCategories = string.Join(",", _state.EnabledCategories ?? []);
             if (root.TryGetProperty("policyVersion", out var pv)) _state.PolicyVersion = pv.GetInt32();
             if (root.TryGetProperty("policy", out var pol)) ApplyPolicyJson(pol);
             _state.IsAdmin = InstallerOps.IsAdministrator();
@@ -440,10 +456,63 @@ public sealed class MainForm : Form
             StateStore.Save(_state);
             _dns.ApplyPolicy(_state);
 
+            bool policyCategoriesChanged =
+                !string.Equals(prevLevel, _state.Level, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(prevCategories, string.Join(",", _state.EnabledCategories ?? []), StringComparison.OrdinalIgnoreCase);
+            if (!_state.IsPaused)
+            {
+                _ = SyncBlocklistsSafelyAsync(force: policyCategoriesChanged);
+            }
+
             PostToWeb(new { type = "state_update", state = _state });
             PostToWeb(new { type = "log", kind = "sync", text = $"{DateTime.Now:HH:mm:ss}  ·  Synced Policy v{_state.PolicyVersion} ({_state.Level})" });
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Safely refreshes HaGeZi/OISD blocklists in the background without ever throwing
+    /// or interrupting local DNS / Anti-Lockout when offline or when releases return 404.
+    /// </summary>
+    private async Task SyncBlocklistsSafelyAsync(bool force = false)
+    {
+        if (_exiting || _blocklistSyncCts.IsCancellationRequested) return;
+
+        var elapsed = DateTime.UtcNow - _lastBlocklistAttemptUtc;
+        var minInterval = _dns.SyncedPackDomainCount > 0 ? BlocklistRefreshInterval : BlocklistRetryInterval;
+        if (!force && elapsed < minInterval) return;
+
+        if (Interlocked.CompareExchange(ref _blocklistSyncInFlight, 1, 0) != 0) return;
+
+        try
+        {
+            _lastBlocklistAttemptUtc = DateTime.UtcNow;
+            string level = _state.Level;
+            var categories = (_state.EnabledCategories ?? []).ToArray();
+
+            var result = await Task.Run(
+                () => _blocklistSync.SyncAsync(_dns, level, categories, _blocklistSyncCts.Token),
+                _blocklistSyncCts.Token);
+
+            if (result.PacksLoaded > 0 && result.TotalDomains > 0)
+            {
+                PostToWeb(new
+                {
+                    type = "log",
+                    kind = "sync",
+                    text = $"{DateTime.Now:HH:mm:ss}  ·  Synced {result.TotalDomains:N0} OSS blocklist domains ({result.PacksLoaded} packs)"
+                });
+            }
+        }
+        catch
+        {
+            // Offline, HTTP 404 (release not yet published), or shutdown cancellation:
+            // preserve existing DNS engine domains untouched and never interrupt Anti-Lockout.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _blocklistSyncInFlight, 0);
+        }
     }
 
     private async Task CheckUninstallPermissionAsync()

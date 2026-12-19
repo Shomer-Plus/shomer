@@ -72,6 +72,42 @@ describe("profile-builder seam", () => {
     expect(permitBlock).toContain("<string>https://trusted-school.edu</string>");
   });
 
+  it("routes DNSSettings.ServerURL to per-family /api/doh/<token> and sets ProhibitDisablement when locked/supervised", () => {
+    const xmlWithToken = generateIosMobileConfig({
+      ...sampleOptions,
+      dohToken: "dev_abc123def456",
+      dohOrigin: "https://shomer.example.org/",
+      supervisedMode: true,
+    });
+    expect(xmlWithToken).toContain(
+      "<string>https://shomer.example.org/api/doh/dev_abc123def456</string>"
+    );
+    expect(xmlWithToken).not.toContain("https://family.cloudflare-dns.com/dns-query");
+    expect(xmlWithToken).toContain("<key>ProhibitDisablement</key>\n        <true/>");
+
+    // Default fallback origin when dohOrigin is omitted
+    const xmlDefaultOrigin = generateIosMobileConfig({
+      ...sampleOptions,
+      lockProfileRemoval: false,
+      guardianPin: "",
+      dohToken: "tok_family_01",
+    });
+    expect(xmlDefaultOrigin).toContain(
+      "<string>https://shomer-plus.onrender.com/api/doh/tok_family_01</string>"
+    );
+    expect(xmlDefaultOrigin).not.toContain("<key>ProhibitDisablement</key>");
+
+    // Explicit dohServerUrl override takes precedence
+    const xmlExplicit = generateIosMobileConfig({
+      ...sampleOptions,
+      dohToken: "ignored_token",
+      dohServerUrl: "https://dns.custom.example/api/doh/custom-id",
+    });
+    expect(xmlExplicit).toContain(
+      "<string>https://dns.custom.example/api/doh/custom-id</string>"
+    );
+  });
+
   it("compiles an Android Device Owner policy JSON with allowed packages & WhatsApp channel block", () => {
     const raw = generateAndroidPolicyJson(sampleOptions);
     const parsed = JSON.parse(raw) as {
