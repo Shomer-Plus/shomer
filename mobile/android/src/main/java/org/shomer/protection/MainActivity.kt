@@ -72,6 +72,7 @@ class MainActivity : AppCompatActivity() {
     private var unlockBtnView: View? = null
     private var modePillView: TextView? = null
     private var isBusy: Boolean = false
+    private var pendingManualSync: Boolean = false
     private var pairingTab: Int = 1 // 1 = Account Sign In (default, matches Web), 0 = Pairing Code
     private var showAdvancedServer: Boolean = false
     private var showMoreOptions: Boolean = false
@@ -1120,17 +1121,20 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 mainHandler.post {
+                    updateModal?.setDownloadingState(true, t("מכין התקנה...", "Preparing install..."))
+                }
+                // Release active TUN/Foreground VPN cleanly BEFORE PackageInstaller replaces our APK
+                // (prevents MIUI/HyperOS PackageInstaller hang that previously required Force Stop;
+                // ShomerBootReceiver MY_PACKAGE_REPLACED restarts ShomerVpnService automatically after install)
+                stopSafeProtectionService()
+                Thread.sleep(250L)
+                // Stage & commit PackageInstaller.Session off the UI thread so large APKs never cause jank/ANR
+                InAppUpdateInstaller.launchApkInstaller(this, apkFile)
+                mainHandler.post {
                     isDownloadingUpdate = false
                     updateModal?.setDownloadingState(false)
                     updateModal?.dismiss()
                     updateModal = null
-                    // Release active TUN/Foreground VPN cleanly BEFORE PackageInstaller replaces our APK
-                    // (prevents MIUI/HyperOS PackageInstaller hang that previously required Force Stop;
-                    // ShomerBootReceiver MY_PACKAGE_REPLACED restarts ShomerVpnService automatically after install)
-                    stopSafeProtectionService()
-                    mainHandler.postDelayed({
-                        InAppUpdateInstaller.launchApkInstaller(this, apkFile)
-                    }, 300L)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
@@ -1226,9 +1230,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncPolicy(silent: Boolean) {
-        if (!prefs.isPaired || isBusy) return
+        if (!prefs.isPaired) return
+        if (isBusy) {
+            if (!silent) pendingManualSync = true
+            return
+        }
         isBusy = true
         if (!silent) {
+            pendingManualSync = false
             syncBtnView?.apply {
                 alpha = 0.4f
                 animate().rotationBy(360f).setDuration(700L).start()
@@ -1240,12 +1249,27 @@ class MainActivity : AppCompatActivity() {
             try {
                 val synced = ShomerApiClient.fetchPolicy(server, token)
                 prefs.savePolicySync(synced)
+                DeviceOwnerHardening.applyHardening(
+                    context = this,
+                    lockFactoryReset = prefs.lockMode != "unlocked",
+                )
+                DeviceOwnerHardening.applyAppPolicy(
+                    context = this,
+                    level = synced.policy.level,
+                    hideAppStore = synced.policy.hideAppStore,
+                    blockedAppPackages = synced.blockedAppPackages.toSet(),
+                )
+                DeviceOwnerHardening.applyChromeManagedPolicy(
+                    context = this,
+                    level = synced.policy.level,
+                    enforceSafeSearch = synced.policy.enforceSafeSearch,
+                    blockImages = synced.policy.blockGoogleImages,
+                    blockVideos = synced.blockGoogleVideos,
+                    blockShopping = synced.blockGoogleShopping,
+                    blockAiMode = synced.blockGoogleAiMode,
+                )
                 mainHandler.post {
                     isBusy = false
-                    DeviceOwnerHardening.applyHardening(
-                        context = this,
-                        lockFactoryReset = prefs.lockMode != "unlocked",
-                    )
                     startSafeProtectionService()
                     renderScreen()
                     if (!silent) {
@@ -1258,6 +1282,9 @@ class MainActivity : AppCompatActivity() {
                                 "All latest rules from your web dashboard are now active on this device.",
                             ),
                         )
+                    } else if (pendingManualSync) {
+                        pendingManualSync = false
+                        syncPolicy(silent = false)
                     }
                 }
             } catch (e: ShomerApiException) {
@@ -1272,6 +1299,9 @@ class MainActivity : AppCompatActivity() {
                             subtitle = t("לא הצלחנו להתחבר כרגע לשרת. נסה שוב בעוד רגע.", "Could not reach server right now. Please try again."),
                             isError = true,
                         )
+                    } else if (pendingManualSync) {
+                        pendingManualSync = false
+                        syncPolicy(silent = false)
                     }
                 }
             } catch (e: Exception) {
@@ -1286,6 +1316,9 @@ class MainActivity : AppCompatActivity() {
                             subtitle = t("בדוק את החיבור לאינטרנט ונסה שוב.", "Please check your internet connection and retry."),
                             isError = true,
                         )
+                    } else if (pendingManualSync) {
+                        pendingManualSync = false
+                        syncPolicy(silent = false)
                     }
                 }
             }

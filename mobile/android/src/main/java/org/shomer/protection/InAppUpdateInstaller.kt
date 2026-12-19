@@ -56,11 +56,14 @@ object InAppUpdateInstaller {
         apkUrl: String,
         onProgressPercent: (Int) -> Unit,
     ): File {
+        if (apkUrl.isBlank()) {
+            throw IllegalStateException("Update APK URL is empty")
+        }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val targetFile = File(updatesDir, "shomer-update.apk")
         val tmpFile = File(updatesDir, "shomer-update.apk.tmp")
 
-        var currentUrl = apkUrl
+        var currentUrl = apkUrl.trim()
         var redirects = 0
         var conn: HttpURLConnection? = null
 
@@ -80,11 +83,16 @@ object InAppUpdateInstaller {
                 if (location.isNullOrBlank()) {
                     throw IllegalStateException("Redirect without Location header")
                 }
-                currentUrl = location
+                currentUrl = AppUpdateEvaluator.resolveRedirectUrl(currentUrl, location)
                 redirects++
             } else {
                 break
             }
+        }
+
+        if (redirects >= MAX_REDIRECTS) {
+            conn?.disconnect()
+            throw IllegalStateException("Too many redirects while downloading update APK")
         }
 
         val activeConn = conn ?: throw IllegalStateException("Failed to open connection")
@@ -98,7 +106,7 @@ object InAppUpdateInstaller {
 
             activeConn.inputStream.use { input ->
                 FileOutputStream(tmpFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
+                    val buffer = ByteArray(64 * 1024)
                     while (true) {
                         val read = input.read(buffer)
                         if (read <= 0) break
@@ -115,13 +123,23 @@ object InAppUpdateInstaller {
                     output.flush()
                 }
             }
+        } catch (e: Exception) {
+            tmpFile.delete()
+            throw e
         } finally {
             activeConn.disconnect()
         }
 
-        if (tmpFile.length() < 100_000L) {
+        val actualSize = tmpFile.length()
+        val header = ByteArray(4)
+        val headerRead = try {
+            FileInputStream(tmpFile).use { it.read(header) }
+        } catch (_: Exception) {
+            0
+        }
+        if (headerRead < 4 || !AppUpdateEvaluator.isValidApkHeader(header, actualSize)) {
             tmpFile.delete()
-            throw IllegalStateException("Downloaded APK appears incomplete (${tmpFile.length()} bytes)")
+            throw IllegalStateException("Downloaded APK appears invalid or incomplete ($actualSize bytes)")
         }
 
         if (targetFile.exists()) targetFile.delete()

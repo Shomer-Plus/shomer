@@ -1,6 +1,8 @@
 package org.shomer.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdateEvaluatorTest {
@@ -46,5 +48,34 @@ class AppUpdateEvaluatorTest {
 
         val ent = AppUpdateEvaluator.evaluate(10, isEnterpriseFlavor = true, sampleManifest)
         assertEquals("https://example.com/shomer-release.apk", ent.apkUrl)
+    }
+
+    @Test
+    fun resolvesAbsoluteAndRelativeRedirectUrls() {
+        assertEquals(
+            "https://cdn.example.com/releases/shomer.apk",
+            AppUpdateEvaluator.resolveRedirectUrl(
+                "https://shomer-plus.onrender.com/download/android",
+                "https://cdn.example.com/releases/shomer.apk",
+            ),
+        )
+        assertEquals(
+            "https://shomer-plus.onrender.com/downloads/shomer-release.apk",
+            AppUpdateEvaluator.resolveRedirectUrl(
+                "https://shomer-plus.onrender.com/api/download",
+                "/downloads/shomer-release.apk",
+            ),
+        )
+    }
+
+    @Test
+    fun validatesApkZipHeaderAndMinimumSize() {
+        val zipMagic = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        val htmlMagic = "<!DO".toByteArray()
+
+        assertTrue(AppUpdateEvaluator.isValidApkHeader(zipMagic, 500_000L))
+        assertFalse(AppUpdateEvaluator.isValidApkHeader(zipMagic, 50_000L))
+        assertFalse(AppUpdateEvaluator.isValidApkHeader(htmlMagic, 500_000L))
+        assertFalse(AppUpdateEvaluator.isValidApkHeader(byteArrayOf(0x50, 0x4B), 500_000L))
     }
 }
