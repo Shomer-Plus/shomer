@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ComparisonSection } from "@/components/comparison-section";
+import { DomainLookupWidget } from "@/components/compare/domain-lookup-widget";
 import { PricingTransparency } from "@/components/pricing-transparency";
 import {
   buildAlternates,
@@ -98,6 +99,7 @@ export default function ComparePage() {
           </div>
         </section>
 
+        <DomainLookupWidget />
         <ComparisonSection />
         <PricingTransparency />
       </main>
