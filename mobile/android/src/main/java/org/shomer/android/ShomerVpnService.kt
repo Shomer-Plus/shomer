@@ -102,6 +102,7 @@ class ShomerVpnService : VpnService() {
     }
 
     private val running = AtomicBoolean(false)
+    private val blocklistSyncInProgress = AtomicBoolean(false)
     private val vpnSessionId = AtomicLong(0L)
     private val pendingBlockedDelta = AtomicInteger(0)
     private val tunWriteLock = Any()
@@ -113,8 +114,12 @@ class ShomerVpnService : VpnService() {
     private var workerPool: ExecutorService? = null
     private var syncScheduler: ScheduledExecutorService? = null
     private var localProxy: LocalFilteringProxy? = null
+    private var nsfwVisionEngine: NsfwVisionEngine? = null
     private val localCaManager: LocalCaManager by lazy {
         LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+    }
+    private val blocklistSyncManager: BlocklistSyncManager by lazy {
+        BlocklistSyncManager(java.io.File(filesDir, "shomer_blocklists"))
     }
 
     @Volatile
@@ -236,6 +241,8 @@ class ShomerVpnService : VpnService() {
         flushBlockedCounter()
         stopBackgroundSyncScheduler()
         teardownVpn()
+        try { nsfwVisionEngine?.close() } catch (_: Exception) {}
+        nsfwVisionEngine = null
         super.onDestroy()
     }
 
@@ -318,7 +325,7 @@ class ShomerVpnService : VpnService() {
                     newUpstreams != upstreamServers
 
             blockedDomains = newBlocked
-            activeBlockedDomainCount = newBlocked.size
+            activeBlockedDomainCount = newBlocked.size + blocklistSyncManager.domainCount()
             allowedDomains = newAllowed
             upstreamServers = newUpstreams
             enforceSafeSearch = newSafeSearch
@@ -360,8 +367,36 @@ class ShomerVpnService : VpnService() {
                 }
             }
 
-            // ADR-0029: Progressive app-update check every 15 minutes even when user never opens UI
             val nowMs = System.currentTimeMillis()
+
+            // ADR-0032 Phase 1 (Issue #170): Periodically sync nightly HaGeZi/OISD packs from blocklists-latest
+            if (blocklistSyncManager.shouldSync(nowMs) && blocklistSyncInProgress.compareAndSet(false, true)) {
+                val categories = BlocklistSyncManager.categoriesForPolicyLevel(
+                    level = synced.policy.level,
+                    blockAds = synced.policy.enforceSafeSearch || !synced.policy.level.equals("custom", true),
+                )
+                Thread({
+                    try {
+                        val res = blocklistSyncManager.syncNow(enabledCategories = categories)
+                        if (res.success) {
+                            activeBlockedDomainCount = blockedDomains.size + res.loadedDomains
+                            Log.i(
+                                TAG,
+                                "BlocklistSyncManager loaded ${res.loadedDomains} offline domains (${res.loadedPacks} packs, ${res.cacheHits} cached)",
+                            )
+                        }
+                    } catch (e: Exception) {
+                        Log.d(TAG, "Blocklist pack sync skipped: ${e.message}")
+                    } finally {
+                        blocklistSyncInProgress.set(false)
+                    }
+                }, "ShomerBlocklistSync").apply {
+                    isDaemon = true
+                    start()
+                }
+            }
+
+            // ADR-0029: Progressive app-update check every 15 minutes even when user never opens UI
             if (ProgressiveSyncPolicy.shouldRunUpdateCheck(lastProgressiveUpdateCheckMs, nowMs)) {
                 lastProgressiveUpdateCheckMs = nowMs
                 try {
@@ -415,8 +450,19 @@ class ShomerVpnService : VpnService() {
                 (newFilteringMode == "cloud_deep_proxy" && customProxyUrl != newCustomProxyUrl) ||
                 (newFilteringMode != "cloud_deep_proxy" && localCaReady != localProxyRunning)
 
+        if (blocklistSyncManager.domainCount() == 0) {
+            try {
+                val cats = BlocklistSyncManager.categoriesForPolicyLevel(
+                    level = prefs.policyLevel,
+                    blockAds = prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true),
+                )
+                blocklistSyncManager.loadFromDiskCache(enabledCategories = cats)
+            } catch (_: Exception) {
+            }
+        }
+
         blockedDomains = newBlocked
-        activeBlockedDomainCount = newBlocked.size
+        activeBlockedDomainCount = newBlocked.size + blocklistSyncManager.domainCount()
         allowedDomains = newAllowed
         upstreamServers = newUpstreams
         enforceSafeSearch = newSafeSearch
@@ -608,7 +654,13 @@ class ShomerVpnService : VpnService() {
             normalizedAllowed = allowedDomains,
             criticalServerHost = criticalServerHost,
             allowlistOnly = allowlistOnly,
-        )
+        ) || (
+            !allowlistOnly && blocklistSyncManager.shouldBlockDomain(
+                rawDomain = req.qname,
+                normalizedAllowed = allowedDomains,
+                criticalServerHost = criticalServerHost,
+            )
+            )
 
         val dnsResponse: ByteArray = if (isBlocked) {
             pendingBlockedDelta.incrementAndGet()
@@ -717,6 +769,9 @@ class ShomerVpnService : VpnService() {
 
     private fun ensureLocalProxyStarted() {
         if (localProxy?.isRunning == true) return
+        val visionEngine = nsfwVisionEngine ?: NsfwVisionEngine(
+            classifier = OptionalTfliteNsfwClassifier.createOrFallback(applicationContext),
+        ).also { nsfwVisionEngine = it }
         val proxy = LocalFilteringProxy(
             caManager = localCaManager,
             configProvider = {
@@ -739,6 +794,8 @@ class ShomerVpnService : VpnService() {
             isCaTrustedProvider = { localCaManager.isInstalledInAndroidTrustStore() },
             isHebrewProvider = { ShomerPrefs(this).isHebrew },
             onBlockedEvent = { pendingBlockedDelta.incrementAndGet() },
+            nsfwVisionEngine = visionEngine,
+            nsfwTierProvider = { NsfwVisionGuard.tierForPolicyLevel(ShomerPrefs(this).policyLevel) },
         )
         if (proxy.start()) {
             localProxy = proxy
