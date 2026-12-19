@@ -105,6 +105,35 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Domain Boundary 4: Shared Types Layer (`types/**`) must contain zero runtime imports & stay concise (ADR-0034)
+  {
+    files: ["types/**/*.{ts,tsx}"],
+    rules: {
+      "max-lines": ["warn", { max: 250, skipBlankLines: true, skipComments: true }],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "pg",
+                "pg/*",
+                "next",
+                "next/*",
+                "react",
+                "react/*",
+                "@/lib/server/*",
+                "@/components/*",
+                "@/app/*",
+              ],
+              message:
+                "ADR-0034: Shared types in types/ must stay 100% pure with zero framework or runtime imports.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Tests may use console output freely
   {
     files: ["tests/**/*.{ts,tsx}"],
