@@ -48,6 +48,15 @@ export async function GET(
       }
     }
 
+    const rawDohToken =
+      url.searchParams.get("dohToken") ??
+      req.headers.get("x-doh-token") ??
+      device.id;
+    const dohToken = rawDohToken.trim();
+    const dohOrigin =
+      process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+      (url.protocol === "https:" ? url.origin : undefined);
+
     const xml = generateIosMobileConfig({
       selectedAppIds: device.policy.allowedAppIds,
       hideAppStore: device.policy.hideAppStore,
@@ -57,6 +66,9 @@ export async function GET(
       guardianPin: pin,
       customBlocklist: device.policy.customBlocklist ?? [],
       customAllowlist: device.policy.customAllowlist ?? [],
+      dohToken,
+      dohOrigin,
+      supervisedMode: device.policy.lockMode !== "unlocked",
     });
 
     return new NextResponse(xml, {

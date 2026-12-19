@@ -52,7 +52,10 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
   let checkGamblingFeed = true;
   let checkAdsFeed = true;
   try {
-    const synced = await getHouseholdService().getPolicyByDeviceToken(token);
+    const service = getHouseholdService();
+    const synced =
+      (await service.getPolicyByDeviceToken(token)) ??
+      (token.startsWith("dev_") ? await service.getPolicyByDeviceId(token) : null);
     if (synced) {
       filter = deriveEffectiveDnsFilter(synced.policy, new Date(now));
       const lvl = synced.policy.level;

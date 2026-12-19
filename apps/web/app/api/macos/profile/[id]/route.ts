@@ -55,6 +55,15 @@ export async function GET(
       }
     }
 
+    const rawDohToken =
+      url.searchParams.get("dohToken") ??
+      req.headers.get("x-doh-token") ??
+      device.id;
+    const dohToken = rawDohToken.trim();
+    const dohOrigin =
+      process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+      (url.protocol === "https:" ? url.origin : undefined);
+
     const xml = generateMacOsMobileConfig({
       deviceId: device.id,
       deviceName: device.name,
@@ -64,6 +73,9 @@ export async function GET(
       customAllowlist: device.policy.customAllowlist ?? [],
       lockProfileRemoval: device.policy.lockMode !== "unlocked" && pin.length >= 4,
       guardianPin: pin,
+      dohToken,
+      dohOrigin,
+      supervisedMode: device.policy.lockMode !== "unlocked",
     });
 
     const slug = slugifyDeviceName(device.name, device.id);

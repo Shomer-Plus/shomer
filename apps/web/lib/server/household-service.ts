@@ -88,6 +88,13 @@ export interface HouseholdService {
     policy: PublicDevice["policy"];
     latestRequest: LatestRequestSummary | null;
   } | null>;
+  getPolicyByDeviceId(
+    deviceId: string
+  ): Promise<{
+    deviceId: string;
+    policyVersion: number;
+    policy: PublicDevice["policy"];
+  } | null>;
   updatePolicyByDeviceToken(
     deviceToken: string,
     patch: Record<string, unknown>
@@ -402,6 +409,18 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
             : null,
         };
       });
+    },
+
+    async getPolicyByDeviceId(deviceId) {
+      const db = await storage.read();
+      const device = db.devices.find((d) => d.id === deviceId);
+      if (!device) return null;
+      const pub = toPublicDevice(device);
+      return {
+        deviceId: pub.id,
+        policyVersion: pub.policyVersion,
+        policy: pub.policy,
+      };
     },
 
     async updatePolicyByDeviceToken(deviceToken, rawPatch) {

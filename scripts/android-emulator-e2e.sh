@@ -17,8 +17,80 @@ log() {
 
 fail() {
   echo "[SHOMER-E2E] FAIL: $*" | tee -a "$REPORT"
-  adb logcat -d -t 120 > "$OUT_DIR/logcat-failure.txt" 2>/dev/null || true
+  adb logcat -d -t 250 > "$OUT_DIR/logcat-failure.txt" 2>/dev/null || true
   exit 1
+}
+
+get_top_activity() {
+  {
+    adb shell dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity' | head -n 2 || true
+    adb shell dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 2 || true
+  } | tr '\r' ' '
+}
+
+dismiss_system_dialogs() {
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+}
+
+wait_for_emulator_ready() {
+  log "Waiting for Android 14 cold boot to settle (sys.boot_completed + bootanim)..."
+  adb wait-for-device
+  local elapsed=0
+  while [ "$elapsed" -lt 60 ]; do
+    local boot_done anim_state
+    boot_done=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+    anim_state=$(adb shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')
+    if [ "$boot_done" = "1" ] && { [ -z "$anim_state" ] || [ "$anim_state" = "stopped" ]; }; then
+      break
+    fi
+    sleep 2
+    elapsed=$((elapsed + 2))
+  done
+  # Suppress background ANR dialogs (e.g., Pixel Launcher ANR on headless SwiftShader) & wake screen
+  adb shell settings put secure anr_show_background 0 >/dev/null 2>&1 || true
+  adb shell input keyevent 224 >/dev/null 2>&1 || true
+  dismiss_system_dialogs
+  sleep 2
+  log "Emulator ready after ${elapsed}s (boot_completed=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'))"
+}
+
+launch_main_activity_and_verify_focus() {
+  local shot_name="$1"
+  local max_attempts="${2:-5}"
+  local attempt=1
+  local top_activity=""
+
+  while [ "$attempt" -le "$max_attempts" ]; do
+    log "Launching org.shomer.protection/.MainActivity (attempt ${attempt}/${max_attempts})"
+    dismiss_system_dialogs
+    adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$REPORT"
+    sleep 3
+
+    # Fail fast if a real crash occurred in our process
+    if adb logcat -d | grep -E "FATAL EXCEPTION" -A 5 | grep -q "org.shomer.protection"; then
+      shot "$shot_name"
+      fail "Fatal crash detected in org.shomer.protection during launch attempt ${attempt}!"
+    fi
+
+    local app_pid
+    app_pid=$(adb shell pidof org.shomer.protection 2>/dev/null | tr -d '\r' || true)
+    top_activity=$(get_top_activity)
+    log "Top activity/focus (attempt ${attempt}, pid=${app_pid:-none}): $top_activity"
+    if [ -n "$app_pid" ] && echo "$top_activity" | grep -q "org.shomer.protection"; then
+      shot "$shot_name"
+      return 0
+    fi
+
+    log "Foreground focus stolen (likely Android 14 Pixel Launcher ANR/setup); clearing launcher & retrying..."
+    dismiss_system_dialogs
+    adb shell am force-stop com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
+    sleep 2
+    attempt=$((attempt + 1))
+  done
+
+  shot "$shot_name"
+  fail "MainActivity did not stay in foreground after ${max_attempts} attempts! Focus: $top_activity"
 }
 
 shot() {
@@ -33,7 +105,7 @@ if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
 fi
 
 log "1. Installing real Shomer+ APK on Android 14 Emulator: $APK_PATH"
-adb wait-for-device
+wait_for_emulator_ready
 adb install -r -g "$APK_PATH" | tee -a "$REPORT"
 
 log "2. Activating ShomerAdminReceiver as Device Admin (matching standard non-DO user phone!)"
@@ -46,15 +118,7 @@ adb shell settings put secure enabled_accessibility_services "org.shomer.protect
 adb shell settings put secure accessibility_enabled 1
 
 log "4. Launching Shomer+ MainActivity and verifying zero crashes"
-adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$REPORT"
-sleep 4
-shot "01-shomer-launch"
-
-TOP_ACTIVITY=$(adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 2 || true)
-log "Top focus after launch: $TOP_ACTIVITY"
-if ! echo "$TOP_ACTIVITY" | grep -q "org.shomer.protection"; then
-  fail "MainActivity did not stay in foreground! Focus: $TOP_ACTIVITY"
-fi
+launch_main_activity_and_verify_focus "01-shomer-launch" 5
 
 log "5. Provisioning real paired Kosher + hideAppStore + locked policy into ShomerPrefs (debuggable app)"
 cat > /tmp/shomer_protection_prefs.xml <<'EOF'
@@ -96,9 +160,7 @@ adb shell "rm -f /data/local/tmp/shomer_protection_prefs.xml"
 
 # Relaunch MainActivity so DeviceOwnerHardening + Local CA silent install run with paired state
 adb shell am force-stop org.shomer.protection
-adb shell am start -W -n org.shomer.protection/.MainActivity | tee -a "$REPORT"
-sleep 5
-shot "02-shomer-paired-kosher"
+launch_main_activity_and_verify_focus "02-shomer-paired-kosher" 5
 
 log "6. Verifying Local CA certificate generated on device"
 if adb shell "run-as org.shomer.protection ls files/shomer_ca/ShomerLocalCA.crt" >/dev/null 2>&1; then
@@ -138,9 +200,10 @@ adb shell cmd connectivity airplane-mode disable || true
 sleep 2
 
 log "8. Testing Zero-Lockout Invariant: Wi-Fi Settings MUST remain accessible while locked"
+dismiss_system_dialogs
 adb shell am start -a android.settings.WIFI_SETTINGS | tee -a "$REPORT"
 sleep 2
-WIFI_FOCUS=$(adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 2 || true)
+WIFI_FOCUS=$(get_top_activity)
 log "Focus on Wi-Fi Settings: $WIFI_FOCUS"
 shot "05-wifi-settings-zero-lockout"
 if ! echo "$WIFI_FOCUS" | grep -q "com.android.settings"; then

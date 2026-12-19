@@ -2,6 +2,7 @@ package org.shomer.protection
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.shomer.android.ProminentDisclosurePolicy
 
 /**
  * Persistent local state for the paired Shomer Android device and its latest synced policy.
@@ -255,6 +256,27 @@ class ShomerPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_HIDE_APP_STORE, false)
         set(value) {
             prefs.edit().putBoolean(KEY_HIDE_APP_STORE, value).apply()
+        }
+
+    var prominentDisclosureVpnAccepted: Boolean
+        get() = prefs.getBoolean(ProminentDisclosurePolicy.KEY_VPN_ACCEPTED, false)
+        set(value) {
+            prefs.edit().putBoolean(ProminentDisclosurePolicy.KEY_VPN_ACCEPTED, value).apply()
+        }
+
+    var prominentDisclosureAccessibilityAccepted: Boolean
+        get() = prefs.getBoolean(ProminentDisclosurePolicy.KEY_ACCESSIBILITY_ACCEPTED, false)
+        set(value) {
+            prefs.edit().putBoolean(ProminentDisclosurePolicy.KEY_ACCESSIBILITY_ACCEPTED, value).apply()
+        }
+
+    fun disclosureConsentStore(): ProminentDisclosurePolicy.ConsentStore =
+        object : ProminentDisclosurePolicy.ConsentStore {
+            override fun isAccepted(key: String): Boolean = prefs.getBoolean(key, false)
+
+            override fun markAccepted(key: String) {
+                prefs.edit().putBoolean(key, true).apply()
+            }
         }
 
     fun incrementBlockedCount() {

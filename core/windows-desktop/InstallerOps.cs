@@ -8,6 +8,71 @@ public static class InstallerOps
 {
     private const int CommandTimeoutMs = 20000;
 
+    public const string FirewallRulePrefix = "Shomer-";
+    public const string DoTBlockRuleName = "Shomer-Block-DoT-853";
+    public const string DoTBlockUdpRuleName = "Shomer-Block-DoT-853-UDP";
+
+    public sealed record FirewallRuleSpec(
+        string DisplayName,
+        string Direction,
+        string Protocol,
+        int RemotePort,
+        string? RemoteAddress,
+        string Action);
+
+    /// <summary>
+    /// Pure, unit-testable definition of all Windows Firewall rules applied during System-Wide Lock.
+    /// Anti-Lockout Contract: EVERY rule DisplayName MUST start with "Shomer-" so guaranteed teardown
+    /// in RemoveAllShomerFirewallRules and Reset-ShomerNetwork.ps1 removes 100% of rules cleanly.
+    /// Includes Shomer-Block-DoT-853 (TCP/UDP 853) to block DNS-over-TLS and DNS-over-QUIC bypasses.
+    /// </summary>
+    public static IReadOnlyList<FirewallRuleSpec> GetSystemLockFirewallRules() =>
+    [
+        new FirewallRuleSpec(DoTBlockRuleName, "Outbound", "TCP", 853, null, "Block"),
+        new FirewallRuleSpec(DoTBlockUdpRuleName, "Outbound", "UDP", 853, null, "Block"),
+        new FirewallRuleSpec("Shomer-Block-External-DNS-UDP53", "Outbound", "UDP", 53, "0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
+        new FirewallRuleSpec("Shomer-Block-External-DNS-TCP53", "Outbound", "TCP", 53, "0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
+        new FirewallRuleSpec("Shomer-Block-External-DNS-IPv6-UDP53", "Outbound", "UDP", 53, "2000::/3,fc00::/7,fe80::/10", "Block"),
+        new FirewallRuleSpec("Shomer-Block-External-DNS-IPv6-TCP53", "Outbound", "TCP", 53, "2000::/3,fc00::/7,fe80::/10", "Block"),
+    ];
+
+    public static string BuildFirewallRuleCommand(FirewallRuleSpec rule)
+    {
+        if (!rule.DisplayName.StartsWith(FirewallRulePrefix, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Firewall rule '{rule.DisplayName}' violates Anti-Lockout Contract: must start with '{FirewallRulePrefix}'.");
+        }
+
+        string addrArg = string.IsNullOrWhiteSpace(rule.RemoteAddress)
+            ? ""
+            : $" -RemoteAddress {rule.RemoteAddress}";
+
+        return $"New-NetFirewallRule -DisplayName '{rule.DisplayName}' -Direction {rule.Direction} -Protocol {rule.Protocol} -RemotePort {rule.RemotePort}{addrArg} -Action {rule.Action} -ErrorAction SilentlyContinue | Out-Null";
+    }
+
+    public static string BuildRemoveAllShomerFirewallRulesScript() =>
+        $"Get-NetFirewallRule -DisplayName '{FirewallRulePrefix}*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
+        $"Remove-NetFirewallRule -DisplayName '{DoTBlockRuleName}*' -ErrorAction SilentlyContinue";
+
+    public static string BuildApplyFirewallRulesScript()
+    {
+        var commands = new List<string> { BuildRemoveAllShomerFirewallRulesScript() };
+        foreach (var rule in GetSystemLockFirewallRules())
+        {
+            commands.Add(BuildFirewallRuleCommand(rule));
+        }
+        return string.Join("; ", commands);
+    }
+
+    /// <summary>
+    /// Guaranteed Teardown helper: removes every Shomer-* firewall rule (including Shomer-Block-DoT-853 TCP/UDP 853).
+    /// </summary>
+    public static void RemoveAllShomerFirewallRules()
+    {
+        if (!IsAdministrator()) return;
+        RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{BuildRemoveAllShomerFirewallRulesScript()}\"");
+    }
+
     public static string ProgramDataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Shomer");
 
@@ -81,18 +146,12 @@ public static class InstallerOps
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /v Enabled /t REG_DWORD /d 0 /f");
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /v Locked /t REG_DWORD /d 1 /f");
 
-        // Pin active adapters to 127.0.0.1, block outbound DoT (853) & rogue external DNS (53), flush DNS cache
+        // Pin active adapters to 127.0.0.1, block outbound DoT/DoQ (TCP/UDP 853) & rogue external DNS (53), flush DNS cache
         string lockScript =
             "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { " +
             "  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses ('127.0.0.1') -ErrorAction SilentlyContinue " +
             "}; " +
-            "Get-NetFirewallRule -DisplayName 'Shomer-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
-            "New-NetFirewallRule -DisplayName 'Shomer-Block-DoT-853' -Direction Outbound -Protocol TCP -RemotePort 853 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
-            "New-NetFirewallRule -DisplayName 'Shomer-Block-DoQ-UDP853' -Direction Outbound -Protocol UDP -RemotePort 853 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
-            "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-UDP53' -Direction Outbound -Protocol UDP -RemotePort 53 -RemoteAddress 0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
-            "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-TCP53' -Direction Outbound -Protocol TCP -RemotePort 53 -RemoteAddress 0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
-            "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-IPv6-UDP53' -Direction Outbound -Protocol UDP -RemotePort 53 -RemoteAddress 2000::/3,fc00::/7,fe80::/10 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
-            "New-NetFirewallRule -DisplayName 'Shomer-Block-External-DNS-IPv6-TCP53' -Direction Outbound -Protocol TCP -RemotePort 53 -RemoteAddress 2000::/3,fc00::/7,fe80::/10 -Action Block -ErrorAction SilentlyContinue | Out-Null; " +
+            BuildApplyFirewallRulesScript() + "; " +
             "ipconfig /flushdns | Out-Null";
 
         RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{lockScript}\"");
@@ -163,7 +222,7 @@ public static class InstallerOps
             "Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { " +
             "  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses -ErrorAction SilentlyContinue " +
             "}; " +
-            "Get-NetFirewallRule -DisplayName 'Shomer-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
+            BuildRemoveAllShomerFirewallRulesScript() + "; " +
             "ipconfig /flushdns | Out-Null";
 
         RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{restoreScript}\"");
