@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 
 namespace ShomerDesktop;
@@ -36,6 +38,64 @@ public static class DnsSecurityInspector
         if (a == 172 && b >= 16 && b <= 31) return true;
         if (a == 192 && b == 168) return true;
         if (a == 100 && b >= 64 && b <= 127) return true;
+        return false;
+    }
+
+    public static bool IsUnspecifiedIpv6(string ip)
+    {
+        if (!IPAddress.TryParse(ip?.Trim(), out var addr) ||
+            addr.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return false;
+        }
+        return addr.Equals(IPAddress.IPv6None);
+    }
+
+    public static bool IsPrivateOrReservedIpv6(string ip)
+    {
+        if (!IPAddress.TryParse(ip?.Trim(), out var addr) ||
+            addr.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return false;
+        }
+
+        byte[] b = addr.GetAddressBytes();
+        if (b.Length != 16) return false;
+
+        // :: (unspecified) and ::1 (loopback)
+        bool first15Zero = true;
+        for (int i = 0; i < 15; i++)
+        {
+            if (b[i] != 0)
+            {
+                first15Zero = false;
+                break;
+            }
+        }
+        if (first15Zero && (b[15] == 0 || b[15] == 1)) return true;
+
+        // fc00::/7 (Unique Local Address — fc00:: through fdff::)
+        if ((b[0] & 0xFE) == 0xFC) return true;
+
+        // fe80::/10 (Link-local unicast — fe80:: through febf::)
+        if (b[0] == 0xFE && (b[1] & 0xC0) == 0x80) return true;
+
+        // ::ffff:0:0/96 (IPv4-mapped IPv6 — e.g. ::ffff:127.0.0.1, ::ffff:10.0.0.1, ::ffff:192.168.1.1)
+        bool isIpv4Mapped = true;
+        for (int i = 0; i < 10; i++)
+        {
+            if (b[i] != 0)
+            {
+                isIpv4Mapped = false;
+                break;
+            }
+        }
+        if (isIpv4Mapped && b[10] == 0xFF && b[11] == 0xFF)
+        {
+            string mappedIpv4 = $"{b[12]}.{b[13]}.{b[14]}.{b[15]}";
+            return IsPrivateOrReservedIpv4(mappedIpv4);
+        }
+
         return false;
     }
 
@@ -126,6 +186,14 @@ public static class DnsSecurityInspector
             foreach (var ip in records.Ipv4s)
             {
                 if (ip != "0.0.0.0" && IsPrivateOrReservedIpv4(ip))
+                {
+                    return new SecurityVerdict(true, "dns_rebinding", ip);
+                }
+            }
+
+            foreach (var ip in records.Ipv6s)
+            {
+                if (!IsUnspecifiedIpv6(ip) && IsPrivateOrReservedIpv6(ip))
                 {
                     return new SecurityVerdict(true, "dns_rebinding", ip);
                 }
