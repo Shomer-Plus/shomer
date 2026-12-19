@@ -6,27 +6,13 @@
  * weak laptops and budget phones, with zero React/DOM dependencies.
  */
 
-export type CanvasQualityTier = "static" | "low" | "high";
+import type {
+  CanvasQualityConfig,
+  CanvasQualityTier,
+  DeviceCapabilitySignals,
+} from "@/types/canvas";
 
-export interface DeviceCapabilitySignals {
-  prefersReducedMotion: boolean;
-  hardwareConcurrency?: number | null;
-  deviceMemoryGb?: number | null;
-  viewportWidth: number;
-}
-
-export interface CanvasQualityConfig {
-  tier: CanvasQualityTier;
-  animate: boolean;
-  backStrands: number;
-  frontStrands: number;
-  samples: number;
-  wingLines: number;
-  incomingPhotons: number;
-  outgoingPhotons: number;
-  maxDpr: number;
-  targetFps: number;
-}
+export type { CanvasQualityConfig, CanvasQualityTier, DeviceCapabilitySignals };
 
 export const STATIC_CANVAS_CONFIG: CanvasQualityConfig = {
   tier: "static",

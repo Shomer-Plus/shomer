@@ -10,21 +10,17 @@
  * Enforced by ESLint (ADR-0007): zero Node, database, Next.js, or React imports.
  */
 
+import type {
+  DnsSecurityReason,
+  DnsSecurityVerdict,
+  ParsedDnsResponseRecords,
+} from "@/types/dns";
+
+export type { DnsSecurityReason, DnsSecurityVerdict, ParsedDnsResponseRecords };
+
 const DNS_TYPE_A = 1;
 const DNS_TYPE_CNAME = 5;
 const DNS_TYPE_AAAA = 28;
-
-export interface ParsedDnsResponseRecords {
-  cnames: string[];
-  ipv4s: string[];
-  ipv6s: string[];
-}
-
-export interface DnsSecurityVerdict {
-  blocked: boolean;
-  reason: "ok" | "idn_homograph" | "cname_cloaking" | "dns_rebinding";
-  matchedValue?: string;
-}
 
 const LOCAL_ONLY_SUFFIXES = [".local", ".lan", ".home", ".internal", ".localhost"];
 

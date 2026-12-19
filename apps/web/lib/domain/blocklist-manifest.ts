@@ -8,35 +8,19 @@
  * Enforced by ESLint (ADR-0007): zero Node fs/crypto, Next.js, or React imports.
  */
 
-export type BlocklistCategoryId =
-  | "nsfw"
-  | "gambling"
-  | "malware_tif"
-  | "bypass_doh_vpn"
-  | "ads_oisd";
+import type {
+  BlocklistCategoryId,
+  BlocklistManifest,
+  BlocklistPackEntry,
+  CanaryCheckResult,
+} from "@/types/blocklist";
 
-export interface BlocklistPackEntry {
-  category: BlocklistCategoryId;
-  fileName: string;
-  domainCount: number;
-  gzipBytes: number;
-  sha256: string;
-  sourceName: string;
-  sourceUrl: string;
-}
-
-export interface BlocklistManifest {
-  schemaVersion: 1;
-  generatedAt: string;
-  totalDomains: number;
-  packs: BlocklistPackEntry[];
-}
-
-export interface CanaryCheckResult {
-  passed: boolean;
-  missingBlocks: string[];
-  falsePositives: string[];
-}
+export type {
+  BlocklistCategoryId,
+  BlocklistManifest,
+  BlocklistPackEntry,
+  CanaryCheckResult,
+};
 
 const DOMAIN_REGEX =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/;
