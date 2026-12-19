@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/lib/theme/context";
+import { selectCanvasQualityTier } from "@/lib/domain/canvas-performance";
 
 interface StrandSpec {
   layer: "back" | "front";
@@ -117,6 +118,7 @@ function createOutgoingPhotons(): OutgoingPhoton[] {
  * 18 harmonic resonance rings, and a clean unified outgoing light beam.
  */
 export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [canvasPainted, setCanvasPainted] = useState(false);
   const pointerRef = useRef({
@@ -129,8 +131,9 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
   const { theme } = useTheme();
 
   useEffect(() => {
+    const container = containerRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!container || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -138,7 +141,22 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const quality = selectCanvasQualityTier({
+      prefersReducedMotion: prefersReduced,
+      hardwareConcurrency: nav.hardwareConcurrency,
+      deviceMemoryGb: nav.deviceMemory,
+      viewportWidth: window.innerWidth,
+    });
+
+    // Weak CPU / low RAM / reduced motion: disable heavy animation completely (clean static SVG)
+    if (!quality.animate) {
+      return;
+    }
+
     let rafId = 0;
+    let isVisible = true;
+    let isTabVisible = !document.hidden;
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -186,6 +204,10 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
     let lastTime = startTime;
 
     const draw = (now: number) => {
+      if (!isVisible || !isTabVisible) {
+        rafId = 0;
+        return;
+      }
       const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
@@ -660,12 +682,43 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
       rafId = window.requestAnimationFrame(draw);
     };
 
+    const startLoop = () => {
+      if (rafId === 0 && isVisible && isTabVisible) {
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(draw);
+      }
+    };
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const handleResize = () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
       resize();
       draw(performance.now());
       setCanvasPainted(true);
     };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+        if (isVisible && isTabVisible) startLoop();
+        else stopLoop();
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(container);
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isVisible && isTabVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     handleResize();
     const ro = new ResizeObserver(handleResize);
@@ -673,8 +726,10 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
     window.addEventListener("resize", handleResize, { passive: true });
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stopLoop();
+      io.disconnect();
       ro.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("resize", handleResize);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
@@ -683,6 +738,7 @@ export function HeroWaveCanvas({ isRtl = false }: { isRtl?: boolean }) {
 
   return (
     <div
+      ref={containerRef}
       aria-hidden="true"
       className="relative mt-4 h-[250px] w-full select-none sm:mt-6 sm:h-[360px] lg:h-[440px]"
       style={{
