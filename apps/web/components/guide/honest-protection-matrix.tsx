@@ -15,9 +15,9 @@ export function HonestProtectionMatrix() {
       levelHe: "הגנה מרבית לילדים ונוער",
       levelEn: "Maximum Lock for Kids & Teens",
       detailHe:
-        "מונע הסרת האפליקציה או כיבוי VPN/נגישות, חוסם אפליקציות וחנויות אופליין, מסנן גוגל תמונות ו־AI לפני טעינה (0ms), וחוסם ערוצי וואטסאפ.",
+        "מונע הסרת האפליקציה או כיבוי VPN/נגישות, חוסם אפליקציות וחנויות אופליין, מסנן DNS מקומית (Split-Tunnel VPN ללא שרת חיצוני), מסיר גוגל תמונות ו־AI, וחוסם ערוצי וואטסאפ.",
       detailEn:
-        "Prevents uninstall or VPN/Accessibility disable, locks apps & stores offline, strips Google Images & AI pre-render (0ms), and guards WhatsApp Channels.",
+        "Prevents uninstall or VPN/Accessibility disable, locks apps & stores offline, filters DNS locally via split-tunnel VPN (no remote proxy), strips Google Images & AI, and guards WhatsApp Channels.",
       recommended: true,
     },
     {
@@ -26,31 +26,31 @@ export function HonestProtectionMatrix() {
       levelHe: "מעולה למבוגרים וטלפון עסקי",
       levelEn: "Great for Adults & Business Phones",
       detailHe:
-        "כולל את כל מנוע הסינון המקומי, חסימת אפליקציות וערוצי וואטסאפ — אך משתמש טכנולוגי עם גישה להגדרות יכול להסיר ידנית.",
+        "כולל סינון DNS מקומי ב-Split-Tunnel VPN, חסימת אפליקציות וערוצי וואטסאפ — אך ללא Device Owner משתמש עם גישה להגדרות יכול להסיר ידנית.",
       detailEn:
-        "Includes full local filtering, app blocking, and WhatsApp Channel Guard — though a tech-savvy user with Settings access can uninstall manually.",
+        "Includes local split-tunnel VPN DNS filtering, app blocking, and WhatsApp Channel Guard — though without Device Owner a user with Settings access can uninstall manually.",
       recommended: false,
     },
     {
       platformHe: "Windows · תוכנת Shomer.exe",
       platformEn: "Windows · Shomer.exe Desktop",
-      levelHe: "הגנת DNS מקומית + אנטי-עקיפה",
-      levelEn: "Local DNS + Anti-Bypass Lock",
+      levelHe: "הגנת DNS מקומית (מצב משתמש / User-Mode)",
+      levelEn: "Local DNS Shield (User-Mode Desktop App)",
       detailHe:
-        "חוסם מעל מיליון דומיינים (HaGeZi + OISD), אוכף SafeSearch ונועל עקיפות DoH בדפדפנים — עם כפתור איפוס חירום מובנה.",
+        "מסנן DNS מקומית, אוכף SafeSearch ונועל עקיפות DoH בדפדפנים עם כפתור איפוס חירום מובנה. בשקיפות: פועל כרגע כאפליקציית User-Mode (ניתן לסגירה ע״י משתמש עם הרשאות מנהל; שירות LocalSystem מוגן בפיתוח).",
       detailEn:
-        "Blocks 1M+ community domains (HaGeZi + OISD), enforces SafeSearch, and locks browser DoH bypass — with a built-in 1-click Emergency Reset.",
+        "Filters DNS locally, enforces SafeSearch, and blocks browser DoH bypass with a built-in 1-click Emergency Reset. Honest note: currently runs as a user-mode desktop app (closable by an admin user; protected LocalSystem service is on the roadmap).",
       recommended: false,
     },
     {
-      platformHe: "iPhone / iPad (iOS · פרופיל DoH)",
-      platformEn: "iPhone / iPad (iOS · DoH Profile)",
-      levelHe: "סינון DNS מוצפן (ללא נעילת אפליקציות)",
-      levelEn: "Encrypted DNS Filter (No Native App Lock)",
+      platformHe: "iPhone / iPad / macOS (פרופיל .mobileconfig DoH)",
+      platformEn: "iPhone / iPad / macOS (.mobileconfig DoH Profile)",
+      levelHe: "סינון DoH מוצפן לכל משפחה (/api/doh)",
+      levelEn: "Per-Family Encrypted DoH (/api/doh)",
       detailHe:
-        "חוסם אתרי פורנו, הימורים ו־CNAME Cloaking ואוכף SafeSearch. ללא Apple Supervised MDM, iOS אינו מאפשר חסימת פתיחת אפליקציות צד שלישי.",
+        "מפנה לכתובת DoH אישית של המשפחה (/api/doh/[token]) החוסמת אתרי מבוגרים, הימורים, CNAME Cloaking ו-DNS Rebinding ואוכפת SafeSearch ללא רישום לוגים. הפרופיל הוא קובץ .mobileconfig (ללא חתימת PKCS#7); ללא Apple Supervised MDM לא ניתן לנעול אפליקציות צד שלישי או למנוע הסרה ידנית.",
       detailEn:
-        "Blocks adult sites, gambling, and CNAME cloaking while enforcing SafeSearch. Without Apple Supervised MDM, iOS cannot lock third-party apps.",
+        "Routes DNS to your per-family encrypted DoH endpoint (/api/doh/[token]) with adult/gambling filtering, CNAME uncloaking, DNS rebinding protection, and Zero-Log SafeSearch. Delivered as an unsigned .mobileconfig profile; without Apple Supervised MDM, iOS cannot lock third-party apps or prevent manual removal.",
       recommended: false,
     },
   ];

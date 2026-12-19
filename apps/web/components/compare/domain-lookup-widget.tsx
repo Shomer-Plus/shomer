@@ -38,8 +38,8 @@ export function DomainLookupWidget() {
             </h2>
             <p className="mt-1 text-sm text-[var(--fg-muted)]">
               {isHe
-                ? "הקלד כל כתובת אתר כדי לראות בזמן אמת מה חסום ומה פתוח בכל רמת הגנה — כולל מנוע HaGeZi + OISD והגנת IDN."
-                : "Type any domain to inspect real-time policy enforcement across every protection tier — zero tracking, 100% local evaluation."}
+                ? "הקלד כל כתובת אתר כדי לראות מיידית מה חסום ומה פתוח בכל רמת הגנה — בדיקה מקומית של מדיניות השכבות וזיהוי IDN (ללא שליחת מידע לשרת)."
+                : "Type any domain to inspect instant static policy-tier rules and IDN homograph checks across every protection tier — zero tracking, 100% local evaluation."}
             </p>
           </div>
         </div>

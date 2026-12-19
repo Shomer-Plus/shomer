@@ -77,9 +77,9 @@ const GUIDE_FAQ_ITEMS: readonly GuideFaqItem[] = [
     questionEn:
       "How can a mobile phone shop or community technician install Shomer+ for customers in 5 minutes?",
     answerHe:
-      "דרך פורטל המשווקים החינמי (/reseller): בוחרים פרופיל מותאם ללקוח (עסקי כשר, נוער או משפחה), מציגים את קוד ה-QR של Android Enterprise Device Owner או מפיקים פרופיל iOS חתום, והמכשיר מוכן ונעול תוך 5 דקות. השימוש בתוכנה עולה לחנות ₪0 — כך שבעלי חנויות וטכנאים שומרים לעצמם 100% משכר העבודה והשירות.",
+      "דרך פורטל המשווקים החינמי (/reseller): בוחרים פרופיל מותאם ללקוח (עסקי כשר, נוער או משפחה), מציגים את קוד ה-QR של Android Enterprise Device Owner או מפיקים פרופיל .mobileconfig מוצפן (DoH) ל-iOS, והמכשיר מוכן תוך 5 דקות. השימוש בתוכנה עולה לחנות ₪0 — כך שבעלי חנויות וטכנאים שומרים לעצמם 100% משכר העבודה והשירות.",
     answerEn:
-      "Through our free Reseller Portal (/reseller): select a customer preset (Kosher Business, Youth, or Family), scan the generated Android Enterprise Device Owner QR code or install the signed iOS profile, and hand over a locked, verified phone in 5 minutes. Software licensing is $0, so shops and technicians keep 100% of their service fee.",
+      "Through our free Reseller Portal (/reseller): select a customer preset (Kosher Business, Youth, or Family), scan the generated Android Enterprise Device Owner QR code or install the encrypted DoH .mobileconfig iOS profile, and hand over a configured phone in 5 minutes. Software licensing is $0, so shops and technicians keep 100% of their service fee.",
   },
 ];
 
