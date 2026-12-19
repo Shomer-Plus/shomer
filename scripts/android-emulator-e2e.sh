@@ -194,7 +194,7 @@ else
 fi
 adb forward --remove tcp:18899 >/dev/null 2>&1 || true
 
-log "6d. Verifying LIVE DNS blocking (tiktok.com -> BLOCKED) vs allowlist (dirshu.co.il / google.com -> ALLOWED)"
+log "6d. Verifying LIVE DNS blocking (tiktok.com -> BLOCKED) vs allowlist (google.com -> ALLOWED)"
 TIKTOK_PING=$(adb shell "ping -c 1 -W 3 tiktok.com 2>&1" || true)
 log "Live DNS check (tiktok.com): $TIKTOK_PING"
 if echo "$TIKTOK_PING" | grep -E -q "0\.0\.0\.0|unknown host|bad address|Name or service not known|100% packet loss|Unreachable"; then
@@ -203,7 +203,18 @@ else
   fail "tiktok.com unexpectedly resolved & responded while ShomerVpnService is active! Output: $TIKTOK_PING"
 fi
 
-log "6e. Verifying ChannelGuardService AccessibilityService is genuinely bound"
+GOOGLE_PING=$(adb shell "ping -c 1 -W 5 google.com 2>&1" || true)
+log "Live DNS check (google.com): $GOOGLE_PING"
+if echo "$GOOGLE_PING" | grep -E -q "PING google\.com \([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\)|216\.239\.38\.120"; then
+  log "PASS: google.com resolved cleanly (SafeSearch VIP / public IP) while tiktok.com is blocked!"
+else
+  fail "google.com failed to resolve through ShomerVpnService! Output: $GOOGLE_PING"
+fi
+
+log "6e. Re-enabling AccessibilityService after force-stop & verifying ChannelGuardService is genuinely bound"
+adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
+adb shell settings put secure accessibility_enabled 1
+sleep 2
 ACC_DUMP=$(adb shell dumpsys accessibility 2>/dev/null | grep -i "ChannelGuardService" | head -n 3 || true)
 log "Accessibility dump: $ACC_DUMP"
 if echo "$ACC_DUMP" | grep -qi "ChannelGuardService"; then
