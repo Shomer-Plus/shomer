@@ -32,6 +32,9 @@ class LocalFilteringProxy(
     private val isCaTrustedProvider: () -> Boolean,
     private val isHebrewProvider: () -> Boolean,
     private val onBlockedEvent: () -> Unit,
+    private val nsfwVisionEngine: NsfwVisionEngine? = null,
+    private val nsfwTierProvider: () -> NsfwVisionGuard.ProtectionTier = { NsfwVisionGuard.ProtectionTier.OFF },
+    private val proxyPort: Int = PROXY_PORT,
 ) {
     companion object {
         const val PROXY_HOST = "127.0.0.1"
@@ -48,10 +51,13 @@ class LocalFilteringProxy(
     val isRunning: Boolean
         get() = running.get()
 
+    val boundPort: Int
+        get() = serverSocket?.localPort ?: -1
+
     fun start(): Boolean {
         if (running.get()) return true
         return try {
-            val ss = ServerSocket(PROXY_PORT, 64, InetAddress.getByName(PROXY_HOST))
+            val ss = ServerSocket(proxyPort, 64, InetAddress.getByName(PROXY_HOST))
             serverSocket = ss
             workerPool = Executors.newCachedThreadPool()
             running.set(true)
@@ -345,6 +351,33 @@ class LocalFilteringProxy(
 
             val bodyStream = if (status in 200..399) conn.inputStream else conn.errorStream
             val rawBytes = bodyStream?.use { readBoundedBytes(it, 6 * 1024 * 1024) } ?: ByteArray(0)
+
+            // ADR-0032 Phase 3 (Issue #169): On-device NSFW Vision Guard for non-allowlisted
+            // image/jpeg, image/png, image/webp responses (bounded concurrency, LRU SHA-256 cache,
+            // graceful fallback when optional .tflite weights asset is absent).
+            if (status in 200..299 &&
+                rawBytes.isNotEmpty() &&
+                nsfwVisionEngine != null &&
+                NsfwVisionGuard.isInspectableImageContentType(contentType)
+            ) {
+                val host = HtmlDomSanitizer.extractHostFromUrl(fullUrl)
+                val refererHdr = reqHeaders.entries.firstOrNull { it.key.equals("referer", true) }?.value
+                val refHost = if (!refererHdr.isNullOrBlank()) HtmlDomSanitizer.extractHostFromUrl(refererHdr) else null
+                val outcome = nsfwVisionEngine.inspectImage(
+                    host = host,
+                    contentType = contentType,
+                    imageBytes = rawBytes,
+                    tier = nsfwTierProvider(),
+                    allowlistedHosts = cfg.allowedDomains,
+                    refererHost = refHost,
+                )
+                if (outcome.blocked) {
+                    onBlockedEvent()
+                    val placeholder = NsfwVisionGuard.BLOCKED_IMAGE_PLACEHOLDER_SVG.toByteArray(StandardCharsets.UTF_8)
+                    writeHttpResponse(out, 200, "OK", "image/svg+xml; charset=utf-8", placeholder)
+                    return
+                }
+            }
 
             val finalBytes = if (lowerCt.contains("text/html") && rawBytes.isNotEmpty()) {
                 val rawHtml = String(rawBytes, StandardCharsets.UTF_8)
