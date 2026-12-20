@@ -27,6 +27,7 @@ object InAppUpdateInstaller {
     private const val UPDATE_CHANNEL_ID = "shomer_updates_channel"
     private const val UPDATE_NOTIF_ID = 4091
     private const val MAX_REDIRECTS = 5
+    const val ACTION_INSTALL_SESSION_STATUS = "org.shomer.protection.ACTION_INSTALL_SESSION_STATUS"
 
     fun canInstallPackages(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -118,6 +119,13 @@ object InAppUpdateInstaller {
                                 lastPercent = pct
                                 onProgressPercent(pct)
                             }
+                        } else {
+                            // Unknown Content-Length (chunked CDN): report smooth estimated % (assuming ~12MB APK)
+                            val approxPct = ((downloaded * 100L) / (12L * 1024L * 1024L)).toInt().coerceIn(1, 95)
+                            if (approxPct != lastPercent) {
+                                lastPercent = approxPct
+                                onProgressPercent(approxPct)
+                            }
                         }
                     }
                     output.flush()
@@ -178,13 +186,18 @@ object InAppUpdateInstaller {
                         session.fsync(output)
                     }
                 }
-                val callbackIntent = Intent(context, UpdateInstallReceiver::class.java)
+                // Deliver PackageInstaller callback directly to foreground MainActivity so Android 14/15
+                // & Xiaomi HyperOS BAL restrictions NEVER silently block STATUS_PENDING_USER_ACTION!
+                val callbackIntent = Intent(context, MainActivity::class.java).apply {
+                    action = ACTION_INSTALL_SESSION_STATUS
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 } else {
                     PendingIntent.FLAG_UPDATE_CURRENT
                 }
-                val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
+                val pendingIntent = PendingIntent.getActivity(context, sessionId, callbackIntent, flags)
                 session.commit(pendingIntent.intentSender)
             } catch (e: Exception) {
                 try {

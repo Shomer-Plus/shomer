@@ -362,7 +362,9 @@ class ShomerPrefs(context: Context) {
             editor.remove(KEY_LATEST_REQUEST_STATUS)
             editor.remove(KEY_LATEST_REQUEST_REASON)
         }
-        editor.apply()
+        // Synchronous commit() guarantees synced policy survives immediate HyperOS process kill
+        editor.commit()
+        org.shomer.android.ChannelGuardService.invalidatePolicyCache()
     }
 
     fun clearPairing() {
