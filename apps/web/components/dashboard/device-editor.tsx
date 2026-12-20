@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
-import { ANDROID_STANDARD_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
+import { ANDROID_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { ESSENTIAL_APPS } from "@/lib/app-catalog";
 import { PlatformBrandIcon } from "@/components/brand-icons";
 import { Modal } from "@/components/ui/modal";
@@ -411,6 +411,10 @@ export function DeviceEditor({
     setEnforceSafeSearch(resolved.enforceSafeSearch);
     setCustomBlocklist(resolved.customBlocklist);
     setCustomAllowlist(resolved.customAllowlist);
+    // Clear stale per-service overrides when switching presets so old allowedServices
+    // (e.g. tiktok/instagram) never silently punch holes in the new protection preset.
+    setBlockedServices([]);
+    setAllowedServices([]);
   };
 
   const handleSelectLevel = (nextLevel: PolicyLevel) => {
@@ -720,7 +724,7 @@ export function DeviceEditor({
     device.platform === "ios"
       ? `/api/ios/profile/${device.id}`
       : device.platform === "android"
-        ? ANDROID_STANDARD_APK_URL
+        ? ANDROID_APK_URL
         : device.platform === "macos"
           ? `/api/macos/profile/${device.id}`
           : device.platform === "linux"

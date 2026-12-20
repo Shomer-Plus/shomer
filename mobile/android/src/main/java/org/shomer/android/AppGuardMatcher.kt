@@ -104,10 +104,11 @@ object AppGuardMatcher {
         if (level == "kosher" || level == "strict") {
             result.addAll(OFFLINE_STRICT_AND_KOSHER_PACKAGES)
         }
-        // ADR-0032 Phase 4: Block built-in VPN browsers (Opera, Tor) & third-party VPN bypass apps
-        // across kosher, strict, and family tiers so children cannot circumvent local filtering.
+        // ADR-0032 Phase 4 + Gamban Parity: Block built-in VPN browsers (Opera, Tor), third-party VPN
+        // bypass apps, AND Israeli/Global gambling & betting apps across kosher, strict, and family tiers.
         if (level == "kosher" || level == "strict" || level == "family") {
             result.addAll(BypassAppFirewallCatalog.HIGH_RISK_BYPASS_PACKAGES)
+            result.addAll(GamblingGuardCatalog.EXPLICIT_GAMBLING_PACKAGES)
         }
         return result
     }
@@ -189,6 +190,10 @@ object AppGuardMatcher {
         map(setOf("com.reddit.frontpage"), "Reddit")
         map(setOf("org.telegram.messenger"), "Telegram", "טלגרם")
         map(setOf("com.discord"), "Discord", "דיסקורד")
+        // Gamban-on-Steroids: Israeli + Global gambling & betting launcher labels (HE + EN)
+        for ((label, pkgs) in GamblingGuardCatalog.LAUNCHER_LABEL_TO_PACKAGES) {
+            normalizeLauncherLabel(label)?.let { put(it, pkgs) }
+        }
     }
 
     /**
@@ -287,6 +292,78 @@ object AppGuardMatcher {
         if (pkg.isEmpty()) return false
         if (pkg in NEVER_BLOCK_PACKAGES) return false
         return blockedPackages.any { it.trim().lowercase() == pkg }
+    }
+
+    /**
+     * Gamban-on-Steroids app blocker: checks explicit [blockedPackages] AND (when gambling guard
+     * is active for the policy level) zero-day heuristic gambling/betting APKs via
+     * [GamblingGuardCatalog.isHeuristicGamblingPackage], while strictly honoring
+     * "Allow Always Wins" ([allowedPackages]) and Anti-Lockout ([NEVER_BLOCK_PACKAGES]).
+     */
+    fun shouldBlockAppPackageWithHeuristics(
+        packageName: String?,
+        blockedPackages: Set<String>,
+        allowedPackages: Set<String>,
+        policyLevel: String?,
+    ): Boolean {
+        val pkg = packageName?.trim()?.lowercase() ?: return false
+        if (pkg.isEmpty() || pkg in NEVER_BLOCK_PACKAGES) return false
+        val normalizedAllowed = normalizePackages(allowedPackages)
+        if (pkg in normalizedAllowed) return false
+        if (shouldBlockAppPackage(pkg, blockedPackages)) return true
+        val level = policyLevel?.trim()?.lowercase() ?: ""
+        val gamblingGuardActive = level == "kosher" || level == "strict" || level == "family"
+        // If the parent explicitly allowed the canonical Winner/Bet365 package family, do not override via heuristic
+        val parentAllowedGambling = normalizedAllowed.any { it in GamblingGuardCatalog.EXPLICIT_GAMBLING_PACKAGES }
+        if (gamblingGuardActive && !parentAllowedGambling && GamblingGuardCatalog.isHeuristicGamblingPackage(pkg)) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Pure, JVM-tested Red-Team debounce gate for app slams:
+     * Launcher-click pre-interceptions (`isLauncherClick = true`) NEVER arm the window-slam
+     * debounce, so when POCO/HyperOS launches a blocked app 50-150ms after the home-screen tap,
+     * the real window-open slam (`isLauncherClick = false`) ALWAYS fires!
+     */
+    class SlamDebounceGate(private val windowDebounceMs: Long = 120L) {
+        private val lastWindowSlamByPkg = HashMap<String, Long>()
+        private val lastLauncherTapByPkg = HashMap<String, Long>()
+
+        fun shouldAllowSlam(packageName: String, isLauncherClick: Boolean, nowMs: Long): Boolean {
+            val key = packageName.trim().lowercase()
+            if (key.isEmpty()) return false
+            return if (isLauncherClick) {
+                val last = lastLauncherTapByPkg[key] ?: Long.MIN_VALUE
+                if (last != Long.MIN_VALUE && nowMs - last < windowDebounceMs) return false
+                lastLauncherTapByPkg[key] = nowMs
+                true
+            } else {
+                val last = lastWindowSlamByPkg[key] ?: Long.MIN_VALUE
+                if (last != Long.MIN_VALUE && nowMs - last < windowDebounceMs) return false
+                lastWindowSlamByPkg[key] = nowMs
+                true
+            }
+        }
+    }
+
+    /**
+     * Pure helper for split-screen / MIUI floating window / PiP detection: returns the first
+     * visible application package in [visibleWindowPackages] that should be blocked.
+     */
+    fun findFirstBlockedVisibleWindow(
+        visibleWindowPackages: Collection<String>,
+        blockedPackages: Set<String>,
+        allowedPackages: Set<String>,
+        policyLevel: String?,
+    ): String? {
+        for (pkg in visibleWindowPackages) {
+            if (shouldBlockAppPackageWithHeuristics(pkg, blockedPackages, allowedPackages, policyLevel)) {
+                return pkg.trim().lowercase()
+            }
+        }
+        return null
     }
 
     fun isBrowserOrSearchApp(packageName: String?): Boolean {

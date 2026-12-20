@@ -66,8 +66,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var prefs: ShomerPrefs
-    private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val updateExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val ioExecutor: ExecutorService = Executors.newFixedThreadPool(2)
+    private val updateExecutor: ExecutorService = Executors.newFixedThreadPool(2)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private lateinit var rootScroll: ScrollView
@@ -296,11 +296,53 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == InAppUpdateInstaller.ACTION_INSTALL_SESSION_STATUS) {
+            handleInstallSessionStatus(intent)
+            return
+        }
         if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
             applyPairedStartup()
             renderScreen()
         } else if (prefs.isPaired && !ShomerVpnService.isVpnActive) {
             startSafeProtectionService()
+        }
+    }
+
+    /** Handles Android PackageInstaller.Session callbacks directly in foreground Activity (zero Android 14/HyperOS BAL drop). */
+    private fun handleInstallSessionStatus(intent: Intent) {
+        val status = intent.getIntExtra(
+            android.content.pm.PackageInstaller.EXTRA_STATUS,
+            android.content.pm.PackageInstaller.STATUS_FAILURE,
+        )
+        when (status) {
+            android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirmIntent != null) {
+                    try {
+                        startActivity(confirmIntent)
+                    } catch (_: Exception) {
+                        showBanner(t("לא ניתן לפתוח את מסך העדכון", "Could not open update dialog"), isError = true)
+                    }
+                }
+            }
+            android.content.pm.PackageInstaller.STATUS_SUCCESS -> {
+                showBanner(t("העדכון הושלם בהצלחה!", "Update installed successfully!"), isError = false)
+            }
+            android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                // User cancelled install prompt
+            }
+            else -> {
+                val msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)
+                showBanner(
+                    t("העדכון לא הושלם (${msg ?: status})", "Update failed (${msg ?: status})"),
+                    isError = true,
+                )
+            }
         }
     }
 
@@ -1339,14 +1381,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 mainHandler.post {
-                    updateModal?.setDownloadingState(true, t("מכין התקנה...", "Preparing install..."))
+                    updateModal?.setDownloadingState(true, t("פותח התקנה...", "Launching installer..."))
                 }
-                // Release active TUN/Foreground VPN cleanly BEFORE PackageInstaller replaces our APK
-                // (prevents MIUI/HyperOS PackageInstaller hang that previously required Force Stop;
-                // ShomerBootReceiver MY_PACKAGE_REPLACED restarts ShomerVpnService automatically after install)
-                stopSafeProtectionService()
-                Thread.sleep(250L)
-                // Stage & commit PackageInstaller.Session off the UI thread so large APKs never cause jank/ANR
+                // Stage & commit PackageInstaller.Session directly to foreground MainActivity
+                // (never kill VPN prematurely; zero Android 14/HyperOS BAL drop!)
                 InAppUpdateInstaller.launchApkInstaller(this, apkFile)
                 mainHandler.post {
                     isDownloadingUpdate = false
@@ -1559,6 +1597,13 @@ class MainActivity : AppCompatActivity() {
                     DeviceOwnerHardening.applyHardening(
                         context = this,
                         lockFactoryReset = prefs.lockMode != "unlocked",
+                    )
+                    DeviceOwnerHardening.applyAppPolicy(
+                        context = this,
+                        level = synced.policy.level,
+                        hideAppStore = synced.policy.hideAppStore,
+                        blockedAppPackages = synced.blockedAppPackages.toSet(),
+                        allowedAppPackages = synced.allowedAppPackages.toSet(),
                     )
                     startSafeProtectionService()
                     renderScreen(
@@ -1896,13 +1941,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isChannelGuardServiceEnabled(): Boolean {
+        if (ChannelGuardService.isServiceConnected) return true
         val enabledServices = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
         ) ?: return false
-        val target = ChannelGuardService::class.java.name
-        return enabledServices.contains(target, ignoreCase = true) ||
+        val listedInSettings = enabledServices.contains(ChannelGuardService::class.java.name, ignoreCase = true) ||
             enabledServices.contains("ChannelGuardService", ignoreCase = true)
+        if (!listedInSettings) return false
+        // Verify with AccessibilityManager so zombie/killed HyperOS services are NEVER reported as healthy
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+            ?: return false
+        return try {
+            am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .any { info ->
+                    val id = info.id ?: ""
+                    id.contains("ChannelGuardService", ignoreCase = true)
+                }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun canDrawOverlaysSafe(): Boolean = try {

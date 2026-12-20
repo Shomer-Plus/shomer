@@ -26,9 +26,18 @@ const FEEDS = [
   {
     category: "gambling",
     fileName: "gambling.txt.gz",
-    sourceName: "HaGeZi Gambling",
+    sourceName: "HaGeZi Gambling + Israeli Betting Supplement",
     sourceUrl: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling-onlydomains.txt",
-    mustBlock: ["bet365.com"],
+    extraDomains: [
+      "winner.co.il",
+      "toto.org.il",
+      "winnerline.co.il",
+      "7xl.com",
+      "ggpoker.co.il",
+      "polymarket.com",
+      "kalshi.com",
+    ],
+    mustBlock: ["bet365.com", "winner.co.il", "toto.org.il", "pokerstars.com", "stake.com"],
   },
   {
     category: "malware_tif",
@@ -133,6 +142,11 @@ async function main() {
         const d = normalizeLine(raw);
         if (d) set.add(d);
       }
+    }
+
+    for (const extra of feed.extraDomains ?? []) {
+      const d = normalizeLine(extra);
+      if (d) set.add(d);
     }
 
     // Safety guard: never allow any essential domain into a blocklist pack

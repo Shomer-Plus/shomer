@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Download, ArrowUpRight } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { useDetectedOsName } from "@/lib/detect-os";
-import { ANDROID_STANDARD_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
+import { ANDROID_APK_URL, WINDOWS_INSTALLER_URL } from "@/lib/downloads";
 import { HeroWaveCanvas } from "./hero-wave-canvas";
 import { HeroTitaniumStage } from "./hero-titanium-stage";
 
@@ -112,7 +112,7 @@ export function HeroSection() {
         >
           {osName === "Android" || osName === "Windows" ? (
             <a
-              href={osName === "Android" ? ANDROID_STANDARD_APK_URL : WINDOWS_INSTALLER_URL}
+              href={osName === "Android" ? ANDROID_APK_URL : WINDOWS_INSTALLER_URL}
               download
               style={{
                 backgroundColor: "var(--inv-bg)",
