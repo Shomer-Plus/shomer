@@ -23,6 +23,7 @@ public sealed class DnsEngine : IDisposable
     private HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _syncedPackDomains = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CacheEntry> _dnsCache = new(StringComparer.OrdinalIgnoreCase);
+    private long _policyEpoch;
     private string[]? _ossListDomains;
     private bool _enforceSafeSearch = true;
     private string _level = "kosher";
@@ -220,6 +221,7 @@ public sealed class DnsEngine : IDisposable
             _enforceSafeSearch = st.EnforceSafeSearch;
             _level = level;
         }
+        Interlocked.Increment(ref _policyEpoch);
         _dnsCache.Clear();
     }
 
@@ -228,19 +230,23 @@ public sealed class DnsEngine : IDisposable
     /// into the live engine without interrupting concurrent DNS queries.
     /// Critical recovery domains are always stripped and custom allowlists still take precedence.
     /// </summary>
-    public int SwapSyncedBlocklistDomains(IEnumerable<string> domains)
+    public int SwapSyncedBlocklistDomains(IEnumerable<string>? domains)
     {
         var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in domains)
+        if (domains is not null)
         {
-            var clean = NormalizeDomain(raw);
-            if (!string.IsNullOrEmpty(clean) && !CriticalRecoveryDomains.Contains(clean))
+            foreach (var raw in domains)
             {
-                next.Add(clean);
+                var clean = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(clean) && !CriticalRecoveryDomains.Contains(clean))
+                {
+                    next.Add(clean);
+                }
             }
         }
 
         Interlocked.Exchange(ref _syncedPackDomains, next);
+        Interlocked.Increment(ref _policyEpoch);
         _dnsCache.Clear();
         OnLog?.Invoke("sync", $"Blocklist packs swapped atomically ({next.Count:N0} domains)");
         return next.Count;
@@ -248,7 +254,8 @@ public sealed class DnsEngine : IDisposable
 
     private string[] LoadOptionalOssLists()
     {
-        if (_ossListDomains is not null) return _ossListDomains;
+        var cached = Volatile.Read(ref _ossListDomains);
+        if (cached is not null) return cached;
 
         var loaded = new List<string>();
         try
@@ -273,8 +280,9 @@ public sealed class DnsEngine : IDisposable
         }
         catch { }
 
-        _ossListDomains = loaded.ToArray();
-        return _ossListDomains;
+        var result = loaded.ToArray();
+        Volatile.Write(ref _ossListDomains, result);
+        return result;
     }
 
     public void Start(bool tryPort53)
@@ -356,6 +364,7 @@ public sealed class DnsEngine : IDisposable
     public void Stop()
     {
         try { _cts?.Cancel(); } catch { }
+        try { _cts?.Dispose(); } catch { }
         try { _udp?.Close(); _udp?.Dispose(); } catch { }
         try { _udpV6?.Close(); _udpV6?.Dispose(); } catch { }
         _udp = null;
@@ -472,6 +481,10 @@ public sealed class DnsEngine : IDisposable
                 return;
             }
 
+            // Snapshot policy epoch before evaluation so a mid-flight SwapSyncedBlocklistDomains / ApplyPolicy
+            // cannot have its cache clear raced and poisoned by an older in-flight upstream response.
+            long policyEpoch = Volatile.Read(ref _policyEpoch);
+
             if (IsBlocked(domain))
             {
                 byte[] nx = BuildNxDomain(req, questionEnd);
@@ -529,6 +542,17 @@ public sealed class DnsEngine : IDisposable
                 : await ForwardUpstreamAsync(req, level, ct);
             if (upstreamAnswer is not null && upstreamAnswer.Length >= 12)
             {
+                // If policy/blocklist swapped while upstream was in-flight, re-verify domain block status
+                // and skip caching so stale pre-swap answers can never poison the post-swap cache.
+                bool epochUnchanged = Volatile.Read(ref _policyEpoch) == policyEpoch;
+                if (!epochUnchanged && IsBlocked(domain))
+                {
+                    byte[] nx = BuildNxDomain(req, questionEnd);
+                    await SafeSendAsync(udp, nx, ep);
+                    OnLog?.Invoke("blocked", $"BLOCKED [post_swap] {domain}");
+                    return;
+                }
+
                 // CNAME Uncloaking & DNS Rebinding Shield (ADR-0032 / Issue #189)
                 var (filteredReply, verdict) = InspectAndFilterUpstreamResponse(domain, req, questionEnd, upstreamAnswer);
                 if (verdict.Blocked)
@@ -538,7 +562,10 @@ public sealed class DnsEngine : IDisposable
                     return;
                 }
 
-                CacheResponse(cacheKey, filteredReply);
+                if (epochUnchanged && Volatile.Read(ref _policyEpoch) == policyEpoch)
+                {
+                    CacheResponse(cacheKey, filteredReply);
+                }
                 await SafeSendAsync(udp, filteredReply, ep);
                 return;
             }
