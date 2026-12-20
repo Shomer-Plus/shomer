@@ -109,10 +109,12 @@ wait_for_emulator_ready
 adb install -r -g "$APK_PATH" | tee -a "$REPORT"
 
 log "2. Activating ShomerAdminReceiver as Device Admin (matching standard non-DO user phone!)"
-# Try Device Owner FIRST (safe optional check). NOTE: a FAILED `dpm set-device-owner` rolls back by
-# calling removeActiveAdmin(), so Device Admin must be (re)activated AFTER this attempt.
-adb shell dpm set-device-owner org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || log "Running in Standard Non-DO User Mode (identical to consumer phones)"
 adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver | tee -a "$REPORT" || true
+# Also try Device Owner if emulator has no pre-existing accounts (safe optional check)
+adb shell dpm set-device-owner org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || log "Running in Standard Non-DO User Mode (identical to consumer phones)"
+# A FAILED `dpm set-device-owner` rolls back via removeActiveAdmin(), so re-activate the Gamban
+# Pillar 3 anti-uninstall Device Admin exactly like a consumer completing the setup wizard.
+adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || true
 
 log "3. Enabling AccessibilityService (ChannelGuardService) for offline App & Settings Anti-Tamper Guard"
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
