@@ -149,7 +149,10 @@ class BlocklistSyncManager(
                     var line = reader.readLine()
                     while (line != null) {
                         val normalized = normalizeDomainLine(line)
-                        if (normalized != null && normalized !in SAFETY_MUST_ALLOW) {
+                        if (normalized != null &&
+                            normalized !in SAFETY_MUST_ALLOW &&
+                            normalized.removePrefix("www.") !in SAFETY_MUST_ALLOW
+                        ) {
                             out.add(normalized)
                         }
                         line = reader.readLine()

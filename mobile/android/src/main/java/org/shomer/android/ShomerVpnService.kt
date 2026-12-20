@@ -114,6 +114,7 @@ class ShomerVpnService : VpnService() {
     private var workerPool: ExecutorService? = null
     private var syncScheduler: ScheduledExecutorService? = null
     private var localProxy: LocalFilteringProxy? = null
+    private var nsfwClassifierHandle: OptionalTfliteNsfwClassifier.ClassifierHandle? = null
     private var nsfwVisionEngine: NsfwVisionEngine? = null
     private val localCaManager: LocalCaManager by lazy {
         LocalCaManager(java.io.File(filesDir, "shomer_ca"))
@@ -243,6 +244,8 @@ class ShomerVpnService : VpnService() {
         teardownVpn()
         try { nsfwVisionEngine?.close() } catch (_: Exception) {}
         nsfwVisionEngine = null
+        try { nsfwClassifierHandle?.close() } catch (_: Exception) {}
+        nsfwClassifierHandle = null
         super.onDestroy()
     }
 
@@ -769,9 +772,11 @@ class ShomerVpnService : VpnService() {
 
     private fun ensureLocalProxyStarted() {
         if (localProxy?.isRunning == true) return
-        val visionEngine = nsfwVisionEngine ?: NsfwVisionEngine(
-            classifier = OptionalTfliteNsfwClassifier.createOrFallback(applicationContext),
-        ).also { nsfwVisionEngine = it }
+        val visionEngine = nsfwVisionEngine ?: run {
+            val handle = OptionalTfliteNsfwClassifier.createWithBackend(applicationContext)
+            nsfwClassifierHandle = handle
+            NsfwVisionEngine(classifier = handle.classifier).also { nsfwVisionEngine = it }
+        }
         val proxy = LocalFilteringProxy(
             caManager = localCaManager,
             configProvider = {

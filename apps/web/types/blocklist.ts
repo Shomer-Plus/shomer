@@ -3,7 +3,9 @@ export type BlocklistCategoryId =
   | "gambling"
   | "malware_tif"
   | "bypass_doh_vpn"
-  | "ads_oisd";
+  | "ads_oisd"
+  | "native_telemetry"
+  | "nrd_crypto";
 
 export interface BlocklistPackEntry {
   category: BlocklistCategoryId;

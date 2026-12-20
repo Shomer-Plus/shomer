@@ -139,6 +139,8 @@ cat > /tmp/shomer_protection_prefs.xml <<'EOF'
     <boolean name="block_google_shopping" value="true" />
     <boolean name="hide_app_store" value="true" />
     <boolean name="battery_confirmed_by_user" value="true" />
+    <boolean name="prominent_disclosure_vpn_accepted" value="true" />
+    <boolean name="prominent_disclosure_accessibility_accepted" value="true" />
     <string name="lock_mode">guardian_pin</string>
     <string name="filtering_mode">local_on_device</string>
     <set name="blocked_domains">
@@ -158,15 +160,80 @@ adb shell "run-as org.shomer.protection mkdir -p shared_prefs"
 adb shell "run-as org.shomer.protection cp /data/local/tmp/shomer_protection_prefs.xml shared_prefs/shomer_protection_prefs.xml"
 adb shell "rm -f /data/local/tmp/shomer_protection_prefs.xml"
 
-# Relaunch MainActivity so DeviceOwnerHardening + Local CA silent install run with paired state
+# Grant Android 14 VPN consent (appops ACTIVATE_VPN) BEFORE relaunching paired MainActivity
+# so MainActivity.onCreate() itself starts ShomerVpnService cleanly (exported=false preserved!).
+adb shell appops set org.shomer.protection ACTIVATE_VPN allow >/dev/null 2>&1 || true
+
+# Relaunch MainActivity so DeviceOwnerHardening + Local CA + LIVE ShomerVpnService start with paired state
 adb shell am force-stop org.shomer.protection
 launch_main_activity_and_verify_focus "02-shomer-paired-kosher" 5
+sleep 3
 
 log "6. Verifying Local CA certificate generated on device"
 if adb shell "run-as org.shomer.protection ls files/shomer_ca/ShomerLocalCA.crt" >/dev/null 2>&1; then
   log "PASS: Per-device Local CA certificate (ShomerLocalCA.crt) exists in app storage!"
 else
   log "INFO: Triggering CA check via service start"
+fi
+
+log "6b. Verifying LIVE ShomerVpnService kernel TUN interface (tun0 -> 10.215.173.1)"
+TUN_INFO=$(adb shell ip addr show tun0 2>/dev/null || true)
+log "Live TUN interface state: $TUN_INFO"
+if echo "$TUN_INFO" | grep -q "10.215.173.1"; then
+  log "PASS: Live ShomerVpnService kernel TUN interface (tun0 -> 10.215.173.1) is UP!"
+else
+  fail "ShomerVpnService tun0 (10.215.173.1) did not come UP! Output: $TUN_INFO"
+fi
+
+log "6c. Verifying LIVE LocalFilteringProxy socket on 127.0.0.1:8899"
+adb forward tcp:18899 tcp:8899 >/dev/null 2>&1 || true
+if bash -c 'exec 3<>/dev/tcp/127.0.0.1/18899' 2>/dev/null; then
+  log "PASS: LocalFilteringProxy (127.0.0.1:8899) is actively accepting live connections!"
+else
+  fail "LocalFilteringProxy (127.0.0.1:8899) is NOT listening while VPN is active!"
+fi
+adb forward --remove tcp:18899 >/dev/null 2>&1 || true
+
+log "6d. Verifying LIVE DNS blocking (tiktok.com & instagram.com -> BLOCKED) vs allowlist (google.com & dirshu.co.il -> ALLOWED)"
+for BLOCKED_DOMAIN in tiktok.com instagram.com; do
+  BLOCKED_PING=$(adb shell "ping -c 1 -W 3 ${BLOCKED_DOMAIN} 2>&1" || true)
+  log "Live DNS check (${BLOCKED_DOMAIN}): $BLOCKED_PING"
+  if echo "$BLOCKED_PING" | grep -E -q "0\.0\.0\.0|unknown host|bad address|Name or service not known|100% packet loss|Unreachable"; then
+    log "PASS: ${BLOCKED_DOMAIN} is actively BLOCKED by live ShomerVpnService DNS!"
+  else
+    fail "${BLOCKED_DOMAIN} unexpectedly resolved & responded while ShomerVpnService is active! Output: $BLOCKED_PING"
+  fi
+done
+
+for ALLOWED_DOMAIN in google.com dirshu.co.il; do
+  ALLOWED_OK=0
+  ALLOWED_PING=""
+  for DNS_TRY in 1 2; do
+    ALLOWED_PING=$(adb shell "ping -c 1 -W 5 ${ALLOWED_DOMAIN} 2>&1" || true)
+    log "Live DNS check (${ALLOWED_DOMAIN}, try ${DNS_TRY}): $ALLOWED_PING"
+    if echo "$ALLOWED_PING" | grep -E -q "PING ${ALLOWED_DOMAIN} \([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\)|216\.239\.38\.120" && ! echo "$ALLOWED_PING" | grep -q "(0\.0\.0\.0)"; then
+      ALLOWED_OK=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$ALLOWED_OK" -eq 1 ]; then
+    log "PASS: ${ALLOWED_DOMAIN} resolved cleanly through live ShomerVpnService!"
+  else
+    fail "${ALLOWED_DOMAIN} failed to resolve through ShomerVpnService! Output: $ALLOWED_PING"
+  fi
+done
+
+log "6e. Re-enabling AccessibilityService after force-stop & verifying ChannelGuardService is genuinely bound"
+adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
+adb shell settings put secure accessibility_enabled 1
+sleep 2
+ACC_DUMP=$(adb shell dumpsys accessibility 2>/dev/null | grep -i "ChannelGuardService" | head -n 3 || true)
+log "Accessibility dump: $ACC_DUMP"
+if echo "$ACC_DUMP" | grep -qi "ChannelGuardService"; then
+  log "PASS: ChannelGuardService is actively bound in Android AccessibilityManager!"
+else
+  fail "ChannelGuardService is NOT bound in dumpsys accessibility!"
 fi
 
 log "7. Testing OFFLINE App & Play Store Blocking (Airplane Mode ON — zero Internet!)"

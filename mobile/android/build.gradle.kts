@@ -11,8 +11,8 @@ android {
         applicationId = "org.shomer.protection"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.0.0.1"
+        versionCode = 45
+        versionName = "0.0.0.2"
     }
 
     flavorDimensions += "distribution"
@@ -29,6 +29,10 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    androidResources {
+        noCompress += "tflite"
     }
 
     packaging {
@@ -78,5 +82,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.79")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     testImplementation("junit:junit:4.13.2")
 }

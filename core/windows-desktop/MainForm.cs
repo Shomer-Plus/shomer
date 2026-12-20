@@ -127,11 +127,19 @@ public sealed class MainForm : Form
         menu.Items.Add("Pause / Resume Protection / השהה / הפעל הגנה", null, async (_, _) =>
         {
             if (_state.IsPaused) await ResumeProtectionAsync();
-            else await DisableProtectionAsync();
+            else if (GuardianPinGate.PromptAndVerifyPin(this, _state, GuardianPinGate.ProtectedAction.DisableProtection))
+                await DisableProtectionAsync();
         });
         menu.Items.Add("Emergency Reset Network / איפוס רשת חירום", null, async (_, _) => await EmergencyResetNetworkAsync());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit / יציאה", null, (_, _) => { _exiting = true; Close(); });
+        menu.Items.Add("Exit / יציאה", null, (_, _) =>
+        {
+            if (GuardianPinGate.PromptAndVerifyPin(this, _state, GuardianPinGate.ProtectedAction.ExitApplication))
+            {
+                _exiting = true;
+                Close();
+            }
+        });
 
         _tray.Icon = Icon ?? SystemIcons.Shield;
         _tray.Text = "Shomer — Content Protection";
@@ -296,7 +304,8 @@ public sealed class MainForm : Form
                     break;
 
                 case "disable_protection":
-                    await DisableProtectionAsync();
+                    if (GuardianPinGate.PromptAndVerifyPin(this, _state, GuardianPinGate.ProtectedAction.DisableProtection))
+                        await DisableProtectionAsync();
                     break;
 
                 case "resume_protection":
@@ -530,6 +539,10 @@ public sealed class MainForm : Form
         if (pol.TryGetProperty("blockGoogleImages", out var bi)) _state.BlockGoogleImages = bi.GetBoolean();
         if (pol.TryGetProperty("enforceSafeSearch", out var ss)) _state.EnforceSafeSearch = ss.GetBoolean();
         if (pol.TryGetProperty("allowRemoteUninstall", out var ru)) _state.AllowRemoteUninstall = ru.GetBoolean();
+        if (pol.TryGetProperty("lockMode", out var lm) && !string.IsNullOrWhiteSpace(lm.GetString()))
+            _state.LockMode = lm.GetString()!.Trim();
+        if (pol.TryGetProperty("guardianPinHash", out var pinHash))
+            _state.GuardianPinHash = pinHash.GetString() ?? "";
 
         if (TryReadStringList(pol, "allowedAppIds", out var apps)) _state.AllowedAppIds = apps;
         if (TryReadStringList(pol, "enabledCategories", out var cats)) _state.EnabledCategories = cats;

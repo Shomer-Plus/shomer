@@ -136,4 +136,48 @@ public sealed class DnsSecurityInspectorTests
 
         Assert.False(sinkholeVerdict.Blocked);
     }
+
+    [Fact]
+    public void DecodesRfc3492PunycodeLabelsAccurately()
+    {
+        Assert.True(DnsSecurityInspector.TryDecodePunycodeLabel("xn--80ak6aa92e", out var spoofedApple));
+        Assert.Equal("аррӏе", spoofedApple);
+
+        Assert.True(DnsSecurityInspector.TryDecodePunycodeLabel("xn--9dbdkw", out var hebrewChanoch));
+        Assert.Equal("חנוך", hebrewChanoch);
+
+        string shalomAscii = new System.Globalization.IdnMapping().GetAscii("שלום");
+        Assert.True(DnsSecurityInspector.TryDecodePunycodeLabel(shalomAscii, out var hebrewShalom));
+        Assert.Equal("שלום", hebrewShalom);
+        Assert.False(DnsSecurityInspector.IsSuspiciousIdnHomograph($"{shalomAscii}.co.il"));
+
+        Assert.True(DnsSecurityInspector.TryDecodePunycodeLabel("xn--4dbrk0ce", out var hebrewIsrael));
+        Assert.Equal("ישראל", hebrewIsrael);
+
+        Assert.False(DnsSecurityInspector.TryDecodePunycodeLabel("xn--!!!invalid!!!", out _));
+    }
+
+    [Theory]
+    [InlineData("xn--80ak6aa92e.com")]              // Whole-script Cyrillic confusable spoofing ("аррӏе.com")
+    [InlineData("xn--pple-43d.com")]                // Mixed-script Cyrillic 'а' + Latin "pple"
+    [InlineData("xn--pple-43d.google-login.com")]   // Mixed-script label in subdomain
+    [InlineData("xn--ggle-35da.com")]               // Mixed-script confusable
+    [InlineData("xn--mxa.com")]                     // Whole-script Greek confusable ('α')
+    [InlineData("xn--!!!bad.com")]                  // Malformed Punycode
+    public void BlocksPunycodeIdnHomographSpoofing(string suspiciousDomain)
+    {
+        Assert.True(DnsSecurityInspector.IsSuspiciousIdnHomograph(suspiciousDomain));
+    }
+
+    [Theory]
+    [InlineData("xn--9dbdkw.co.il")]                // Legitimate Hebrew IDN ("שלום.co.il")
+    [InlineData("xn--5dbhl7b.xn--4dbrk0ce")]        // Legitimate Hebrew IDN ("שומר.ישראל")
+    [InlineData("xn--mgbh0fb.com")]                 // Legitimate Arabic IDN ("مثال.com")
+    [InlineData("xn--fsqu00a.com")]                 // Legitimate CJK IDN ("例子.com")
+    [InlineData("xn--d1acpjx3f.xn--p1ai")]          // Legitimate non-confusable Cyrillic IDN ("яндекс.рф")
+    [InlineData("dirshu.co.il")]                    // Plain ASCII domain
+    public void AllowsLegitimateSingleScriptIdnsAndAsciiDomains(string legitimateDomain)
+    {
+        Assert.False(DnsSecurityInspector.IsSuspiciousIdnHomograph(legitimateDomain));
+    }
 }
