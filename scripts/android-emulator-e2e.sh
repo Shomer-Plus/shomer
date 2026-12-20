@@ -185,14 +185,31 @@ else
   fail "ShomerVpnService tun0 (10.215.173.1) did not come UP! Output: $TUN_INFO"
 fi
 
-log "6c. Verifying LIVE LocalFilteringProxy socket on 127.0.0.1:8899"
-adb forward tcp:18899 tcp:8899 >/dev/null 2>&1 || true
-if bash -c 'exec 3<>/dev/tcp/127.0.0.1/18899' 2>/dev/null; then
-  log "PASS: LocalFilteringProxy (127.0.0.1:8899) is actively accepting live connections!"
+log "6c. Verifying Gamban 3-Pillar CLEAN non-MITM VPN DNS mode (NO LocalFilteringProxy on 127.0.0.1:8899 for local_on_device)"
+# Pillar 1: local_on_device must NEVER attach the on-device TLS-intercepting proxy (it caused
+# Chrome "Your connection is not private"). Port 8899 = 0x22C3; TCP state 0A = LISTEN.
+PROC_NET_TCP=$(adb shell "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null" || true)
+if [ -z "$PROC_NET_TCP" ]; then
+  log "INFO: /proc/net/tcp not readable on this image; skipping 8899 listener probe"
+elif grep -E -i -q ":22C3 [0-9A-F:]+ 0A" <<< "$PROC_NET_TCP"; then
+  fail "LocalFilteringProxy (127.0.0.1:8899) is LISTENING in default local_on_device mode — MITM proxy must be opt-in only!"
 else
-  fail "LocalFilteringProxy (127.0.0.1:8899) is NOT listening while VPN is active!"
+  log "PASS: No MITM proxy listening on 127.0.0.1:8899 — clean DNS-only VPN, every allowed site keeps its REAL certificate!"
 fi
-adb forward --remove tcp:18899 >/dev/null 2>&1 || true
+VPN_PROXY_DUMP=$(adb shell "dumpsys connectivity 2>/dev/null | grep -i -E 'HttpProxy|ProxyInfo' | grep -i '8899'" || true)
+if [ -n "$VPN_PROXY_DUMP" ]; then
+  fail "VPN network advertises an HTTP proxy on 8899 in default mode! Output: $VPN_PROXY_DUMP"
+fi
+log "PASS: VPN network advertises NO 127.0.0.1:8899 HTTP proxy (zero TLS interception)!"
+
+log "6c-2. Verifying Gamban Pillar 3: ShomerAdminReceiver Device Admin anti-uninstall lock is active"
+ADMIN_DUMP=$(adb shell dumpsys device_policy 2>/dev/null | grep -i "ShomerAdminReceiver" | head -n 3 || true)
+log "Device policy dump: $ADMIN_DUMP"
+if grep -qi "ShomerAdminReceiver" <<< "$ADMIN_DUMP"; then
+  log "PASS: ShomerAdminReceiver Device Admin is ACTIVE (anti-uninstall lock)!"
+else
+  fail "ShomerAdminReceiver Device Admin is NOT active in dumpsys device_policy!"
+fi
 
 log "6d. Verifying LIVE DNS blocking (tiktok.com & instagram.com -> BLOCKED) vs allowlist (google.com & dirshu.co.il -> ALLOWED)"
 for BLOCKED_DOMAIN in tiktok.com instagram.com; do

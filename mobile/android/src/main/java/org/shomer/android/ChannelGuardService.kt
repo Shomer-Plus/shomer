@@ -38,6 +38,8 @@ class ChannelGuardService : AccessibilityService() {
     private val lastSlamByPackage = HashMap<String, Long>()
     private var activeOverlayView: View? = null
     private val dismissOverlayRunnable = Runnable { removeInstantShieldOverlay() }
+    private var cachedDomainGuard: AppGuardMatcher.BrowserDomainGuard? = null
+    private var cachedDomainGuardAtMs: Long = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
@@ -103,6 +105,13 @@ class ChannelGuardService : AccessibilityService() {
             val blockAiMode = prefs.blockGoogleAiMode || isStrictOrKosher
             val blockShopping = prefs.blockGoogleShopping || isStrictOrKosher
             val blockAds = prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)
+            // Gamban-style URL-Bar Domain Guard: blocked domains + YouTube Shorts, ZERO TLS MITM.
+            val domainGuard = browserDomainGuard(prefs)
+            val blockShorts = !prefs.policyLevel.equals("custom", true) || prefs.blockGoogleVideos
+            val domainGuardActive = domainGuard.hasBlockedDomains || blockShorts
+            val urlBarBlocked: (String?) -> Boolean = { url ->
+                domainGuardActive && domainGuard.isBlocked(url, blockShorts)
+            }
 
             // 2a. Zero-Flash Click Interception: BOTH blocked Google Tab Pills AND Sponsored Cards!
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
@@ -125,11 +134,11 @@ class ChannelGuardService : AccessibilityService() {
                 }
             }
 
-            // 2b. URL Bar & Selected Google Tab Pill Inspection
-            if (blockImages || blockVideos || blockNews || blockAiMode || blockShopping || blockAds) {
+            // 2b. URL Bar (blocked domains / Shorts / Google tabs) & Selected Google Tab Pill Inspection
+            if (domainGuardActive || blockImages || blockVideos || blockNews || blockAiMode || blockShopping || blockAds) {
                 val root = rootInActiveWindow ?: return
                 try {
-                    if (containsBlockedBrowserState(root, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds)) {
+                    if (containsBlockedBrowserState(root, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds, urlBarBlocked)) {
                         triggerBackWithShield(prefs)
                     }
                 } finally {
@@ -153,6 +162,26 @@ class ChannelGuardService : AccessibilityService() {
                 safeRecycle(root)
             }
         }
+    }
+
+    /** Policy domain sets pre-normalized once and refreshed at most every [DOMAIN_GUARD_REFRESH_MS]. */
+    private fun browserDomainGuard(prefs: ShomerPrefs): AppGuardMatcher.BrowserDomainGuard {
+        val now = SystemClock.elapsedRealtime()
+        val cached = cachedDomainGuard
+        if (cached != null && now - cachedDomainGuardAtMs < DOMAIN_GUARD_REFRESH_MS) return cached
+        val criticalHost = try {
+            java.net.URI(prefs.serverUrl.trim()).host?.lowercase()
+        } catch (_: Exception) {
+            null
+        } ?: "shomer-plus.onrender.com"
+        val fresh = AppGuardMatcher.BrowserDomainGuard(
+            blockedDomains = prefs.blockedDomains,
+            allowedDomains = prefs.allowedDomains,
+            criticalServerHost = criticalHost,
+        )
+        cachedDomainGuard = fresh
+        cachedDomainGuardAtMs = now
+        return fresh
     }
 
     /** Package of the currently active window (TYPE_WINDOWS_CHANGED events carry no packageName). */
@@ -367,12 +396,18 @@ class ChannelGuardService : AccessibilityService() {
         blockAiMode: Boolean,
         blockShopping: Boolean,
         blockAds: Boolean,
+        urlBarBlocked: (String?) -> Boolean = { false },
     ): Boolean {
         val text = node.text?.toString()
         val desc = node.contentDescription?.toString()
         val viewId = node.viewIdResourceName ?: ""
 
         val isUrlNode = AppGuardMatcher.isUrlBarViewId(viewId)
+        // Gamban-style domain guard ONLY on the committed (unfocused) URL bar, never on page links,
+        // so search results that merely mention youtube.com are not intercepted.
+        if (isUrlNode && !node.isFocused && urlBarBlocked(text)) {
+            return true
+        }
         if ((isUrlNode && !node.isFocused) || (!node.isEditable && text != null && (text.startsWith("http://") || text.startsWith("https://")))) {
             if (blockAds && AppGuardMatcher.isBlockedAdRedirectUrl(text)) {
                 return true
@@ -399,7 +434,7 @@ class ChannelGuardService : AccessibilityService() {
         for (i in 0 until count) {
             val child = node.getChild(i) ?: continue
             try {
-                if (containsBlockedBrowserState(child, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds)) {
+                if (containsBlockedBrowserState(child, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds, urlBarBlocked)) {
                     return true
                 }
             } finally {
@@ -482,5 +517,6 @@ class ChannelGuardService : AccessibilityService() {
     private companion object {
         const val PER_PACKAGE_DEBOUNCE_MS = 200L
         const val APP_BLOCK_SHIELD_MS = 650L
+        const val DOMAIN_GUARD_REFRESH_MS = 3_000L
     }
 }
