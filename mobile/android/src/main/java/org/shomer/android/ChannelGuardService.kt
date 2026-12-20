@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -34,41 +35,49 @@ class ChannelGuardService : AccessibilityService() {
     private var lastInterceptElapsedMs: Long = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val lastSlamByPackage = HashMap<String, Long>()
     private var activeOverlayView: View? = null
     private val dismissOverlayRunnable = Runnable { removeInstantShieldOverlay() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val pkg = event?.packageName?.toString() ?: return
+        if (event == null) return
+        val pkg: String = event.packageName?.toString()
+            ?: (if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) activeWindowPackage() else null)
+            ?: return
         val prefs = ShomerPrefs(this)
         if (!prefs.isPaired) return
 
-        // 1. Instant Offline + Online App-Level & App Store Blocking (YouTube, TikTok, Play Store, etc.)
-        val syncedPackages = prefs.blockedAppPackages
-        val effectiveBlockedPackages = syncedPackages + AppGuardMatcher.defaultOfflineBlockedPackages(
+        // 1. Instant Offline + Online App-Level & App Store Blocking (YouTube, Netflix, TikTok, Play Store, etc.)
+        //    "Allow Always Wins": explicit parent overrides are subtracted from the effective set.
+        val effectiveBlockedPackages = AppGuardMatcher.effectiveBlockedPackages(
+            syncedBlockedPackages = prefs.blockedAppPackages,
+            allowedAppPackages = prefs.allowedAppPackages,
             policyLevel = prefs.policyLevel,
             hideAppStore = prefs.hideAppStore,
-            hasSyncedServerPackages = syncedPackages.isNotEmpty(),
         )
-        if (AppGuardMatcher.shouldBlockAppPackage(pkg, effectiveBlockedPackages)) {
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastInterceptElapsedMs > 350L) {
-                lastInterceptElapsedMs = now
-                prefs.incrementBlockedCount()
-                flashInstantShieldOverlay(prefs.isHebrew)
-                performGlobalAction(GLOBAL_ACTION_HOME)
-                try {
-                    val intent = Intent(this, BlockedAppActivity::class.java).apply {
-                        putExtra(BlockedAppActivity.EXTRA_BLOCKED_PACKAGE, pkg)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    }
-                    startActivity(intent)
-                } catch (_: Exception) {
-                }
+
+        // 1a. Pre-Launch Launcher Click Interception: block BEFORE the blocked app even starts launching.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            effectiveBlockedPackages.isNotEmpty() &&
+            AppGuardMatcher.isLauncherPackage(pkg)
+        ) {
+            val matched = matchClickedLauncherLabel(event, effectiveBlockedPackages)
+            if (matched != null) {
+                slamBlockedApp(prefs, matched)
+                return
             }
+        }
+
+        // 1b. 0ms Window Interception Fallback (any window/content event of a blocked package).
+        if (event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_ANNOUNCEMENT &&
+            AppGuardMatcher.shouldBlockAppPackage(pkg, effectiveBlockedPackages)
+        ) {
+            slamBlockedApp(prefs, pkg)
             return
         }
 
-        // 1b. Zero-Lockout Settings Anti-Tamper Guard (ADR-0027: ONLY when locked + explicit Shomer+ tamper screen)
+        // 1c. Zero-Lockout Settings Anti-Tamper Guard (ADR-0027: ONLY when locked + explicit Shomer+ tamper screen)
         if (prefs.lockMode != "unlocked" && SettingsTamperGuardMatcher.isMonitoredSystemPackage(pkg)) {
             val root = rootInActiveWindow
             if (root != null) {
@@ -146,6 +155,72 @@ class ChannelGuardService : AccessibilityService() {
         }
     }
 
+    /** Package of the currently active window (TYPE_WINDOWS_CHANGED events carry no packageName). */
+    private fun activeWindowPackage(): String? {
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return try {
+            root.packageName?.toString()
+        } finally {
+            safeRecycle(root)
+        }
+    }
+
+    /** Matches the clicked launcher icon (event text / contentDescription / source node / parent) against blocked labels. */
+    private fun matchClickedLauncherLabel(event: AccessibilityEvent, blocked: Set<String>): String? {
+        for (t in event.text) {
+            AppGuardMatcher.matchBlockedLauncherLabel(t?.toString(), blocked)?.let { return it }
+        }
+        AppGuardMatcher.matchBlockedLauncherLabel(event.contentDescription?.toString(), blocked)?.let { return it }
+        val source = try {
+            event.source
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        try {
+            AppGuardMatcher.matchBlockedLauncherLabel(source.text?.toString(), blocked)?.let { return it }
+            AppGuardMatcher.matchBlockedLauncherLabel(source.contentDescription?.toString(), blocked)?.let { return it }
+            val parent = source.parent ?: return null
+            try {
+                AppGuardMatcher.matchBlockedLauncherLabel(parent.text?.toString(), blocked)?.let { return it }
+                AppGuardMatcher.matchBlockedLauncherLabel(parent.contentDescription?.toString(), blocked)?.let { return it }
+            } finally {
+                safeRecycle(parent)
+            }
+        } finally {
+            safeRecycle(source)
+        }
+        return null
+    }
+
+    /**
+     * Zero-Open slam: opaque full-screen Shomer+ shield + GLOBAL_ACTION_HOME + BlockedAppActivity,
+     * debounced per package (200ms) so the blocked app never gets a chance to render its
+     * splash / login / update screen.
+     */
+    private fun slamBlockedApp(prefs: ShomerPrefs, blockedPkg: String) {
+        val key = blockedPkg.lowercase()
+        val now = SystemClock.elapsedRealtime()
+        val last = lastSlamByPackage[key] ?: 0L
+        if (now - last < PER_PACKAGE_DEBOUNCE_MS) return
+        lastSlamByPackage[key] = now
+        lastInterceptElapsedMs = now
+        prefs.incrementBlockedCount()
+        flashInstantShieldOverlay(prefs.isHebrew, APP_BLOCK_SHIELD_MS)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        try {
+            val intent = Intent(this, BlockedAppActivity::class.java).apply {
+                putExtra(BlockedAppActivity.EXTRA_BLOCKED_PACKAGE, blockedPkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun triggerBackWithShield(prefs: ShomerPrefs) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastInterceptElapsedMs > 220L) {
@@ -161,41 +236,57 @@ class ChannelGuardService : AccessibilityService() {
      * (no extra overlay permission needed for AccessibilityService) for 260ms so blocked frames
      * never flash while `GLOBAL_ACTION_HOME`/`BACK` completes.
      */
-    private fun flashInstantShieldOverlay(isHe: Boolean) {
+    private fun flashInstantShieldOverlay(isHe: Boolean, durationMs: Long = 260L) {
         mainHandler.post {
             try {
                 val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return@post
                 mainHandler.removeCallbacks(dismissOverlayRunnable)
                 if (activeOverlayView == null) {
-                    val shieldView = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setBackgroundColor(Color.parseColor("#070A0D"))
-                        addView(
-                            TextView(this@ChannelGuardService).apply {
-                                text = if (isHe) "שומר+ · נחסם" else "Shomer+ · Blocked"
-                                textSize = 18f
-                                setTextColor(Color.parseColor("#10B981"))
-                                gravity = Gravity.CENTER
-                            },
-                        )
+                    val shieldView = buildShieldView(isHe)
+                    if (!addShieldWindow(wm, shieldView, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) &&
+                        Settings.canDrawOverlays(this)
+                    ) {
+                        // Fallback for OEMs that restrict accessibility overlays (Draw Over Other Apps granted).
+                        addShieldWindow(wm, shieldView, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
                     }
-                    val params = WindowManager.LayoutParams(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                        PixelFormat.OPAQUE,
-                    )
-                    wm.addView(shieldView, params)
-                    activeOverlayView = shieldView
                 }
-                mainHandler.postDelayed(dismissOverlayRunnable, 260L)
+                mainHandler.postDelayed(dismissOverlayRunnable, durationMs)
             } catch (_: Exception) {
-                // Safe no-op if OEM restricts accessibility overlay
+                // Safe no-op if OEM restricts both overlay types
             }
+        }
+    }
+
+    private fun buildShieldView(isHe: Boolean): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setBackgroundColor(Color.parseColor("#070A0D"))
+        addView(
+            TextView(this@ChannelGuardService).apply {
+                text = if (isHe) "שומר+ · נחסם" else "Shomer+ · Blocked"
+                textSize = 18f
+                setTextColor(Color.parseColor("#10B981"))
+                gravity = Gravity.CENTER
+            },
+        )
+    }
+
+    private fun addShieldWindow(wm: WindowManager, view: View, windowType: Int): Boolean {
+        return try {
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                windowType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE,
+            )
+            wm.addView(view, params)
+            activeOverlayView = view
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -387,4 +478,9 @@ class ChannelGuardService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    private companion object {
+        const val PER_PACKAGE_DEBOUNCE_MS = 200L
+        const val APP_BLOCK_SHIELD_MS = 650L
+    }
 }

@@ -24,6 +24,8 @@ export interface DevicePolicy {
   guardianPinHash: string | null;
   enabledCategories?: string[];
   blockedServices?: string[];
+  /** Services explicitly allowed by the parent — ALWAYS win over level/category blocks. */
+  allowedServices?: string[];
   filteringMode?: FilteringMode;
   customProxyUrl?: string | null;
   customBlocklist?: string[];
@@ -122,6 +124,8 @@ export interface PolicyPatch {
   newGuardianPin?: string;
   enabledCategories?: string[];
   blockedServices?: string[];
+  /** Services explicitly allowed by the parent — ALWAYS win over level/category blocks. */
+  allowedServices?: string[];
   filteringMode?: FilteringMode;
   customProxyUrl?: string | null;
   customBlocklist?: string[];

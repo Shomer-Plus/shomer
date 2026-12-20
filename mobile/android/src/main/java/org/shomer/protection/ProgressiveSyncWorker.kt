@@ -51,6 +51,7 @@ class ProgressiveSyncWorker(
                 level = synced.policy.level,
                 hideAppStore = synced.policy.hideAppStore,
                 blockedAppPackages = synced.blockedAppPackages.toSet(),
+                allowedAppPackages = synced.allowedAppPackages.toSet(),
             )
             DeviceOwnerHardening.applyChromeManagedPolicy(
                 context = applicationContext,

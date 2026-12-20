@@ -29,7 +29,8 @@ export type ServiceId =
   | "whatsapp_channels"
   | "shein"
   | "news_portals"
-  | "chrome_browser";
+  | "chrome_browser"
+  | "play_store";
 
 export type CategoryId =
   | "adult"
@@ -41,7 +42,8 @@ export type CategoryId =
   | "bypass"
   | "ai_chat"
   | "news_gossip"
-  | "ads_trackers";
+  | "ads_trackers"
+  | "app_stores";
 
 export interface ServiceDefinition {
   id: ServiceId;
@@ -438,6 +440,27 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "com.android.browser",
     ],
   },
+  {
+    id: "play_store",
+    category: "app_stores",
+    nameHe: "חנות Play וחנויות אפליקציות",
+    nameEn: "Play Store & App Stores",
+    domains: ["play.google.com"],
+    androidPackages: [
+      "com.android.vending", // Google Play Store
+      "com.xiaomi.mipicks", // Xiaomi / Poco GetApps
+      "com.xiaomi.market", // Xiaomi Market (CN/Global)
+      "com.sec.android.app.samsungapps", // Samsung Galaxy Store
+      "com.huawei.appmarket", // Huawei AppGallery
+      "com.hihonor.appmarket", // Honor App Market
+      "com.heytap.market", // Oppo / Realme / OnePlus App Market
+      "com.amazon.venezia", // Amazon Appstore
+      "org.fdroid.fdroid", // F-Droid
+      "com.aurora.store", // Aurora Store
+      "cm.aptoide.pt", // Aptoide
+      "com.apkpure.aegon", // APKPure
+    ],
+  },
 ] as const;
 
 export const SERVICES_BY_ID: Readonly<Record<ServiceId, ServiceDefinition>> =
@@ -696,6 +719,9 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     "wesell.co.il",
     "trustmedia.co.il",
   ],
+  app_stores: [
+    ...SERVICES_BY_ID.play_store.domains,
+  ],
 };
 
 export interface UpstreamDnsProfile {
@@ -771,49 +797,96 @@ export interface GoogleTabGuardSpec {
 
 /**
  * Android App Store & third-party APK store packages locked when `hideAppStore` is enabled (ADR-0027).
+ * Single source of truth: the `play_store` catalog service.
  */
 export const ANDROID_APP_STORE_PACKAGES: readonly string[] = [
-  "com.android.vending", // Google Play Store
-  "com.xiaomi.mipicks", // Xiaomi / Poco GetApps
-  "com.xiaomi.market", // Xiaomi Market (CN/Global)
-  "com.sec.android.app.samsungapps", // Samsung Galaxy Store
-  "com.huawei.appmarket", // Huawei AppGallery
-  "com.hihonor.appmarket", // Honor App Market
-  "com.heytap.market", // Oppo / Realme / OnePlus App Market
-  "com.amazon.venezia", // Amazon Appstore
-  "org.fdroid.fdroid", // F-Droid
-  "com.aurora.store", // Aurora Store
-  "cm.aptoide.pt", // Aptoide
-  "com.apkpure.aegon", // APKPure
+  ...(SERVICES_BY_ID.play_store.androidPackages ?? []),
 ];
+
+/**
+ * Protection-level baseline categories (ADR-0023: ads_trackers is ON for every named level).
+ * Shared by the DNS filter, the Android app guard, and the Dashboard service status pills
+ * so all three surfaces always agree on what a level blocks.
+ */
+export function levelBaselineCategories(rawLevel?: string): CategoryId[] {
+  const level = (rawLevel ?? "family").toLowerCase();
+  if (level === "kosher") {
+    return ["adult", "gambling", "social", "video", "dating", "bypass", "ads_trackers"];
+  }
+  if (level === "strict") {
+    return ["adult", "gambling", "social", "video", "gaming", "dating", "bypass", "ads_trackers"];
+  }
+  if (level === "family") {
+    return ["adult", "gambling", "dating", "ads_trackers"];
+  }
+  if (level === "basic") {
+    return ["adult", "ads_trackers"];
+  }
+  return [];
+}
+
+/** Categories whose apps are additionally locked at the Android app-launch level for a given level. */
+function levelAppGuardCategories(level: string): ReadonlySet<CategoryId> {
+  if (level === "kosher") return new Set<CategoryId>(["social", "video", "ai_chat", "news_gossip"]);
+  if (level === "strict") return new Set<CategoryId>(["social", "video", "ai_chat"]);
+  return new Set<CategoryId>();
+}
+
+/** Normalizes, validates and de-duplicates raw service ids (unknown ids are silently dropped). */
+export function normalizeServiceIds(raw?: Iterable<string>): Set<ServiceId> {
+  const result = new Set<ServiceId>();
+  for (const value of raw ?? []) {
+    if (typeof value !== "string") continue;
+    const id = value.trim().toLowerCase();
+    if (isValidServiceId(id)) result.add(id);
+  }
+  return result;
+}
+
+export interface AppGuardPolicyInput {
+  level?: string;
+  blockedServices?: Iterable<string>;
+  /** Services the parent explicitly allowed — ALWAYS wins over level, category, and app-store lock. */
+  allowedServices?: Iterable<string>;
+  enabledCategories?: Iterable<string>;
+  allowKosherTube?: boolean;
+  hideAppStore?: boolean;
+}
+
+/**
+ * Pure domain resolver: Android package names of every explicitly allowed service.
+ * Sent to devices as `allowedAppPackages` so on-device offline defaults never re-block them.
+ */
+export function resolveAllowedAndroidPackages(policy: Pick<AppGuardPolicyInput, "allowedServices">): string[] {
+  const packages = new Set<string>();
+  for (const svcId of normalizeServiceIds(policy.allowedServices)) {
+    for (const pkg of SERVICES_BY_ID[svcId].androidPackages ?? []) {
+      packages.add(pkg);
+    }
+  }
+  return Array.from(packages).sort();
+}
 
 /**
  * Pure domain resolver: derives the exact set of Android package names to block
  * at the OS / App-Launch level (Accessibility AppGuard + Device Owner) from policy.
+ *
+ * Golden Rule ("Explicit User Allow ALWAYS Wins"): packages of `allowedServices`
+ * are removed from the result no matter which level, category, or lock added them.
  */
-export function resolveBlockedAndroidPackages(policy: {
-  level?: string;
-  blockedServices?: Iterable<string>;
-  enabledCategories?: Iterable<string>;
-  allowKosherTube?: boolean;
-  hideAppStore?: boolean;
-}): string[] {
+export function resolveBlockedAndroidPackages(policy: AppGuardPolicyInput): string[] {
   const packages = new Set<string>();
   const level = (policy.level ?? "family").toLowerCase();
   const enabledCats = new Set(Array.from(policy.enabledCategories ?? [], (c) => c.toLowerCase()));
-  const blockedSvcs = new Set(Array.from(policy.blockedServices ?? [], (s) => s.toLowerCase()));
+  const blockedSvcs = normalizeServiceIds(policy.blockedServices);
 
   // Strict & Kosher automatically block social, video, and AI apps at the app level,
   // plus certificate-pinned Google App so searches run inside pre-render-filtered Chrome (ADR-0028).
   if (level === "kosher" || level === "strict") {
     packages.add("com.google.android.googlequicksearchbox");
+    const guardCats = levelAppGuardCategories(level);
     for (const svc of SERVICES_CATALOG) {
-      if (
-        svc.category === "social" ||
-        svc.category === "video" ||
-        svc.category === "ai_chat" ||
-        (level === "kosher" && svc.category === "news_gossip")
-      ) {
+      if (guardCats.has(svc.category)) {
         if (svc.id === "youtube" && policy.allowKosherTube) continue;
         for (const pkg of svc.androidPackages ?? []) {
           packages.add(pkg);
@@ -834,10 +907,8 @@ export function resolveBlockedAndroidPackages(policy: {
 
   // Explicit per-service app blocking (including chrome_browser, youtube, news_portals, etc.)
   for (const svcId of blockedSvcs) {
-    if (isValidServiceId(svcId)) {
-      for (const pkg of SERVICES_BY_ID[svcId].androidPackages ?? []) {
-        packages.add(pkg);
-      }
+    for (const pkg of SERVICES_BY_ID[svcId].androidPackages ?? []) {
+      packages.add(pkg);
     }
   }
 
@@ -848,7 +919,111 @@ export function resolveBlockedAndroidPackages(policy: {
     }
   }
 
+  // Golden Rule: explicit parent allow ALWAYS wins
+  for (const pkg of resolveAllowedAndroidPackages(policy)) {
+    packages.delete(pkg);
+  }
+
   return Array.from(packages);
+}
+
+export type ServiceStatusReason =
+  | "allowed_override"
+  | "explicit_block"
+  | "level"
+  | "category"
+  | "app_store_lock"
+  | "open";
+
+export interface ServiceStatus {
+  serviceId: ServiceId;
+  /** Final effective verdict shown to the parent. */
+  blocked: boolean;
+  /** Would the protection level / categories / app-store lock block it without any manual choice? */
+  blockedByBaseline: boolean;
+  /** True when the parent manually allowed a service that the baseline would block. */
+  overridesBaseline: boolean;
+  reason: ServiceStatusReason;
+}
+
+/**
+ * Pure, deterministic status of a single catalog service for the Dashboard.
+ * Mirrors deriveEffectiveDnsFilter + resolveBlockedAndroidPackages precedence exactly:
+ * allowedServices > blockedServices > level / category / app-store baseline.
+ */
+export function resolveServiceStatus(
+  policy: AppGuardPolicyInput,
+  serviceId: ServiceId
+): ServiceStatus {
+  const svc = SERVICES_BY_ID[serviceId];
+  const level = (policy.level ?? "family").toLowerCase();
+  const cats = new Set<string>(levelBaselineCategories(level));
+  for (const c of policy.enabledCategories ?? []) cats.add(c.trim().toLowerCase());
+
+  let baselineReason: ServiceStatusReason | null = null;
+  if (
+    // Kosher is allowlist-only (default-deny): every catalog service is closed unless allowed.
+    level === "kosher" ||
+    levelAppGuardCategories(level).has(svc.category) ||
+    levelBaselineCategories(level).includes(svc.category)
+  ) {
+    baselineReason = "level";
+  } else if (cats.has(svc.category)) {
+    baselineReason = "category";
+  } else if (svc.id === "play_store" && policy.hideAppStore) {
+    baselineReason = "app_store_lock";
+  }
+  const blockedByBaseline = baselineReason !== null;
+
+  const allowed = normalizeServiceIds(policy.allowedServices).has(serviceId);
+  if (allowed) {
+    return {
+      serviceId,
+      blocked: false,
+      blockedByBaseline,
+      overridesBaseline: blockedByBaseline,
+      reason: "allowed_override",
+    };
+  }
+  if (normalizeServiceIds(policy.blockedServices).has(serviceId)) {
+    return { serviceId, blocked: true, blockedByBaseline, overridesBaseline: false, reason: "explicit_block" };
+  }
+  return {
+    serviceId,
+    blocked: blockedByBaseline,
+    blockedByBaseline,
+    overridesBaseline: false,
+    reason: baselineReason ?? "open",
+  };
+}
+
+export interface ServiceToggleResult {
+  blockedServices: string[];
+  allowedServices: string[];
+}
+
+/**
+ * Pure state transition for a Dashboard service switch ("חסום" ⇄ "מותר").
+ * - Allowing a baseline-blocked service records it in `allowedServices` (manual override wins).
+ * - Blocking a baseline-open service records it in `blockedServices`.
+ * The two lists are always kept mutually exclusive.
+ */
+export function toggleServiceAccess(
+  policy: AppGuardPolicyInput,
+  serviceId: ServiceId,
+  nextBlocked: boolean
+): ServiceToggleResult {
+  const blocked = normalizeServiceIds(policy.blockedServices);
+  const allowed = normalizeServiceIds(policy.allowedServices);
+  const { blockedByBaseline } = resolveServiceStatus(
+    { ...policy, blockedServices: [], allowedServices: [] },
+    serviceId
+  );
+  blocked.delete(serviceId);
+  allowed.delete(serviceId);
+  if (nextBlocked && !blockedByBaseline) blocked.add(serviceId);
+  if (!nextBlocked && blockedByBaseline) allowed.add(serviceId);
+  return { blockedServices: Array.from(blocked), allowedServices: Array.from(allowed) };
 }
 
 /**
@@ -859,11 +1034,14 @@ export function deriveGoogleTabGuard(policy: {
   level?: string;
   blockGoogleImages?: boolean;
   blockedServices?: Iterable<string>;
+  allowedServices?: Iterable<string>;
   enabledCategories?: Iterable<string>;
 }): GoogleTabGuardSpec {
   const level = (policy.level ?? "family").toLowerCase();
   const cats = new Set(Array.from(policy.enabledCategories ?? [], (c) => c.toLowerCase()));
-  const svcs = new Set(Array.from(policy.blockedServices ?? [], (s) => s.toLowerCase()));
+  const svcs = normalizeServiceIds(policy.blockedServices);
+  const allowedSvcs = normalizeServiceIds(policy.allowedServices);
+  const isSvcBlocked = (id: ServiceId) => svcs.has(id) && !allowedSvcs.has(id);
 
   return {
     blockImages: Boolean(policy.blockGoogleImages) || level === "kosher" || level === "strict",
@@ -871,16 +1049,16 @@ export function deriveGoogleTabGuard(policy: {
       level === "kosher" ||
       level === "strict" ||
       cats.has("video") ||
-      svcs.has("youtube"),
+      isSvcBlocked("youtube"),
     blockNews:
       level === "kosher" ||
       cats.has("news_gossip") ||
-      svcs.has("news_portals"),
+      isSvcBlocked("news_portals"),
     blockAiMode:
       level === "kosher" ||
       level === "strict" ||
       cats.has("ai_chat") ||
-      svcs.has("chatgpt_ai"),
+      isSvcBlocked("chatgpt_ai"),
     blockShopping:
       level === "kosher" ||
       level === "strict" ||

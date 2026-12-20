@@ -5,6 +5,7 @@ import { deriveEffectiveDnsFilter } from "@/lib/domain/effective-blocklist";
 import { SHOMER_ALWAYS_ACCESSIBLE_DOMAINS } from "@/lib/domain/emergency-allowlist";
 import {
   deriveGoogleTabGuard,
+  resolveAllowedAndroidPackages,
   resolveBlockedAndroidPackages,
 } from "@/lib/domain/services-catalog";
 import { getHouseholdService, ServiceError } from "@/lib/server/household-service";
@@ -22,6 +23,8 @@ function buildSyncPayload(synced: NonNullable<Awaited<ReturnType<ReturnType<type
     alwaysAccessibleDomains: SHOMER_ALWAYS_ACCESSIBLE_DOMAINS,
     effectiveDnsFilter: deriveEffectiveDnsFilter(synced.policy),
     blockedAppPackages: resolveBlockedAndroidPackages(synced.policy),
+    // "Explicit User Allow ALWAYS Wins": devices must never re-block these via offline defaults
+    allowedAppPackages: resolveAllowedAndroidPackages(synced.policy),
     googleTabGuard: deriveGoogleTabGuard(synced.policy),
   });
   res.headers.set("Cache-Control", "no-store");

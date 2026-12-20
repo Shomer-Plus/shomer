@@ -31,6 +31,11 @@ object AppGuardMatcher {
         "com.android.vpndialogs",
     )
 
+    const val YOUTUBE_PACKAGE = "com.google.android.youtube"
+    const val NETFLIX_PACKAGE = "com.netflix.mediaclient"
+    const val PLAY_STORE_PACKAGE = "com.android.vending"
+    val GETAPPS_PACKAGES: Set<String> = setOf("com.xiaomi.mipicks", "com.xiaomi.market", "com.xiaomi.discover")
+
     /** Official Google Play & OEM App Store packages locked when `hideAppStore` is enabled (ADR-0027). */
     val APP_STORE_PACKAGES: Set<String> = setOf(
         "com.android.vending",
@@ -61,6 +66,7 @@ object AppGuardMatcher {
         "com.google.android.apps.youtube.kids",
         "com.google.android.apps.youtube.music",
         "app.revanced.android.youtube",
+        NETFLIX_PACKAGE,
         "com.zhiliaoapp.musically",
         "com.ss.android.ugc.trill",
         "com.zhiliaoapp.musically.go",
@@ -104,6 +110,136 @@ object AppGuardMatcher {
             result.addAll(BypassAppFirewallCatalog.HIGH_RISK_BYPASS_PACKAGES)
         }
         return result
+    }
+
+    private fun normalizePackages(packages: Collection<String>): Set<String> =
+        packages.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+    /**
+     * "Allow Always Wins" resolver: merges server-synced blocked packages with the offline-first
+     * defaults, then SUBTRACTS every explicit parent override (`allowedAppPackages`) and the
+     * Anti-Lockout [NEVER_BLOCK_PACKAGES]. An explicitly allowed app (e.g. YouTube / Netflix)
+     * is therefore NEVER re-blocked by [defaultOfflineBlockedPackages].
+     */
+    fun effectiveBlockedPackages(
+        syncedBlockedPackages: Collection<String>,
+        allowedAppPackages: Collection<String>,
+        policyLevel: String?,
+        hideAppStore: Boolean,
+    ): Set<String> {
+        val synced = normalizePackages(syncedBlockedPackages)
+        val allowed = normalizePackages(allowedAppPackages)
+        val merged = synced + defaultOfflineBlockedPackages(
+            policyLevel = policyLevel,
+            hideAppStore = hideAppStore,
+            hasSyncedServerPackages = synced.isNotEmpty(),
+        ).map { it.lowercase() }
+        return merged.filter { it !in allowed && it !in NEVER_BLOCK_PACKAGES }.toSet()
+    }
+
+    /** Device Owner suspension delta (pure, JVM-tested). */
+    data class SuspensionPlan(val toSuspend: Set<String>, val toUnsuspend: Set<String>)
+
+    /**
+     * Computes which packages a Device Owner must suspend (greyed-out, unclickable launcher icon)
+     * and which it must release: explicitly allowed packages and anything previously suspended
+     * that is no longer blocked are always un-suspended. Never suspends [NEVER_BLOCK_PACKAGES].
+     */
+    fun planPackageSuspension(
+        blockedPackages: Collection<String>,
+        allowedPackages: Collection<String>,
+        previouslySuspended: Collection<String> = emptySet(),
+    ): SuspensionPlan {
+        val allowed = normalizePackages(allowedPackages)
+        val suspend = normalizePackages(blockedPackages)
+            .filter { it !in allowed && it !in NEVER_BLOCK_PACKAGES }
+            .toSet()
+        val release = (allowed + normalizePackages(previouslySuspended)) - suspend
+        return SuspensionPlan(toSuspend = suspend, toUnsuspend = release)
+    }
+
+    // Declared BEFORE LAUNCHER_LABEL_PACKAGES: object initializers run top-to-bottom.
+    private val BIDI_AND_INVISIBLE = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]")
+    private val WHITESPACE_RUN = Regex("\\s+")
+
+    /**
+     * Human-readable launcher icon labels (Hebrew + English) per package family, used to
+     * intercept a launcher click BEFORE the blocked app even starts launching.
+     * Labels are matched EXACTLY (after normalization) to avoid false positives.
+     */
+    private val LAUNCHER_LABEL_PACKAGES: Map<String, Set<String>> = buildMap {
+        fun map(packages: Set<String>, vararg labels: String) {
+            for (label in labels) put(normalizeLauncherLabel(label) ?: continue, packages)
+        }
+        map(setOf(YOUTUBE_PACKAGE), "YouTube", "יוטיוב", "יו טיוב")
+        map(setOf("app.revanced.android.youtube"), "YouTube ReVanced", "ReVanced")
+        map(setOf("com.google.android.apps.youtube.kids"), "YouTube Kids", "יוטיוב קידס")
+        map(setOf("com.google.android.apps.youtube.music"), "YouTube Music", "יוטיוב מיוזיק")
+        map(setOf(NETFLIX_PACKAGE), "Netflix", "נטפליקס")
+        map(setOf(PLAY_STORE_PACKAGE), "Play Store", "Google Play Store", "Google Play", "חנות Play", "חנות Google Play", "חנות פליי")
+        map(GETAPPS_PACKAGES, "GetApps", "Get Apps", "Mi Store", "Xiaomi GetApps")
+        map(setOf("com.sec.android.app.samsungapps"), "Galaxy Store")
+        map(setOf("com.huawei.appmarket"), "AppGallery")
+        map(setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go"), "TikTok", "טיקטוק", "TikTok Lite")
+        map(setOf("com.instagram.android", "com.instagram.lite"), "Instagram", "אינסטגרם", "Instagram Lite")
+        map(setOf("com.instagram.barcelona"), "Threads")
+        map(setOf("com.facebook.katana", "com.facebook.lite"), "Facebook", "פייסבוק", "Facebook Lite")
+        map(setOf("com.snapchat.android"), "Snapchat", "סנאפצ'ט", "סנאפצ׳ט")
+        map(setOf("com.twitter.android", "com.twitter.android.lite"), "Twitter", "X (Twitter)", "טוויטר")
+        map(setOf("com.reddit.frontpage"), "Reddit")
+        map(setOf("org.telegram.messenger"), "Telegram", "טלגרם")
+        map(setOf("com.discord"), "Discord", "דיסקורד")
+    }
+
+    /**
+     * Normalizes a launcher icon label: strips bidi marks, lowercases, collapses whitespace and
+     * drops OEM suffixes ("YouTube, 3 notifications" / "Netflix, App" -> first segment).
+     */
+    private fun normalizeLauncherLabel(raw: String?): String? {
+        val cleaned = raw
+            ?.replace(BIDI_AND_INVISIBLE, "")
+            ?.substringBefore(',')
+            ?.substringBefore('\n')
+            ?.trim()
+            ?.lowercase()
+            ?.replace(WHITESPACE_RUN, " ")
+            ?: return null
+        if (cleaned.isEmpty() || cleaned.length > 40) return null
+        return cleaned
+    }
+
+    /**
+     * Pure, JVM-tested launcher label matcher: returns the blocked package the clicked launcher
+     * icon label (text or contentDescription) refers to, ONLY when that package is present in
+     * [effectiveBlockedPackages]; otherwise `null`. Settings / Chrome / WhatsApp never match.
+     */
+    fun matchBlockedLauncherLabel(label: String?, effectiveBlockedPackages: Set<String>): String? {
+        val normalized = normalizeLauncherLabel(label) ?: return null
+        val candidates = LAUNCHER_LABEL_PACKAGES[normalized] ?: return null
+        val blocked = normalizePackages(effectiveBlockedPackages)
+        return candidates.firstOrNull { it in blocked && it !in NEVER_BLOCK_PACKAGES }
+    }
+
+    private val KNOWN_LAUNCHER_PACKAGES: Set<String> = setOf(
+        "com.miui.home",
+        "com.mi.android.globallauncher",
+        "com.sec.android.app.launcher",
+        "com.google.android.apps.nexuslauncher",
+        "com.android.launcher",
+        "com.android.launcher3",
+    )
+
+    /** Detects home-screen / launcher packages (Pixel, Samsung One UI, MIUI/HyperOS, POCO, Lineage Trebuchet...). */
+    fun isLauncherPackage(packageName: String?): Boolean {
+        val pkg = packageName?.trim()?.lowercase() ?: return false
+        if (pkg.isEmpty()) return false
+        if (pkg in KNOWN_LAUNCHER_PACKAGES) return true
+        return pkg.contains("launcher") ||
+            pkg.contains("trebuchet") ||
+            pkg.contains("miui.home") ||
+            pkg.contains("poco") ||
+            pkg.endsWith(".home") ||
+            pkg.contains(".home.")
     }
 
     val BROWSER_AND_SEARCH_PACKAGES: Set<String> = setOf(
@@ -287,6 +423,15 @@ object AppGuardMatcher {
         "com.google.android.apps.youtube.kids",
         "com.google.android.apps.youtube.music",
         "app.revanced.android.youtube" -> "YouTube"
+        NETFLIX_PACKAGE -> if (isHe) "נטפליקס" else "Netflix"
+        PLAY_STORE_PACKAGE -> if (isHe) "חנות Google Play" else "Google Play Store"
+        "com.xiaomi.mipicks",
+        "com.xiaomi.market",
+        "com.xiaomi.discover" -> if (isHe) "חנות GetApps" else "GetApps"
+        "com.facebook.katana",
+        "com.facebook.lite" -> if (isHe) "פייסבוק" else "Facebook"
+        "com.snapchat.android" -> "Snapchat"
+        "org.telegram.messenger" -> if (isHe) "טלגרם" else "Telegram"
         "com.zhiliaoapp.musically",
         "com.ss.android.ugc.trill",
         "com.zhiliaoapp.musically.go" -> if (isHe) "טיקטוק" else "TikTok"
@@ -308,9 +453,6 @@ object AppGuardMatcher {
         "com.google.android.apps.bard",
         "ai.perplexity.app.android",
         "com.microsoft.copilot" -> if (isHe) "אפליקציית AI" else "AI Assistant"
-        "com.android.vending",
-        "com.xiaomi.mipicks",
-        "com.xiaomi.market",
         "com.sec.android.app.samsungapps",
         "com.huawei.appmarket",
         "com.hihonor.appmarket",
