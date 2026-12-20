@@ -830,8 +830,8 @@ class MainActivity : AppCompatActivity() {
         formBox.addView(
             TextView(this).apply {
                 text = t(
-                    "שומר+ · קוד פתוח ובחינם לתמיד",
-                    "Shomer+ · Free & open source",
+                    "שומר+ · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · קוד פתוח ובחינם לתמיד",
+                    "Shomer+ · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Free & open source",
                 )
                 textSize = 11f
                 setTextColor(p.textDim)
@@ -848,7 +848,9 @@ class MainActivity : AppCompatActivity() {
         val batteryOk = isBatteryOptimizationIgnored()
         val privateDnsClean = !hasConflictingPrivateDns()
         val caInstalled = cachedCaInstalled
-        val fullyProtected = vpnLive && batteryOk && privateDnsClean && caInstalled
+        val accessibilityOk = !BuildConfig.HAS_CHANNEL_GUARD || isChannelGuardServiceEnabled()
+        val overlayOk = !BuildConfig.HAS_CHANNEL_GUARD || canDrawOverlaysSafe()
+        val fullyProtected = vpnLive && batteryOk && privateDnsClean && accessibilityOk && overlayOk && caInstalled
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
@@ -886,6 +888,8 @@ class MainActivity : AppCompatActivity() {
                     !vpnLive -> t("ההגנה ממתינה להפעלה", "Protection Paused")
                     !batteryOk -> t("נדרש אישור עבודה ברקע", "Background Permission Required")
                     !privateDnsClean -> t("נדרש כיבוי Private DNS", "Private DNS Conflict")
+                    !accessibilityOk -> t("נדרש אישור חסימת אפליקציות", "App Lock Permission Required")
+                    !overlayOk -> t("נדרש אישור מסך מגן מיידי", "Instant Shield Overlay Required")
                     else -> t("נדרש רישיון הגנה ל-Chrome", "Protection License Required")
                 }
                 textSize = 26f
@@ -978,6 +982,46 @@ class MainActivity : AppCompatActivity() {
                 heroBox.addView(
                     makePrimaryButton(t("כבה Private DNS חיצוני", "Turn Off External Private DNS"), p) {
                         openPrivateDnsSettings()
+                    },
+                )
+            }
+            !accessibilityOk -> {
+                heroBox.addView(
+                    makePrimaryButton(t("הפעל חסימת אפליקציות (YouTube / Netflix / Play Store)", "Enable App Blocking (YouTube / Netflix / Play Store)"), p) {
+                        openAccessibilitySettings()
+                    },
+                )
+                if (isXiaomiOrPocoDevice()) {
+                    heroBox.addView(
+                        TextView(this).apply {
+                            text = t(
+                                "חסום כהגדרה מוגבלת ב-POCO/Xiaomi? לחץ לפתיחת פרטי האפליקציה (⋮ ← אפשר הגדרות מוגבלות)",
+                                "Blocked as restricted setting on POCO/Xiaomi? Tap for App Info (⋮ → Allow restricted settings)",
+                            )
+                            textSize = 12.5f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(p.brand)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(14), dp(12), dp(6))
+                            setOnClickListener {
+                                try {
+                                    startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:$packageName"),
+                                        ),
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+            !overlayOk -> {
+                heroBox.addView(
+                    makePrimaryButton(t("אשר מסך מגן מיידי (0ms)", "Allow Instant Shield Overlay (0ms)"), p) {
+                        openOverlayPermissionSettings()
                     },
                 )
             }
@@ -1092,8 +1136,8 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(
             TextView(this).apply {
                 text = t(
-                    "שומר+ · סנכרון אוטומטי פעיל",
-                    "Shomer+ · Auto-sync active",
+                    "שומר+ · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · סנכרון אוטומטי פעיל",
+                    "Shomer+ · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Auto-sync active",
                 )
                 textSize = 11f
                 setTextColor(p.textDim)
