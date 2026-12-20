@@ -51,6 +51,7 @@ export const ISRAELI_ESSENTIAL_CATEGORIES: readonly IsraeliEssentialCategory[] =
       "maccabi4u.co.il",
       "meuhedet.co.il",
       "leumit.co.il",
+      "mda.org.il",
     ],
   },
   {
