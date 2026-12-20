@@ -14,6 +14,7 @@ interface PolicyDomainSearchProps {
   level: PolicyLevel;
   enabledCategories: string[];
   blockedServices: string[];
+  allowedServices?: string[];
   blockGoogleImages: boolean;
   allowKosherTube: boolean;
   customBlocklist: string[];
@@ -21,6 +22,8 @@ interface PolicyDomainSearchProps {
   onAllowDomain: (domain: string) => void;
   onBlockDomain: (domain: string) => void;
 }
+
+const NO_SERVICES: string[] = [];
 
 function cleanInputDomain(raw: string): string | null {
   const cleaned = raw
@@ -43,6 +46,7 @@ export function PolicyDomainSearch({
   level,
   enabledCategories,
   blockedServices,
+  allowedServices = NO_SERVICES,
   blockGoogleImages,
   allowKosherTube,
   customBlocklist,
@@ -58,6 +62,7 @@ export function PolicyDomainSearch({
         level,
         enabledCategories,
         blockedServices,
+        allowedServices,
         blockGoogleImages,
         allowKosherTube,
         customBlocklist,
@@ -67,6 +72,7 @@ export function PolicyDomainSearch({
       level,
       enabledCategories,
       blockedServices,
+      allowedServices,
       blockGoogleImages,
       allowKosherTube,
       customBlocklist,
@@ -187,8 +193,8 @@ export function PolicyDomainSearch({
                       : "Blocked by active category, service, or custom blocklist."
                     : decision.reason === "allowlist_match"
                       ? isHe
-                        ? "מאושר ברשימה הלבנה החיונית או ברשימת האתרים המאושרים."
-                        : "Permitted by Essential Kosher Allowlist or Custom Allowlist."
+                        ? "פתוח — מותר ידנית או ברשימה הלבנה (היתר ידני גובר על כל קטגוריה)."
+                        : "Open — manually allowed or on the allowlist (manual allow beats every category)."
                       : decision.reason === "critical_allow"
                         ? isHe
                           ? "כתובת חירום ושחזור של שומר+ (תמיד פתוחה)."

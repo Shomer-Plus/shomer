@@ -10,10 +10,10 @@ import {
 } from "../lib/domain/services-catalog";
 
 describe("Granular 16-Service & 10-Category Catalog (ADR-0016)", () => {
-  it("exposes all 19 individually toggleable services with bilingual names and domains", () => {
-    expect(SERVICES_CATALOG).toHaveLength(19);
+  it("exposes all 20 individually toggleable services with bilingual names and domains", () => {
+    expect(SERVICES_CATALOG).toHaveLength(20);
     const ids = new Set(SERVICES_CATALOG.map((s) => s.id));
-    expect(ids.size).toBe(19);
+    expect(ids.size).toBe(20);
     for (const svc of SERVICES_CATALOG) {
       expect(svc.nameHe.length).toBeGreaterThan(1);
       expect(svc.nameEn.length).toBeGreaterThan(1);
@@ -23,7 +23,7 @@ describe("Granular 16-Service & 10-Category Catalog (ADR-0016)", () => {
     expect(isValidServiceId("nonexistent_service")).toBe(false);
   });
 
-  it("exposes all 10 protection categories including ai_chat, news_gossip, and ads_trackers", () => {
+  it("exposes all 11 protection categories including ai_chat, news_gossip, ads_trackers, and app_stores", () => {
     const categories = Object.keys(CATALOG_CATEGORY_DOMAINS);
     expect(categories).toEqual(
       expect.arrayContaining([
@@ -37,9 +37,10 @@ describe("Granular 16-Service & 10-Category Catalog (ADR-0016)", () => {
         "ai_chat",
         "news_gossip",
         "ads_trackers",
+        "app_stores",
       ])
     );
-    expect(categories).toHaveLength(10);
+    expect(categories).toHaveLength(11);
   });
 
   it("expands individual blockedServices into complete multi-CDN and mobile API domains", () => {
