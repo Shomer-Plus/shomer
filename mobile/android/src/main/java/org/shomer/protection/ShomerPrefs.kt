@@ -2,7 +2,11 @@ package org.shomer.protection
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Xml
 import org.shomer.android.ProminentDisclosurePolicy
+import org.xmlpull.v1.XmlPullParser
+import java.io.File
+import java.io.FileInputStream
 
 /**
  * Persistent local state for the paired Shomer Android device and its latest synced policy.
@@ -358,5 +362,86 @@ class ShomerPrefs(context: Context) {
             .clear()
             .putString(KEY_SERVER_URL, currentServer)
             .apply()
+    }
+
+    /**
+     * Debug/QA-only helper: on Android 14 when Device Owner is active, `adb shell am force-stop`
+     * is ignored by the OS, leaving the in-memory SharedPreferences cache stale after external
+     * `shared_prefs/shomer_protection_prefs.xml` provisioning. Re-reads the XML from disk into
+     * the live SharedPreferences instance when `BuildConfig.DEBUG` is true and unpaired.
+     */
+    fun reloadFromDiskForDebugProvisioning(context: Context): Boolean {
+        if (!BuildConfig.DEBUG || isPaired) return false
+        val prefsFile = File(context.applicationInfo.dataDir, "shared_prefs/$PREFS_NAME.xml")
+        if (!prefsFile.isFile || !prefsFile.canRead()) return false
+        return try {
+            val strings = LinkedHashMap<String, String>()
+            val booleans = LinkedHashMap<String, Boolean>()
+            val ints = LinkedHashMap<String, Int>()
+            val longs = LinkedHashMap<String, Long>()
+            val stringSets = LinkedHashMap<String, MutableSet<String>>()
+
+            FileInputStream(prefsFile).use { fis ->
+                val parser = Xml.newPullParser()
+                parser.setInput(fis, "UTF-8")
+                var currentSetName: String? = null
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> {
+                            val tag = parser.name
+                            val name = parser.getAttributeValue(null, "name")
+                            when (tag) {
+                                "string" -> {
+                                    val text = parser.nextText()
+                                    if (currentSetName != null) {
+                                        stringSets.getOrPut(currentSetName) { LinkedHashSet() }.add(text)
+                                    } else if (!name.isNullOrBlank()) {
+                                        strings[name] = text
+                                    }
+                                }
+                                "boolean" -> {
+                                    val v = parser.getAttributeValue(null, "value")
+                                    if (!name.isNullOrBlank() && v != null) booleans[name] = v.toBoolean()
+                                }
+                                "int" -> {
+                                    val v = parser.getAttributeValue(null, "value")?.toIntOrNull()
+                                    if (!name.isNullOrBlank() && v != null) ints[name] = v
+                                }
+                                "long" -> {
+                                    val v = parser.getAttributeValue(null, "value")?.toLongOrNull()
+                                    if (!name.isNullOrBlank() && v != null) longs[name] = v
+                                }
+                                "set" -> {
+                                    if (!name.isNullOrBlank()) {
+                                        currentSetName = name
+                                        stringSets.putIfAbsent(name, LinkedHashSet())
+                                    }
+                                }
+                            }
+                        }
+                        XmlPullParser.END_TAG -> {
+                            if (parser.name == "set") currentSetName = null
+                        }
+                    }
+                    event = parser.next()
+                }
+            }
+
+            if (strings[KEY_DEVICE_TOKEN].isNullOrBlank() || strings[KEY_DEVICE_ID].isNullOrBlank()) {
+                return false
+            }
+
+            val editor = prefs.edit()
+            for ((k, v) in strings) editor.putString(k, v)
+            for ((k, v) in booleans) editor.putBoolean(k, v)
+            for ((k, v) in ints) editor.putInt(k, v)
+            for ((k, v) in longs) editor.putLong(k, v)
+            for ((k, v) in stringSets) editor.putStringSet(k, v)
+            editor.commit()
+            isPaired
+        } catch (_: Exception) {
+            false
+        }
     }
 }

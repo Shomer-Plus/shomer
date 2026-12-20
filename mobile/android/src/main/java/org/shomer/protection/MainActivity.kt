@@ -103,6 +103,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val debugProvisioningWatcher = object : Runnable {
+        override fun run() {
+            if (!BuildConfig.DEBUG || prefs.isPaired) return
+            if (prefs.reloadFromDiskForDebugProvisioning(this@MainActivity)) {
+                applyPairedStartup()
+                renderScreen()
+                return
+            }
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
+
     private data class Palette(
         val isDark: Boolean,
         val bg: Int,
@@ -199,30 +211,34 @@ class MainActivity : AppCompatActivity() {
         renderScreen()
 
         if (prefs.isPaired) {
-            ProgressiveSyncScheduler.schedule(this)
-            DeviceOwnerHardening.applyHardening(
-                context = this,
-                lockFactoryReset = prefs.lockMode != "unlocked",
-            )
-            // Silently generate & auto-install Local CA on Device Owner phones (zero prompts, strictly off UI thread)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ioExecutor.execute {
-                    try {
-                        val cert = localCaManager.ensureInitialized()
-                        var installed = localCaManager.isInstalledInAndroidTrustStore()
-                        if (!installed) {
-                            installed = DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
-                        }
-                        if (installed != cachedCaInstalled) {
-                            cachedCaInstalled = installed
-                            mainHandler.post { renderScreen() }
-                        }
-                    } catch (_: Exception) {
+            applyPairedStartup()
+        }
+    }
+
+    private fun applyPairedStartup() {
+        ProgressiveSyncScheduler.schedule(this)
+        DeviceOwnerHardening.applyHardening(
+            context = this,
+            lockFactoryReset = prefs.lockMode != "unlocked",
+        )
+        // Silently generate & auto-install Local CA on Device Owner phones (zero prompts, strictly off UI thread)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ioExecutor.execute {
+                try {
+                    val cert = localCaManager.ensureInitialized()
+                    var installed = localCaManager.isInstalledInAndroidTrustStore()
+                    if (!installed) {
+                        installed = DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
                     }
+                    if (installed != cachedCaInstalled) {
+                        cachedCaInstalled = installed
+                        mainHandler.post { renderScreen() }
+                    }
+                } catch (_: Exception) {
                 }
             }
-            startSafeProtectionService()
         }
+        startSafeProtectionService()
     }
 
     private fun refreshCaInstalledAsync() {
@@ -238,26 +254,48 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
+            applyPairedStartup()
+            renderScreen()
+        } else if (prefs.isPaired && !ShomerVpnService.isVpnActive) {
+            startSafeProtectionService()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
+            applyPairedStartup()
+        }
         renderScreen()
         refreshCaInstalledAsync()
         mainHandler.removeCallbacks(periodicSyncRunnable)
         checkForAppUpdates()
         if (prefs.isPaired) {
+            if (!ShomerVpnService.isVpnActive) {
+                startSafeProtectionService()
+            }
             syncPolicy(silent = true)
             mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
+        } else if (BuildConfig.DEBUG) {
+            mainHandler.removeCallbacks(debugProvisioningWatcher)
+            mainHandler.postDelayed(debugProvisioningWatcher, 1_000L)
         }
     }
 
     override fun onPause() {
         super.onPause()
         mainHandler.removeCallbacks(periodicSyncRunnable)
+        mainHandler.removeCallbacks(debugProvisioningWatcher)
     }
 
     override fun onDestroy() {
         updateModal?.dismiss()
         mainHandler.removeCallbacks(periodicSyncRunnable)
+        mainHandler.removeCallbacks(debugProvisioningWatcher)
         ioExecutor.shutdownNow()
         updateExecutor.shutdownNow()
         super.onDestroy()
