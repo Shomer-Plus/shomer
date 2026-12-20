@@ -70,10 +70,15 @@ class ChannelGuardService : AccessibilityService() {
             }
         }
 
-        // 1b. 0ms Window Interception Fallback (any window/content event of a blocked package).
+        // 1b. 0ms Window Interception Fallback (explicit blocked packages + Zero-Day gambling heuristics).
         if (event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_ANNOUNCEMENT &&
-            AppGuardMatcher.shouldBlockAppPackage(pkg, effectiveBlockedPackages)
+            AppGuardMatcher.shouldBlockAppPackageWithHeuristics(
+                packageName = pkg,
+                blockedPackages = effectiveBlockedPackages,
+                allowedPackages = prefs.allowedAppPackages,
+                policyLevel = prefs.policyLevel,
+            )
         ) {
             slamBlockedApp(prefs, pkg)
             return
@@ -174,8 +179,14 @@ class ChannelGuardService : AccessibilityService() {
         } catch (_: Exception) {
             null
         } ?: "shomer-plus.onrender.com"
+        val level = prefs.policyLevel.trim().lowercase()
+        val offlineGambling = if (level == "kosher" || level == "strict" || level == "family") {
+            GamblingGuardCatalog.OFFLINE_GAMBLING_DOMAINS
+        } else {
+            emptySet()
+        }
         val fresh = AppGuardMatcher.BrowserDomainGuard(
-            blockedDomains = prefs.blockedDomains,
+            blockedDomains = prefs.blockedDomains + offlineGambling,
             allowedDomains = prefs.allowedDomains,
             criticalServerHost = criticalHost,
         )
