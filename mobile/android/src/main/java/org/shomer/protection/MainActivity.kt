@@ -86,8 +86,26 @@ class MainActivity : AppCompatActivity() {
     private var openedBatterySettings: Boolean = false
     @Volatile
     private var cachedCaInstalled: Boolean = false
+    @Volatile
+    private var initialCaCheckDone: Boolean = false
+    private var isInitializingProtection: Boolean = false
+    private var initStartedAtMs: Long = 0L
     private val localCaManager: LocalCaManager by lazy {
         LocalCaManager(java.io.File(filesDir, "shomer_ca"))
+    }
+
+    private val initStatusPollRunnable = object : Runnable {
+        override fun run() {
+            if (!isInitializingProtection) return
+            val elapsed = System.currentTimeMillis() - initStartedAtMs
+            val vpnReady = ShomerVpnService.isVpnActive
+            if ((vpnReady && initialCaCheckDone) || elapsed >= 1_200L) {
+                isInitializingProtection = false
+                renderScreen()
+                return
+            }
+            mainHandler.postDelayed(this, 120L)
+        }
     }
 
     private val isHe: Boolean
@@ -209,10 +227,20 @@ class MainActivity : AppCompatActivity() {
         setContentView(rootScroll)
 
         requestNotificationPermissionIfNeeded()
-        renderScreen()
 
         if (prefs.isPaired) {
+            if (!ShomerVpnService.isVpnActive) {
+                isInitializingProtection = true
+                initialCaCheckDone = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                initStartedAtMs = System.currentTimeMillis()
+            }
+            renderScreen()
             applyPairedStartup()
+            if (isInitializingProtection) {
+                mainHandler.postDelayed(initStatusPollRunnable, 120L)
+            }
+        } else {
+            renderScreen()
         }
     }
 
@@ -231,13 +259,20 @@ class MainActivity : AppCompatActivity() {
                     if (!installed) {
                         installed = DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
                     }
-                    if (installed != cachedCaInstalled) {
-                        cachedCaInstalled = installed
-                        mainHandler.post { renderScreen() }
-                    }
+                    cachedCaInstalled = installed
                 } catch (_: Exception) {
+                } finally {
+                    initialCaCheckDone = true
+                    mainHandler.post {
+                        if (isInitializingProtection && ShomerVpnService.isVpnActive) {
+                            isInitializingProtection = false
+                        }
+                        renderScreen()
+                    }
                 }
             }
+        } else {
+            initialCaCheckDone = true
         }
         startSafeProtectionService()
     }
@@ -296,6 +331,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         updateModal?.dismiss()
         mainHandler.removeCallbacks(periodicSyncRunnable)
+        mainHandler.removeCallbacks(initStatusPollRunnable)
         mainHandler.removeCallbacks(debugProvisioningWatcher)
         ioExecutor.shutdownNow()
         updateExecutor.shutdownNow()
@@ -529,10 +565,48 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (prefs.isPaired) {
-            renderDashboard(p)
+            if (isInitializingProtection) {
+                renderInitializingScreen(p)
+            } else {
+                renderDashboard(p)
+            }
         } else {
             renderPairingScreen(p)
         }
+    }
+
+    private fun renderInitializingScreen(p: Palette) {
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutDirection = dir
+            setPadding(dp(20), dp(96), dp(20), dp(96))
+        }
+        val spinner = android.widget.ProgressBar(this).apply {
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                bottomMargin = dp(20)
+            }
+        }
+        val title = TextView(this).apply {
+            text = t("בודק מצב הגנה...", "Checking protection status...")
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            gravity = Gravity.CENTER
+        }
+        val sub = TextView(this).apply {
+            text = t("מאמת חיבור VPN והגדרות מכשיר", "Verifying local VPN and device policy")
+            textSize = 13.5f
+            setTextColor(p.textMuted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+        box.addView(spinner)
+        box.addView(title)
+        box.addView(sub)
+        rootContainer.addView(box)
     }
 
     private fun showBanner(message: String, isError: Boolean = false) {

@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 45,
-  minRequiredVersionCode: 44,
-  latestVersionName: "0.0.0.2",
+  latestVersionCode: 46,
+  minRequiredVersionCode: 45,
+  latestVersionName: "0.0.0.3",
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.2/shomer-standard.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.3/shomer-standard.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.2/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.3/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.2: מנוע NSFW Vision פעיל במכשיר (6.2ms + תמיכת TFLite), פענוח Punycode מלא, מאגרי Telemetry/NRD/Crypto, YouTube Restricted Strict/Moderate, הגנת PIN + IPv6 ב-Windows, ותיקוני יציבות מסימולציית עומס.",
+    "גרסה 0.0.0.3: חסימת אפליקציות לפני פתיחה (YouTube, Netflix, Play Store), התרה ידנית תמיד גוברת על קטגוריות, מסך טעינה נקי ללא הבזק Setup, דשבורד מפושט ב-3 שלבים, ו-APK רזה ב-~50%.",
   releaseNotesEn:
-    "v0.0.0.2: Active on-device NSFW Vision (6.2ms + TFLite runtime), full RFC 3492 Punycode IDN guard, Native Telemetry/NRD/Crypto packs, YouTube Restricted Strict/Moderate, Windows Guardian PIN + IPv6 + TOCTOU hardening, and stress-tested stability fixes.",
+    "v0.0.0.3: Pre-launch app blocking (YouTube, Netflix, Play Store), Allow-Always-Wins precedence, zero-flash startup loading screen, streamlined 3-step dashboard, and ~50% smaller phone APK.",
 };
 
 export function evaluateClientUpdate(
