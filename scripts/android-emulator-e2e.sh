@@ -194,22 +194,35 @@ else
 fi
 adb forward --remove tcp:18899 >/dev/null 2>&1 || true
 
-log "6d. Verifying LIVE DNS blocking (tiktok.com -> BLOCKED) vs allowlist (google.com -> ALLOWED)"
-TIKTOK_PING=$(adb shell "ping -c 1 -W 3 tiktok.com 2>&1" || true)
-log "Live DNS check (tiktok.com): $TIKTOK_PING"
-if echo "$TIKTOK_PING" | grep -E -q "0\.0\.0\.0|unknown host|bad address|Name or service not known|100% packet loss|Unreachable"; then
-  log "PASS: tiktok.com is actively BLOCKED by live ShomerVpnService DNS!"
-else
-  fail "tiktok.com unexpectedly resolved & responded while ShomerVpnService is active! Output: $TIKTOK_PING"
-fi
+log "6d. Verifying LIVE DNS blocking (tiktok.com & instagram.com -> BLOCKED) vs allowlist (google.com & dirshu.co.il -> ALLOWED)"
+for BLOCKED_DOMAIN in tiktok.com instagram.com; do
+  BLOCKED_PING=$(adb shell "ping -c 1 -W 3 ${BLOCKED_DOMAIN} 2>&1" || true)
+  log "Live DNS check (${BLOCKED_DOMAIN}): $BLOCKED_PING"
+  if echo "$BLOCKED_PING" | grep -E -q "0\.0\.0\.0|unknown host|bad address|Name or service not known|100% packet loss|Unreachable"; then
+    log "PASS: ${BLOCKED_DOMAIN} is actively BLOCKED by live ShomerVpnService DNS!"
+  else
+    fail "${BLOCKED_DOMAIN} unexpectedly resolved & responded while ShomerVpnService is active! Output: $BLOCKED_PING"
+  fi
+done
 
-GOOGLE_PING=$(adb shell "ping -c 1 -W 5 google.com 2>&1" || true)
-log "Live DNS check (google.com): $GOOGLE_PING"
-if echo "$GOOGLE_PING" | grep -E -q "PING google\.com \([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\)|216\.239\.38\.120"; then
-  log "PASS: google.com resolved cleanly (SafeSearch VIP / public IP) while tiktok.com is blocked!"
-else
-  fail "google.com failed to resolve through ShomerVpnService! Output: $GOOGLE_PING"
-fi
+for ALLOWED_DOMAIN in google.com dirshu.co.il; do
+  ALLOWED_OK=0
+  ALLOWED_PING=""
+  for DNS_TRY in 1 2; do
+    ALLOWED_PING=$(adb shell "ping -c 1 -W 5 ${ALLOWED_DOMAIN} 2>&1" || true)
+    log "Live DNS check (${ALLOWED_DOMAIN}, try ${DNS_TRY}): $ALLOWED_PING"
+    if echo "$ALLOWED_PING" | grep -E -q "PING ${ALLOWED_DOMAIN} \([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\)|216\.239\.38\.120" && ! echo "$ALLOWED_PING" | grep -q "(0\.0\.0\.0)"; then
+      ALLOWED_OK=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$ALLOWED_OK" -eq 1 ]; then
+    log "PASS: ${ALLOWED_DOMAIN} resolved cleanly through live ShomerVpnService!"
+  else
+    fail "${ALLOWED_DOMAIN} failed to resolve through ShomerVpnService! Output: $ALLOWED_PING"
+  fi
+done
 
 log "6e. Re-enabling AccessibilityService after force-stop & verifying ChannelGuardService is genuinely bound"
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"

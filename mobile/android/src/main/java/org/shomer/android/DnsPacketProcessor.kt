@@ -59,22 +59,24 @@ object DnsPacketProcessor {
     )
 
     fun parseUdpDnsRequest(packet: ByteArray, length: Int): ParsedDnsRequest? {
-        if (length < 28) return null
+        val safeLen = minOf(length, packet.size)
+        if (safeLen < 28) return null
         val version = (packet[0].toInt() ushr 4) and 0x0F
         return when (version) {
-            4 -> parseIpv4UdpDnsRequest(packet, length)
-            6 -> parseIpv6UdpDnsRequest(packet, length)
+            4 -> parseIpv4UdpDnsRequest(packet, safeLen)
+            6 -> parseIpv6UdpDnsRequest(packet, safeLen)
             else -> null
         }
     }
 
     fun parseIpv4UdpDnsRequest(packet: ByteArray, length: Int): ParsedDnsRequest? {
-        if (length < 28) return null
+        val safeLen = minOf(length, packet.size)
+        if (safeLen < 28) return null
         val version = (packet[0].toInt() ushr 4) and 0x0F
         if (version != 4) return null
 
         val ihlBytes = (packet[0].toInt() and 0x0F) * 4
-        if (ihlBytes < 20 || length < ihlBytes + 8 + 12) return null
+        if (ihlBytes < 20 || safeLen < ihlBytes + 8 + 12) return null
 
         val protocol = packet[9].toInt() and 0xFF
         if (protocol != 17) return null
@@ -85,7 +87,7 @@ object DnsPacketProcessor {
 
         val udpLength = readUInt16(packet, ihlBytes + 4)
         val dnsOffset = ihlBytes + 8
-        val availableDnsLen = minOf(length - dnsOffset, udpLength - 8)
+        val availableDnsLen = minOf(safeLen - dnsOffset, udpLength - 8)
         if (availableDnsLen < 12) return null
 
         val dnsPayload = packet.copyOfRange(dnsOffset, dnsOffset + availableDnsLen)
@@ -105,7 +107,8 @@ object DnsPacketProcessor {
     }
 
     fun parseIpv6UdpDnsRequest(packet: ByteArray, length: Int): ParsedDnsRequest? {
-        if (length < 40 + 8 + 12) return null
+        val safeLen = minOf(length, packet.size)
+        if (safeLen < 40 + 8 + 12) return null
         val version = (packet[0].toInt() ushr 4) and 0x0F
         if (version != 6) return null
 
@@ -119,7 +122,7 @@ object DnsPacketProcessor {
 
         val udpLength = readUInt16(packet, udpOffset + 4)
         val dnsOffset = udpOffset + 8
-        val availableDnsLen = minOf(length - dnsOffset, udpLength - 8)
+        val availableDnsLen = minOf(safeLen - dnsOffset, udpLength - 8)
         if (availableDnsLen < 12) return null
 
         val dnsPayload = packet.copyOfRange(dnsOffset, dnsOffset + availableDnsLen)
@@ -277,9 +280,9 @@ object DnsPacketProcessor {
     }
 
     fun buildNxDomainDnsPayload(queryPayload: ByteArray, questionEndOffset: Int): ByteArray {
-        val end = minOf(questionEndOffset, queryPayload.size)
-        val response = queryPayload.copyOfRange(0, maxOf(12, end))
-        val rdBit = queryPayload[2].toInt() and 0x01
+        val end = minOf(questionEndOffset, queryPayload.size).coerceAtLeast(0)
+        val response = queryPayload.copyOf(maxOf(12, end))
+        val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
         response[2] = (0x80 or rdBit).toByte() // QR=1, RD preserved
         response[3] = 0x83.toByte() // RA=1, RCODE=3 (NXDOMAIN)
         response[4] = 0
@@ -289,9 +292,9 @@ object DnsPacketProcessor {
     }
 
     fun buildNoDataDnsPayload(queryPayload: ByteArray, questionEndOffset: Int): ByteArray {
-        val end = minOf(questionEndOffset, queryPayload.size)
-        val response = queryPayload.copyOfRange(0, maxOf(12, end))
-        val rdBit = queryPayload[2].toInt() and 0x01
+        val end = minOf(questionEndOffset, queryPayload.size).coerceAtLeast(0)
+        val response = queryPayload.copyOf(maxOf(12, end))
+        val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
         response[2] = (0x80 or rdBit).toByte()
         response[3] = 0x80.toByte() // RA=1, RCODE=0 (NOERROR, ANCOUNT=0)
         response[4] = 0
@@ -307,13 +310,13 @@ object DnsPacketProcessor {
         ipBytes: ByteArray,
         ttlSeconds: Int,
     ): ByteArray {
-        val qEnd = minOf(questionEndOffset, queryPayload.size)
+        val qEnd = maxOf(12, minOf(questionEndOffset, queryPayload.size))
         // Answer RR: 2-byte pointer (0xC0 0x0C) + TYPE(2) + CLASS(2) + TTL(4) + RDLEN(2) + RDATA
         val answerLen = 12 + ipBytes.size
         val out = ByteArray(qEnd + answerLen)
-        System.arraycopy(queryPayload, 0, out, 0, qEnd)
+        System.arraycopy(queryPayload, 0, out, 0, minOf(qEnd, queryPayload.size))
 
-        val rdBit = queryPayload[2].toInt() and 0x01
+        val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
         out[2] = (0x80 or rdBit).toByte()
         out[3] = 0x80.toByte() // RA=1, NOERROR
         out[4] = 0; out[5] = 1 // QDCOUNT=1
