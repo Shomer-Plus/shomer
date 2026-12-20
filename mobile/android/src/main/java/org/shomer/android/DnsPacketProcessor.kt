@@ -280,8 +280,8 @@ object DnsPacketProcessor {
     }
 
     fun buildNxDomainDnsPayload(queryPayload: ByteArray, questionEndOffset: Int): ByteArray {
-        val end = minOf(questionEndOffset, queryPayload.size)
-        val response = queryPayload.copyOfRange(0, maxOf(12, end))
+        val end = minOf(questionEndOffset, queryPayload.size).coerceAtLeast(0)
+        val response = queryPayload.copyOf(maxOf(12, end))
         val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
         response[2] = (0x80 or rdBit).toByte() // QR=1, RD preserved
         response[3] = 0x83.toByte() // RA=1, RCODE=3 (NXDOMAIN)
@@ -292,8 +292,8 @@ object DnsPacketProcessor {
     }
 
     fun buildNoDataDnsPayload(queryPayload: ByteArray, questionEndOffset: Int): ByteArray {
-        val end = minOf(questionEndOffset, queryPayload.size)
-        val response = queryPayload.copyOfRange(0, maxOf(12, end))
+        val end = minOf(questionEndOffset, queryPayload.size).coerceAtLeast(0)
+        val response = queryPayload.copyOf(maxOf(12, end))
         val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
         response[2] = (0x80 or rdBit).toByte()
         response[3] = 0x80.toByte() // RA=1, RCODE=0 (NOERROR, ANCOUNT=0)
