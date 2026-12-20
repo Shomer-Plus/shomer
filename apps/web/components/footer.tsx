@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, LifeBuoy } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { WINDOWS_RESET_SCRIPT_URL } from "@/lib/downloads";
+import { ANDROID_RELEASE_MANIFEST } from "@/lib/domain/app-updates";
 import { ShomerLogo } from "./shomer-logo";
 
 const GITHUB_RELEASES_URL =
@@ -63,8 +64,8 @@ export function Footer() {
               />
               <span>
                 {isHe
-                  ? "קוד פתוח · ₪0 לתמיד"
-                  : "Open Source · $0 Forever"}
+                  ? `קוד פתוח · ₪0 לתמיד · v${ANDROID_RELEASE_MANIFEST.latestVersionName}`
+                  : `Open Source · $0 Forever · v${ANDROID_RELEASE_MANIFEST.latestVersionName}`}
               </span>
             </div>
           </div>
