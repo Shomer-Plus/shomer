@@ -1600,6 +1600,8 @@ class MainActivity : AppCompatActivity() {
                     )
                     DeviceOwnerHardening.applyAppPolicy(
                         context = this,
+                        level = synced.policy.level,
+                        hideAppStore = synced.policy.hideAppStore,
                         blockedAppPackages = synced.blockedAppPackages.toSet(),
                         allowedAppPackages = synced.allowedAppPackages.toSet(),
                     )
