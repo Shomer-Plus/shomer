@@ -1092,8 +1092,8 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(
             TextView(this).apply {
                 text = t(
-                    "שומר+ · סנכרון אוטומטי פעיל",
-                    "Shomer+ · Auto-sync active",
+                    "שומר+ · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · סנכרון אוטומטי פעיל",
+                    "Shomer+ · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Auto-sync active",
                 )
                 textSize = 11f
                 setTextColor(p.textDim)
