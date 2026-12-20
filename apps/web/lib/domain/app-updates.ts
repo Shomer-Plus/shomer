@@ -30,8 +30,10 @@ export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
   latestVersionCode: 48,
   minRequiredVersionCode: 47,
   latestVersionName: "0.0.0.5",
+  // Both channels point to the full enterprise APK (shomer-release.apk) so legacy standard
+  // installs automatically upgrade into full ChannelGuardService + Zero-Open App Lock.
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-standard.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-release.apk",
   enterpriseApkUrl:
     "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-release.apk",
   releaseNotesHe:

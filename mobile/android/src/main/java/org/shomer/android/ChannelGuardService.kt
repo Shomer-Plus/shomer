@@ -13,6 +13,8 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.shomer.protection.BlockedAppActivity
@@ -35,11 +37,25 @@ class ChannelGuardService : AccessibilityService() {
     private var lastInterceptElapsedMs: Long = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val lastSlamByPackage = HashMap<String, Long>()
+    private val slamGate = AppGuardMatcher.SlamDebounceGate(PER_PACKAGE_DEBOUNCE_MS)
     private var activeOverlayView: View? = null
-    private val dismissOverlayRunnable = Runnable { removeInstantShieldOverlay() }
+    private var activeBlockedPackage: String? = null
+    private val dismissOverlayRunnable = Runnable { maybeDismissShieldOverlay() }
     private var cachedDomainGuard: AppGuardMatcher.BrowserDomainGuard? = null
     private var cachedDomainGuardAtMs: Long = 0L
+    private var lastSeenPolicyEpoch: Long = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        isServiceConnected = true
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        isServiceConnected = false
+        mainHandler.removeCallbacks(dismissOverlayRunnable)
+        removeInstantShieldOverlay()
+        return super.onUnbind(intent)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
@@ -58,30 +74,42 @@ class ChannelGuardService : AccessibilityService() {
             hideAppStore = prefs.hideAppStore,
         )
 
-        // 1a. Pre-Launch Launcher Click Interception: block BEFORE the blocked app even starts launching.
+        // 1a. Pre-Launch Launcher Click Interception: flash instant curtain BEFORE app starts,
+        //     WITHOUT arming the window-slam debounce so the real window launch is NEVER swallowed!
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
             effectiveBlockedPackages.isNotEmpty() &&
             AppGuardMatcher.isLauncherPackage(pkg)
         ) {
             val matched = matchClickedLauncherLabel(event, effectiveBlockedPackages)
             if (matched != null) {
-                slamBlockedApp(prefs, matched)
+                slamBlockedApp(prefs, matched, isLauncherClick = true)
                 return
             }
         }
 
-        // 1b. 0ms Window Interception Fallback (explicit blocked packages + Zero-Day gambling heuristics).
+        // 1b. 0ms Window Interception (event package + split-screen / MIUI floating windows / PiP).
         if (event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_ANNOUNCEMENT &&
-            AppGuardMatcher.shouldBlockAppPackageWithHeuristics(
-                packageName = pkg,
+            event.eventType != AccessibilityEvent.TYPE_ANNOUNCEMENT
+        ) {
+            if (AppGuardMatcher.shouldBlockAppPackageWithHeuristics(
+                    packageName = pkg,
+                    blockedPackages = effectiveBlockedPackages,
+                    allowedPackages = prefs.allowedAppPackages,
+                    policyLevel = prefs.policyLevel,
+                )
+            ) {
+                slamBlockedApp(prefs, pkg, isLauncherClick = false)
+                return
+            }
+            val floatingBlocked = findBlockedInInteractiveWindows(
                 blockedPackages = effectiveBlockedPackages,
                 allowedPackages = prefs.allowedAppPackages,
                 policyLevel = prefs.policyLevel,
             )
-        ) {
-            slamBlockedApp(prefs, pkg)
-            return
+            if (floatingBlocked != null) {
+                slamBlockedApp(prefs, floatingBlocked, isLauncherClick = false)
+                return
+            }
         }
 
         // 1c. Zero-Lockout Settings Anti-Tamper Guard (ADR-0027: ONLY when locked + explicit Shomer+ tamper screen)
@@ -169,11 +197,15 @@ class ChannelGuardService : AccessibilityService() {
         }
     }
 
-    /** Policy domain sets pre-normalized once and refreshed at most every [DOMAIN_GUARD_REFRESH_MS]. */
+    /** Policy domain sets pre-normalized once and invalidated immediately on sync. */
     private fun browserDomainGuard(prefs: ShomerPrefs): AppGuardMatcher.BrowserDomainGuard {
         val now = SystemClock.elapsedRealtime()
+        val epoch = policyInvalidationEpoch
         val cached = cachedDomainGuard
-        if (cached != null && now - cachedDomainGuardAtMs < DOMAIN_GUARD_REFRESH_MS) return cached
+        if (cached != null && epoch == lastSeenPolicyEpoch && now - cachedDomainGuardAtMs < DOMAIN_GUARD_REFRESH_MS) {
+            return cached
+        }
+        lastSeenPolicyEpoch = epoch
         val criticalHost = try {
             java.net.URI(prefs.serverUrl.trim()).host?.lowercase()
         } catch (_: Exception) {
@@ -236,21 +268,59 @@ class ChannelGuardService : AccessibilityService() {
         return null
     }
 
+    /** Scans all visible application windows (catches MIUI floating windows, split-screen & PiP). */
+    private fun findBlockedInInteractiveWindows(
+        blockedPackages: Set<String>,
+        allowedPackages: Set<String>,
+        policyLevel: String?,
+    ): String? {
+        val winList = try {
+            windows
+        } catch (_: Exception) {
+            return null
+        } ?: return null
+        val visiblePkgs = ArrayList<String>(winList.size)
+        for (w in winList) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = try {
+                w.root
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            try {
+                root.packageName?.toString()?.let { visiblePkgs.add(it) }
+            } finally {
+                safeRecycle(root)
+            }
+        }
+        return AppGuardMatcher.findFirstBlockedVisibleWindow(
+            visibleWindowPackages = visiblePkgs,
+            blockedPackages = blockedPackages,
+            allowedPackages = allowedPackages,
+            policyLevel = policyLevel,
+        )
+    }
+
     /**
-     * Zero-Open slam: opaque full-screen Shomer+ shield + GLOBAL_ACTION_HOME + BlockedAppActivity,
-     * debounced per package (200ms) so the blocked app never gets a chance to render its
-     * splash / login / update screen.
+     * Zero-Bypass App Slam (Mindful / Gamban HyperOS-Proof Pattern):
+     * 1. Interactive full-screen `TYPE_ACCESSIBILITY_OVERLAY` curtain (eats ALL touches & Back key;
+     *    NEVER blocked by Android 14/15 BAL or Xiaomi HyperOS "background pop-up" restrictions).
+     * 2. Multi-wave `GLOBAL_ACTION_HOME` at 0ms, +180ms, and +450ms so slow-launching apps
+     *    (TikTok, Instagram, YouTube) are kicked back to Home even after launch animations.
+     * 3. Launcher clicks (`isLauncherClick = true`) NEVER arm the window-slam debounce!
      */
-    private fun slamBlockedApp(prefs: ShomerPrefs, blockedPkg: String) {
-        val key = blockedPkg.lowercase()
+    private fun slamBlockedApp(prefs: ShomerPrefs, blockedPkg: String, isLauncherClick: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        val last = lastSlamByPackage[key] ?: 0L
-        if (now - last < PER_PACKAGE_DEBOUNCE_MS) return
-        lastSlamByPackage[key] = now
+        if (!slamGate.shouldAllowSlam(blockedPkg, isLauncherClick, now)) return
         lastInterceptElapsedMs = now
+        activeBlockedPackage = blockedPkg.lowercase()
         prefs.incrementBlockedCount()
-        flashInstantShieldOverlay(prefs.isHebrew, APP_BLOCK_SHIELD_MS)
-        performGlobalAction(GLOBAL_ACTION_HOME)
+        showBlockingCurtainOverlay(isHe = prefs.isHebrew, blockedPkg = blockedPkg, interactive = true, durationMs = APP_BLOCK_SHIELD_MS)
+        if (!isLauncherClick) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 180L)
+            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 450L)
+        }
         try {
             val intent = Intent(this, BlockedAppActivity::class.java).apply {
                 putExtra(BlockedAppActivity.EXTRA_BLOCKED_PACKAGE, blockedPkg)
@@ -258,6 +328,7 @@ class ChannelGuardService : AccessibilityService() {
             }
             startActivity(intent)
         } catch (_: Exception) {
+            // Safe: our interactive TYPE_ACCESSIBILITY_OVERLAY curtain already covers the screen even when HyperOS blocks BAL!
         }
     }
 
@@ -271,55 +342,105 @@ class ChannelGuardService : AccessibilityService() {
         }
     }
 
-    /**
-     * Instantly displays an opaque dark Shomer+ shield overlay using `TYPE_ACCESSIBILITY_OVERLAY`
-     * (no extra overlay permission needed for AccessibilityService) for 260ms so blocked frames
-     * never flash while `GLOBAL_ACTION_HOME`/`BACK` completes.
-     */
     private fun flashInstantShieldOverlay(isHe: Boolean, durationMs: Long = 260L) {
+        showBlockingCurtainOverlay(isHe = isHe, blockedPkg = null, interactive = false, durationMs = durationMs)
+    }
+
+    /**
+     * Displays an opaque full-screen Shomer+ curtain via `TYPE_ACCESSIBILITY_OVERLAY` (or
+     * `TYPE_APPLICATION_OVERLAY` fallback). When [interactive] is true (app block), the curtain
+     * intercepts ALL touches and Back key so the blocked app behind it is 100% unusable even if
+     * HyperOS blocks `BlockedAppActivity`.
+     */
+    private fun showBlockingCurtainOverlay(
+        isHe: Boolean,
+        blockedPkg: String?,
+        interactive: Boolean,
+        durationMs: Long,
+    ) {
         mainHandler.post {
             try {
                 val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return@post
                 mainHandler.removeCallbacks(dismissOverlayRunnable)
-                if (activeOverlayView == null) {
-                    val shieldView = buildShieldView(isHe)
-                    if (!addShieldWindow(wm, shieldView, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) &&
-                        Settings.canDrawOverlays(this)
-                    ) {
-                        // Fallback for OEMs that restrict accessibility overlays (Draw Over Other Apps granted).
-                        addShieldWindow(wm, shieldView, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-                    }
+                if (activeOverlayView != null) {
+                    removeInstantShieldOverlay()
+                }
+                val shieldView = buildShieldView(isHe, blockedPkg, interactive)
+                if (!addShieldWindow(wm, shieldView, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, interactive) &&
+                    Settings.canDrawOverlays(this)
+                ) {
+                    addShieldWindow(wm, shieldView, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, interactive)
                 }
                 mainHandler.postDelayed(dismissOverlayRunnable, durationMs)
             } catch (_: Exception) {
-                // Safe no-op if OEM restricts both overlay types
             }
         }
     }
 
-    private fun buildShieldView(isHe: Boolean): View = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#070A0D"))
-        addView(
-            TextView(this@ChannelGuardService).apply {
-                text = if (isHe) "שומר+ · נחסם" else "Shomer+ · Blocked"
-                textSize = 18f
-                setTextColor(Color.parseColor("#10B981"))
-                gravity = Gravity.CENTER
-            },
-        )
-    }
+    private fun buildShieldView(isHe: Boolean, blockedPkg: String?, interactive: Boolean): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#070A0D"))
+            val pad = (resources.displayMetrics.density * 28).toInt()
+            setPadding(pad, pad, pad, pad)
+            addView(
+                TextView(this@ChannelGuardService).apply {
+                    text = if (isHe) "שומר+ · אפליקציה חסומה" else "Shomer+ · App Blocked"
+                    textSize = 22f
+                    setTextColor(Color.parseColor("#10B981"))
+                    gravity = Gravity.CENTER
+                },
+            )
+            if (interactive) {
+                addView(
+                    TextView(this@ChannelGuardService).apply {
+                        text = if (isHe) {
+                            "הגישה חסומה לפי מדיניות ההגנה שלך"
+                        } else {
+                            "Access is blocked by your Shomer+ protection policy"
+                        }
+                        textSize = 14f
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        gravity = Gravity.CENTER
+                        setPadding(0, (resources.displayMetrics.density * 10).toInt(), 0, (resources.displayMetrics.density * 24).toInt())
+                    },
+                )
+                addView(
+                    Button(this@ChannelGuardService).apply {
+                        text = if (isHe) "חזור למסך הבית" else "Back to Home"
+                        setBackgroundColor(Color.parseColor("#10B981"))
+                        setTextColor(Color.parseColor("#070A0D"))
+                        setOnClickListener {
+                            performGlobalAction(GLOBAL_ACTION_HOME)
+                            activeBlockedPackage = null
+                            removeInstantShieldOverlay()
+                        }
+                    },
+                )
+            }
+        }
 
-    private fun addShieldWindow(wm: WindowManager, view: View, windowType: Int): Boolean {
+    private fun addShieldWindow(
+        wm: WindowManager,
+        view: View,
+        windowType: Int,
+        interactive: Boolean,
+    ): Boolean {
         return try {
+            val flags = if (interactive) {
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            } else {
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            }
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 windowType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                flags,
                 PixelFormat.OPAQUE,
             )
             wm.addView(view, params)
@@ -328,6 +449,22 @@ class ChannelGuardService : AccessibilityService() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Only auto-dismisses the blocking curtain if the blocked app is actually GONE from foreground! */
+    private fun maybeDismissShieldOverlay() {
+        val blockedPkg = activeBlockedPackage
+        if (blockedPkg != null) {
+            val currentPkg = activeWindowPackage()?.lowercase()
+            if (currentPkg == blockedPkg) {
+                // Blocked app is STILL foreground — kick it Home again and keep curtain up!
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                mainHandler.postDelayed(dismissOverlayRunnable, 700L)
+                return
+            }
+        }
+        activeBlockedPackage = null
+        removeInstantShieldOverlay()
     }
 
     private fun removeInstantShieldOverlay() {
@@ -518,6 +655,7 @@ class ChannelGuardService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        isServiceConnected = false
         mainHandler.removeCallbacks(dismissOverlayRunnable)
         removeInstantShieldOverlay()
         super.onDestroy()
@@ -525,9 +663,21 @@ class ChannelGuardService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    private companion object {
-        const val PER_PACKAGE_DEBOUNCE_MS = 200L
-        const val APP_BLOCK_SHIELD_MS = 650L
+    companion object {
+        const val PER_PACKAGE_DEBOUNCE_MS = 120L
+        const val APP_BLOCK_SHIELD_MS = 1_600L
         const val DOMAIN_GUARD_REFRESH_MS = 3_000L
+
+        /** Live connection state so MainActivity never lies about dead/zombie HyperOS accessibility services. */
+        @Volatile
+        var isServiceConnected: Boolean = false
+            private set
+
+        @Volatile
+        private var policyInvalidationEpoch: Long = 0L
+
+        fun invalidatePolicyCache() {
+            policyInvalidationEpoch += 1L
+        }
     }
 }
