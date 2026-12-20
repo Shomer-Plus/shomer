@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 46,
-  minRequiredVersionCode: 45,
-  latestVersionName: "0.0.0.3",
+  latestVersionCode: 47,
+  minRequiredVersionCode: 46,
+  latestVersionName: "0.0.0.4",
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.3/shomer-standard.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.4/shomer-standard.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.3/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.4/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.3: חסימת אפליקציות לפני פתיחה (YouTube, Netflix, Play Store), התרה ידנית תמיד גוברת על קטגוריות, מסך טעינה נקי ללא הבזק Setup, דשבורד מפושט ב-3 שלבים, ו-APK רזה ב-~50%.",
+    "גרסה 0.0.0.4: דרישה פרואקטיבית אוטומטית של הרשאות חסימת אפליקציות ומסך מגן מיידי (כולל קיצור דרך ל-POCO/Xiaomi), והצגת מספר הגרסה בפוטר של האפליקציה והאתר.",
   releaseNotesEn:
-    "v0.0.0.3: Pre-launch app blocking (YouTube, Netflix, Play Store), Allow-Always-Wins precedence, zero-flash startup loading screen, streamlined 3-step dashboard, and ~50% smaller phone APK.",
+    "v0.0.0.4: Proactive primary-CTA permission flow for App Blocking & Instant Shield Overlay (with 1-tap POCO/Xiaomi restricted-settings shortcut) and subtle version display in phone & web footers.",
 };
 
 export function evaluateClientUpdate(
