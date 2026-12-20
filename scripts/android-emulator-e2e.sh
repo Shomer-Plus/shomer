@@ -108,20 +108,19 @@ log "1. Installing real Shomer+ APK on Android 14 Emulator: $APK_PATH"
 wait_for_emulator_ready
 adb install -r -g "$APK_PATH" | tee -a "$REPORT"
 
-log "2. Activating ShomerAdminReceiver as Device Admin (matching standard non-DO user phone!)"
-adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver | tee -a "$REPORT" || true
-# Also try Device Owner if emulator has no pre-existing accounts (safe optional check)
-adb shell dpm set-device-owner org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || log "Running in Standard Non-DO User Mode (identical to consumer phones)"
-# A FAILED `dpm set-device-owner` rolls back via removeActiveAdmin(), which completes ASYNCHRONOUSLY
-# (after the DEVICE_ADMIN_DISABLED broadcast). Re-activate the Gamban Pillar 3 anti-uninstall
-# Device Admin with verify-and-retry, exactly like a consumer completing the setup wizard.
-for ADMIN_TRY in 1 2 3 4 5 6 7 8 9 10; do
-  sleep 1
+log "2. Activating ShomerAdminReceiver as Device Admin (Gamban Pillar 3 — standard non-DO consumer phone!)"
+# NOTE: we deliberately do NOT attempt `dpm set-device-owner` here: on this image it always fails and
+# its rollback calls removeActiveAdmin() ASYNCHRONOUSLY, silently deactivating the Device Admin we
+# just granted. A consumer phone is never Device Owner, so plain Device Admin is the faithful setup.
+adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver 2>&1 | tee -a "$REPORT" || true
+log "Running in Standard Non-DO User Mode (identical to consumer phones)"
+for ADMIN_TRY in 1 2 3 4 5; do
   DPM_STATE=$(adb shell dumpsys device_policy 2>/dev/null || true)
   if grep -q "ShomerAdminReceiver" <<< "$DPM_STATE"; then
     log "Device Admin active (try ${ADMIN_TRY})"
     break
   fi
+  sleep 1
   adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver 2>&1 | tee -a "$REPORT" || true
 done
 
@@ -220,6 +219,7 @@ log "Device policy dump: $ADMIN_DUMP"
 if grep -qi "ShomerAdminReceiver" <<< "$ADMIN_DUMP"; then
   log "PASS: ShomerAdminReceiver Device Admin is ACTIVE (anti-uninstall lock)!"
 else
+  log "Full device_policy dump (diagnostics): $(adb shell dumpsys device_policy 2>/dev/null | head -n 40 || true)"
   fail "ShomerAdminReceiver Device Admin is NOT active in dumpsys device_policy!"
 fi
 
