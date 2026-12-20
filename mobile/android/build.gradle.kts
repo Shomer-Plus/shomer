@@ -11,8 +11,8 @@ android {
         applicationId = "org.shomer.protection"
         minSdk = 26
         targetSdk = 35
-        versionCode = 45
-        versionName = "0.0.0.2"
+        versionCode = 46
+        versionName = "0.0.0.3"
     }
 
     flavorDimensions += "distribution"
@@ -57,6 +57,10 @@ android {
         release {
             isDebuggable = false
             isMinifyEnabled = false
+            ndk {
+                // Keep real phone ABIs only in release APKs (drops x86/x86_64 emulator TFLite libs, cutting APK size ~50%)
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             val ksPath = System.getenv("SHOMER_KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")

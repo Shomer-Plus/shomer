@@ -16,8 +16,11 @@ import {
   Lock,
   Plus,
   Save,
+  Search,
   ShieldAlert,
+  ShieldBan,
   ShieldCheck,
+  SlidersHorizontal,
   Terminal,
   Trash2,
   Users,
@@ -42,7 +45,12 @@ import { SchedulesPanel } from "./schedules-panel";
 import { ServicesToggleGrid } from "./services-toggle-grid";
 import type { FilteringMode } from "@/lib/domain/filtering-mode";
 import type { ScheduleRule } from "@/lib/domain/schedules";
-import type { ServiceId } from "@/lib/domain/services-catalog";
+import {
+  levelBaselineCategories,
+  toggleServiceAccess,
+  type CategoryId,
+  type ServiceId,
+} from "@/lib/domain/services-catalog";
 import type { LockMode, PolicyLevel, PublicDevice } from "./types";
 
 export type EditorSection = "protection" | "apps" | "schedules" | "analytics" | "lock";
@@ -56,6 +64,50 @@ interface DeviceEditorProps {
 }
 
 const SYNC_FRESH_MS = 10 * 60 * 1000;
+
+const CATEGORY_LABELS: ReadonlyArray<{ id: CategoryId; he: string; en: string }> = [
+  { id: "adult", he: "תוכן למבוגרים", en: "Adult content" },
+  { id: "gambling", he: "הימורים", en: "Gambling" },
+  { id: "social", he: "רשתות חברתיות", en: "Social networks" },
+  { id: "video", he: "וידאו וסטרימינג", en: "Video & streaming" },
+  { id: "gaming", he: "משחקים", en: "Gaming" },
+  { id: "dating", he: "היכרויות", en: "Dating" },
+  { id: "bypass", he: "עקיפת סינון (VPN / Proxy)", en: "Filter bypass (VPN / Proxy)" },
+  { id: "ai_chat", he: "צ'אטבוטים ו-AI", en: "AI chatbots" },
+  { id: "news_gossip", he: "חדשות ורכילות", en: "News & gossip" },
+  { id: "ads_trackers", he: "פרסומות ומעקב", en: "Ads & trackers" },
+  { id: "app_stores", he: "חנויות אפליקציות", en: "App stores" },
+];
+
+function StepHeader({
+  step,
+  title,
+  subtitle,
+}: {
+  step: number;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden="true"
+          style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold"
+        >
+          {step}
+        </span>
+        <h2 style={{ color: "var(--fg)" }} className="text-[16px] font-semibold tracking-tight">
+          {title}
+        </h2>
+      </div>
+      <p style={{ color: "var(--fg-muted)" }} className="text-[13px] leading-relaxed">
+        {subtitle}
+      </p>
+    </div>
+  );
+}
 
 function normalizeDomainInput(raw: string): string | null {
   const cleaned = raw
@@ -134,6 +186,9 @@ export function DeviceEditor({
   const [blockedServices, setBlockedServices] = useState<string[]>(
     device.policy.blockedServices ?? []
   );
+  const [allowedServices, setAllowedServices] = useState<string[]>(
+    device.policy.allowedServices ?? []
+  );
   const [filteringMode, setFilteringMode] = useState<FilteringMode>(
     device.policy.filteringMode ?? "local_on_device"
   );
@@ -147,6 +202,7 @@ export function DeviceEditor({
   const [allowInput, setAllowInput] = useState("");
   const [domainError, setDomainError] = useState<string | null>(null);
   const [levelDetailsOpen, setLevelDetailsOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const [lockMode, setLockMode] = useState<LockMode>(device.policy.lockMode);
   const [newGuardianPin, setNewGuardianPin] = useState("");
@@ -393,11 +449,24 @@ export function DeviceEditor({
     );
   };
 
-  const handleToggleService = (serviceId: ServiceId) => {
-    setBlockedServices((prev) =>
-      prev.includes(serviceId)
-        ? prev.filter((id) => id !== serviceId)
-        : [...prev, serviceId]
+  const handleSetServiceBlocked = (serviceId: ServiceId, nextBlocked: boolean) => {
+    const next = toggleServiceAccess(
+      { level, enabledCategories, blockedServices, allowedServices, hideAppStore, allowKosherTube },
+      serviceId,
+      nextBlocked
+    );
+    setBlockedServices(next.blockedServices);
+    setAllowedServices(next.allowedServices);
+  };
+
+  const baselineCategorySet = new Set<string>(levelBaselineCategories(level));
+
+  const handleToggleCategory = (categoryId: CategoryId) => {
+    if (baselineCategorySet.has(categoryId)) return;
+    setEnabledCategories((prev) =>
+      prev.includes(categoryId)
+        ? prev.filter((c) => c !== categoryId)
+        : [...prev, categoryId]
     );
   };
 
@@ -422,6 +491,7 @@ export function DeviceEditor({
             level,
             enabledCategories,
             blockedServices,
+            allowedServices,
             filteringMode,
             customProxyUrl: filteringMode === "cloud_deep_proxy" ? (customProxyUrl.trim() || null) : null,
             allowedAppIds,
@@ -819,8 +889,8 @@ export function DeviceEditor({
         </div>
       )}
 
-      {/* Android Local DNS VPN & Install Guidance Banner (compact collapsible on mobile) */}
-      {device.platform === "android" && <AndroidSetupBanner isHe={isHe} />}
+      {/* Android install guidance: shown up-front only until the phone first syncs (then lives in Advanced) */}
+      {device.platform === "android" && !device.lastSyncedAt && <AndroidSetupBanner isHe={isHe} />}
 
       {/* macOS Configuration Profile Guidance Banner */}
       {device.platform === "macos" && (
@@ -1077,238 +1147,79 @@ export function DeviceEditor({
         />
       )}
 
-      {/* Tab 1: Clean Single-Selector Protection Profile + Collapsible Fine-Tuning */}
+      {/* Protection page: calm 3-step flow (Level → Apps & Services → Personal Sites) + tucked-away Advanced */}
       {tab === "protection" && (
-        <div className="space-y-6">
-          <ProtectionProfileBar
-            isHe={isHe}
-            activePreset={profilePreset}
-            allowKosherTube={allowKosherTube}
-            blockAllImages={blockGoogleImages}
-            onSelectPreset={handleSelectProfilePreset}
-            onToggleKosherTube={handleToggleKosherTube}
-            onToggleBlockAllImages={setBlockGoogleImages}
-          />
+        <div className="space-y-10">
+          {/* Step 1 — Protection level (1-click presets) */}
+          <section aria-labelledby="step-level" className="space-y-4">
+            <ProtectionProfileBar
+              isHe={isHe}
+              stepNumber={1}
+              activePreset={profilePreset}
+              allowKosherTube={allowKosherTube}
+              blockAllImages={blockGoogleImages}
+              onSelectPreset={handleSelectProfilePreset}
+              onToggleKosherTube={handleToggleKosherTube}
+              onToggleBlockAllImages={setBlockGoogleImages}
+              extraToggles={[
+                {
+                  id: "safesearch",
+                  icon: Search,
+                  title: isHe ? "חיפוש בטוח (SafeSearch)" : "SafeSearch",
+                  sub: isHe
+                    ? "מסנן תוצאות חיפוש בגוגל, בינג ויוטיוב"
+                    : "Filters Google, Bing & YouTube search results",
+                  checked: enforceSafeSearch,
+                  onToggle: () => setEnforceSafeSearch((v) => !v),
+                },
+                {
+                  id: "whatsapp-channels",
+                  icon: ShieldBan,
+                  title: isHe ? "חסימת ערוצים ב-WhatsApp" : "Block WhatsApp Channels",
+                  sub: isHe
+                    ? "הודעות, שיחות וקבוצות ממשיכים לעבוד כרגיל"
+                    : "Chats, calls and groups keep working as usual",
+                  checked: blockWhatsAppChannels,
+                  onToggle: () => setBlockWhatsAppChannels((v) => !v),
+                },
+              ]}
+            />
+          </section>
 
-          <FilteringModeSelector
-            isHe={isHe}
-            filteringMode={filteringMode}
-            customProxyUrl={customProxyUrl}
-            onChangeMode={setFilteringMode}
-            onChangeCustomProxyUrl={setCustomProxyUrl}
-          />
+          {/* Step 2 — Apps & services with crystal-clear Blocked / Allowed */}
+          <section aria-label={isHe ? "אפליקציות ושירותים" : "Apps & services"} className="space-y-4">
+            <StepHeader
+              step={2}
+              title={isHe ? "אפליקציות ושירותים" : "Apps & Services"}
+              subtitle={
+                isHe
+                  ? "לכל שירות בחרו \"חסום\" או \"מותר\". אם תתירו שירות שרמת ההגנה חוסמת — ההיתר שלכם תמיד גובר."
+                  : "Choose \"Blocked\" or \"Allowed\" for each service. If you allow something the level blocks, your choice always wins."
+              }
+            />
+            <ServicesToggleGrid
+              isHe={isHe}
+              level={level}
+              enabledCategories={enabledCategories}
+              blockedServices={blockedServices}
+              allowedServices={allowedServices}
+              hideAppStore={hideAppStore}
+              allowKosherTube={allowKosherTube}
+              onSetServiceBlocked={handleSetServiceBlocked}
+            />
+          </section>
 
-          <PolicyDomainSearch
-            isHe={isHe}
-            level={level}
-            enabledCategories={enabledCategories}
-            blockedServices={blockedServices}
-            blockGoogleImages={blockGoogleImages}
-            allowKosherTube={allowKosherTube}
-            customBlocklist={customBlocklist}
-            customAllowlist={customAllowlist}
-            onAllowDomain={(domain) => {
-              setCustomAllowlist((prev) => (prev.includes(domain) ? prev : [...prev, domain]));
-              setCustomBlocklist((prev) => prev.filter((d) => d !== domain));
-            }}
-            onBlockDomain={(domain) => {
-              setCustomBlocklist((prev) => (prev.includes(domain) ? prev : [...prev, domain]));
-              setCustomAllowlist((prev) => prev.filter((d) => d !== domain));
-            }}
-          />
-
-          <ServicesToggleGrid
-            isHe={isHe}
-            blockedServices={blockedServices}
-            enabledCategories={enabledCategories}
-            onToggleService={handleToggleService}
-          />
-
-          <div
-            style={{
-              backgroundColor: "var(--bg-card)",
-              borderColor: "var(--border)",
-              borderRadius: "var(--radius-card)",
-            }}
-            className="border"
-          >
-            <button
-              type="button"
-              onClick={() => setLevelDetailsOpen((v) => !v)}
-              aria-expanded={levelDetailsOpen}
-              style={{ color: "var(--fg)" }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-start text-[13.5px] font-semibold select-none transition-colors hover:bg-[var(--bg-elev)]/60"
-            >
-              <span>
-                {isHe
-                  ? "פירוט והתאמת רמת סינון מתקדמת"
-                  : "Detailed Protection Level Comparison"}
-              </span>
-              <span
-                style={{
-                  backgroundColor: "var(--bg-elev)",
-                  borderColor: "var(--border)",
-                  color: "var(--fg-muted)",
-                }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors"
-              >
-                <ChevronDown
-                  className={`h-4 w-4 transition-transform duration-200 ${
-                    levelDetailsOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </span>
-            </button>
-            <div
-              className={`grid transition-[grid-template-rows] duration-200 ease-out ${
-                levelDetailsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-              }`}
-            >
-              <div className="overflow-hidden">
-                <div className="grid gap-3 border-t border-[var(--border)] p-4 sm:grid-cols-2">
-                  {levels.map((item) => {
-                    const active = level === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectLevel(item.id)}
-                        style={{
-                          backgroundColor: active
-                            ? "var(--brand-soft)"
-                            : "var(--bg-elev)",
-                          borderColor: active ? "var(--brand)" : "var(--border)",
-                          borderRadius: "var(--radius-control)",
-                        }}
-                        className="flex flex-col justify-between border p-4 text-start transition-all cursor-pointer"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              style={{ color: "var(--fg)" }}
-                              className="text-[14.5px] font-semibold"
-                            >
-                              {isHe ? item.titleHe : item.titleEn}
-                            </span>
-                            {active && (
-                              <span
-                                style={{
-                                  backgroundColor: "var(--brand)",
-                                  color: "var(--brand-fg)",
-                                }}
-                                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                              >
-                                <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                              </span>
-                            )}
-                          </div>
-                          <p
-                            style={{ color: "var(--fg-muted)" }}
-                            className="mt-1 text-[12.5px] leading-relaxed"
-                          >
-                            {isHe ? item.descHe : item.descEn}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Safeguard Toggle Switches */}
-          <div className="space-y-1">
-            {[
-              {
-                title: isHe
-                  ? "אכיפת חיפוש בטוח (SafeSearch)"
-                  : "Enforce SafeSearch (Google, Bing & YouTube)",
-                sub: isHe
-                  ? "מפעיל סינון אוטומטי בתוצאות חיפוש ותוכן מוגבל ב-YouTube"
-                  : "Automatically enforces SafeSearch on search engines and YouTube Restricted Mode",
-                value: enforceSafeSearch,
-                toggle: () => setEnforceSafeSearch((v) => !v),
-              },
-              {
-                title: isHe
-                  ? "נעילת חנות האפליקציות (App Store / Play Store)"
-                  : "Lock App Store / Play Store",
-                sub: isHe
-                  ? "מונע התקנת אפליקציות חדשות על המכשיר ללא אישור מהחשבון"
-                  : "Prevents installing new apps on the device without account approval",
-                value: hideAppStore,
-                toggle: () => setHideAppStore((v) => !v),
-              },
-              {
-                title: isHe
-                  ? "חסימת ערוצים ב-WhatsApp"
-                  : "Block WhatsApp Channels",
-                sub: isHe
-                  ? "הודעות, שיחות וקבוצות עבודה ממשיכים לעבוד כרגיל"
-                  : "Work chats, calls, and groups stay open while Channels are hidden",
-                value: blockWhatsAppChannels,
-                toggle: () => setBlockWhatsAppChannels((v) => !v),
-              },
-            ].map((row) => (
-              <button
-                key={row.title}
-                type="button"
-                role="switch"
-                aria-checked={row.value}
-                onClick={row.toggle}
-                style={{ borderRadius: "var(--radius-control)" }}
-                className="flex w-full items-center justify-between gap-4 px-4 py-4 text-start transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-              >
-                <div>
-                  <div
-                    style={{ color: "var(--fg)" }}
-                    className="text-[14.5px] font-medium"
-                  >
-                    {row.title}
-                  </div>
-                  <div
-                    style={{ color: "var(--fg-muted)" }}
-                    className="mt-0.5 text-[13px]"
-                  >
-                    {row.sub}
-                  </div>
-                </div>
-                <span
-                  aria-hidden="true"
-                  style={{
-                    backgroundColor: row.value ? "var(--brand)" : "var(--dot)",
-                  }}
-                  className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                    row.value ? "justify-end" : "justify-start"
-                  }`}
-                >
-                  <span className="h-5 w-5 rounded-full bg-white shadow-xs" />
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {/* Custom Blocklist & Allowlist Management */}
-          <div className="space-y-4">
-            <div>
-              <h3
-                style={{ color: "var(--fg)" }}
-                className="text-[15.5px] font-semibold"
-              >
-                {isHe
-                  ? "רשימת אתרים מותאמת אישית (חסימה והיתר)"
-                  : "Custom Blocklist & Allowlist"}
-              </h3>
-              <p
-                style={{ color: "var(--fg-muted)" }}
-                className="mt-0.5 text-[13px]"
-              >
-                {isHe
-                  ? "הוסף דומיינים לחסימה מיידית או לרשימה הלבנה. אל תשכח ללחוץ 'שמור וסנכרן'."
-                  : "Add specific domains to always block or always allow. Click Save & sync to apply."}
-              </p>
-            </div>
+          {/* Step 3 — Personal sites (allowlist / blocklist) */}
+          <section aria-label={isHe ? "אתרים אישיים" : "Personal sites"} className="space-y-4">
+            <StepHeader
+              step={3}
+              title={isHe ? "אתרים אישיים (רשימה לבנה / שחורה)" : "Personal Sites (Allowlist / Blocklist)"}
+              subtitle={
+                isHe
+                  ? "אתר ברשימה הלבנה תמיד ייפתח — גובר על כל קטגוריה."
+                  : "A site on the allowlist always opens — it beats every category."
+              }
+            />
 
             {domainError && (
               <p role="alert" className="text-[13px] font-medium text-red-400">
@@ -1317,6 +1228,79 @@ export function DeviceEditor({
             )}
 
             <div className="grid gap-4 md:grid-cols-2">
+              {/* Custom Allowlist (first: the most common parent request) */}
+              <div
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderColor: "var(--border)",
+                  borderRadius: "var(--radius-card)",
+                }}
+                className="border p-4 space-y-3"
+              >
+                <h3 className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
+                  <ShieldCheck className="h-4 w-4" style={{ color: "var(--ok)" }} />
+                  <span>{isHe ? "רשימה לבנה — תמיד פתוח" : "Allowlist — always open"}</span>
+                </h3>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={allowInput}
+                    onChange={(e) => setAllowInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addDomain("allow");
+                      }
+                    }}
+                    aria-label={isHe ? "הוספת אתר לרשימה הלבנה" : "Add a site to the allowlist"}
+                    placeholder="trusted-site.org"
+                    className="shomer-input min-w-0 flex-1 px-3 py-2 text-[13.5px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addDomain("allow")}
+                    className="t3-btn-ghost inline-flex shrink-0 items-center gap-1 px-3 py-2 text-[13px] cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{isHe ? "התר" : "Allow"}</span>
+                  </button>
+                </div>
+                {customAllowlist.length === 0 ? (
+                  <p style={{ color: "var(--fg-dim)" }} className="text-[12.5px]">
+                    {isHe ? "עדיין אין אתרים ברשימה הלבנה." : "No allowed sites yet."}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {customAllowlist.map((domain) => (
+                      <span
+                        key={domain}
+                        dir="ltr"
+                        style={{
+                          backgroundColor: "var(--brand-soft)",
+                          color: "var(--ok)",
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[12px]"
+                      >
+                        <span>{domain}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCustomAllowlist((prev) =>
+                              prev.filter((d) => d !== domain)
+                            )
+                          }
+                          aria-label={`Remove ${domain}`}
+                          className="rounded-full p-0.5 hover:opacity-70 cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Custom Blocklist */}
               <div
                 style={{
@@ -1326,10 +1310,10 @@ export function DeviceEditor({
                 }}
                 className="border p-4 space-y-3"
               >
-                <div className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
+                <h3 className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
                   <ShieldAlert className="h-4 w-4 text-red-400" />
-                  <span>{isHe ? "אתרים חסומים ידנית" : "Custom Blocklist"}</span>
-                </div>
+                  <span>{isHe ? "רשימה שחורה — תמיד חסום" : "Blocklist — always blocked"}</span>
+                </h3>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -1342,6 +1326,7 @@ export function DeviceEditor({
                         addDomain("block");
                       }
                     }}
+                    aria-label={isHe ? "הוספת אתר לרשימה השחורה" : "Add a site to the blocklist"}
                     placeholder="example.com"
                     className="shomer-input min-w-0 flex-1 px-3 py-2 text-[13.5px]"
                   />
@@ -1356,7 +1341,7 @@ export function DeviceEditor({
                 </div>
                 {customBlocklist.length === 0 ? (
                   <p style={{ color: "var(--fg-dim)" }} className="text-[12.5px]">
-                    {isHe ? "אין אתרים ברשימת החסימה הידנית." : "No custom blocked domains."}
+                    {isHe ? "עדיין אין אתרים ברשימה השחורה." : "No blocked sites yet."}
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -1384,80 +1369,228 @@ export function DeviceEditor({
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Custom Allowlist */}
-              <div
+            <PolicyDomainSearch
+              isHe={isHe}
+              level={level}
+              enabledCategories={enabledCategories}
+              blockedServices={blockedServices}
+              allowedServices={allowedServices}
+              blockGoogleImages={blockGoogleImages}
+              allowKosherTube={allowKosherTube}
+              customBlocklist={customBlocklist}
+              customAllowlist={customAllowlist}
+              onAllowDomain={(domain) => {
+                setCustomAllowlist((prev) => (prev.includes(domain) ? prev : [...prev, domain]));
+                setCustomBlocklist((prev) => prev.filter((d) => d !== domain));
+              }}
+              onBlockDomain={(domain) => {
+                setCustomBlocklist((prev) => (prev.includes(domain) ? prev : [...prev, domain]));
+                setCustomAllowlist((prev) => prev.filter((d) => d !== domain));
+              }}
+            />
+          </section>
+
+          {/* Advanced settings — technical controls tucked away for a clean everyday view */}
+          <section
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border)",
+              borderRadius: "var(--radius-card)",
+            }}
+            className="border"
+          >
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((v) => !v)}
+              aria-expanded={advancedOpen}
+              aria-controls="advanced-settings-panel"
+              style={{ color: "var(--fg)" }}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 p-4 text-start select-none transition-colors hover:bg-[var(--bg-elev)]/60"
+            >
+              <span className="flex items-center gap-2.5">
+                <SlidersHorizontal className="h-4 w-4 shrink-0" style={{ color: "var(--fg-muted)" }} />
+                <span>
+                  <span className="block text-[14px] font-semibold">
+                    {isHe ? "הגדרות מתקדמות" : "Advanced settings"}
+                  </span>
+                  <span style={{ color: "var(--fg-dim)" }} className="block text-[12px] font-normal">
+                    {isHe
+                      ? "מצב סינון, קטגוריות, נעילת התקנות והתקנת Device Owner"
+                      : "Filtering mode, categories, install lock & Device Owner setup"}
+                  </span>
+                </span>
+              </span>
+              <span
                 style={{
-                  backgroundColor: "var(--bg-card)",
+                  backgroundColor: "var(--bg-elev)",
                   borderColor: "var(--border)",
-                  borderRadius: "var(--radius-card)",
+                  color: "var(--fg-muted)",
                 }}
-                className="border p-4 space-y-3"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors"
               >
-                <div className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
-                  <ShieldCheck className="h-4 w-4" style={{ color: "var(--ok)" }} />
-                  <span>{isHe ? "רשימה לבנה (מותרים תמיד)" : "Custom Allowlist"}</span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={allowInput}
-                    onChange={(e) => setAllowInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addDomain("allow");
-                      }
-                    }}
-                    placeholder="trusted-site.org"
-                    className="shomer-input min-w-0 flex-1 px-3 py-2 text-[13.5px]"
-                  />
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${advancedOpen ? "rotate-180" : ""}`}
+                />
+              </span>
+            </button>
+
+            {advancedOpen && (
+              <div id="advanced-settings-panel" className="space-y-6 border-t border-[var(--border)] p-4 sm:p-5">
+                {/* Detailed level comparison (includes Essential Safety) */}
+                <div className="space-y-3">
                   <button
                     type="button"
-                    onClick={() => addDomain("allow")}
-                    className="t3-btn-ghost inline-flex shrink-0 items-center gap-1 px-3 py-2 text-[13px] cursor-pointer"
+                    onClick={() => setLevelDetailsOpen((v) => !v)}
+                    aria-expanded={levelDetailsOpen}
+                    style={{ color: "var(--fg)" }}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 text-start text-[13.5px] font-semibold select-none"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{isHe ? "התר" : "Allow"}</span>
+                    <span>{isHe ? "השוואת רמות הגנה מפורטת" : "Detailed protection level comparison"}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 transition-transform duration-200 ${levelDetailsOpen ? "rotate-180" : ""}`}
+                      style={{ color: "var(--fg-muted)" }}
+                    />
                   </button>
+                  {levelDetailsOpen && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {levels.map((item) => {
+                        const active = level === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleSelectLevel(item.id)}
+                            aria-pressed={active}
+                            style={{
+                              backgroundColor: active ? "var(--brand-soft)" : "var(--bg-elev)",
+                              borderColor: active ? "var(--brand)" : "var(--border)",
+                              borderRadius: "var(--radius-control)",
+                            }}
+                            className="flex flex-col justify-between border p-4 text-start transition-all cursor-pointer"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span style={{ color: "var(--fg)" }} className="text-[14.5px] font-semibold">
+                                  {isHe ? item.titleHe : item.titleEn}
+                                </span>
+                                {active && (
+                                  <span
+                                    style={{ backgroundColor: "var(--brand)", color: "var(--brand-fg)" }}
+                                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                                  >
+                                    <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                                  </span>
+                                )}
+                              </div>
+                              <p style={{ color: "var(--fg-muted)" }} className="mt-1 text-[12.5px] leading-relaxed">
+                                {isHe ? item.descHe : item.descEn}
+                              </p>
+                              <ul style={{ color: "var(--fg-dim)" }} className="mt-2 space-y-0.5 text-[12px]">
+                                {(isHe ? item.bulletsHe : item.bulletsEn).map((b) => (
+                                  <li key={b}>• {b}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                {customAllowlist.length === 0 ? (
-                  <p style={{ color: "var(--fg-dim)" }} className="text-[12.5px]">
-                    {isHe ? "אין אתרים ברשימה הלבנה." : "No custom allowed domains."}
+
+                {/* Raw category checkboxes */}
+                <fieldset className="space-y-2.5">
+                  <legend style={{ color: "var(--fg)" }} className="text-[13.5px] font-semibold">
+                    {isHe ? "קטגוריות חסימה" : "Blocking categories"}
+                  </legend>
+                  <p style={{ color: "var(--fg-dim)" }} className="text-[12px]">
+                    {isHe
+                      ? "קטגוריות שמסומנות \"כלול ברמה\" נקבעות לפי רמת ההגנה. שירות או אתר שהתרתם ידנית גובר על כל קטגוריה."
+                      : "Categories marked \"Included in level\" come from the protection level. A manually allowed service or site beats every category."}
                   </p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {customAllowlist.map((domain) => (
-                      <span
-                        key={domain}
-                        dir="ltr"
-                        style={{
-                          backgroundColor: "var(--brand-soft)",
-                          color: "var(--brand)",
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[12px]"
-                      >
-                        <span>{domain}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCustomAllowlist((prev) =>
-                              prev.filter((d) => d !== domain)
-                            )
-                          }
-                          aria-label={`Remove ${domain}`}
-                          className="rounded-full p-0.5 hover:opacity-70 cursor-pointer"
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {CATEGORY_LABELS.map((cat) => {
+                      const inBaseline = baselineCategorySet.has(cat.id);
+                      const checked = inBaseline || enabledCategories.includes(cat.id);
+                      return (
+                        <label
+                          key={cat.id}
+                          style={{
+                            backgroundColor: "var(--bg-subtle)",
+                            borderColor: checked ? "var(--brand)" : "var(--border)",
+                            opacity: inBaseline ? 0.85 : 1,
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[12.5px] ${
+                            inBaseline ? "cursor-not-allowed" : "cursor-pointer"
+                          }`}
                         >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    ))}
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={inBaseline}
+                              onChange={() => handleToggleCategory(cat.id)}
+                              className="h-4 w-4 accent-[var(--brand)]"
+                            />
+                            <span style={{ color: "var(--fg)" }}>{isHe ? cat.he : cat.en}</span>
+                          </span>
+                          {inBaseline && (
+                            <span style={{ color: "var(--fg-dim)" }} className="text-[11px]">
+                              {isHe ? "כלול ברמה" : "Included in level"}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
                   </div>
-                )}
+                </fieldset>
+
+                {/* App-install lock */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hideAppStore}
+                  onClick={() => setHideAppStore((v) => !v)}
+                  style={{ borderRadius: "var(--radius-control)", backgroundColor: "var(--bg-subtle)" }}
+                  className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-start cursor-pointer"
+                >
+                  <div>
+                    <div style={{ color: "var(--fg)" }} className="text-[13.5px] font-medium">
+                      {isHe ? "נעילת התקנת אפליקציות חדשות" : "Lock new app installs"}
+                    </div>
+                    <div style={{ color: "var(--fg-muted)" }} className="mt-0.5 text-[12px]">
+                      {isHe
+                        ? "חוסם את חנויות האפליקציות כברירת מחדל. אם התרתם את \"חנות Play\" בשלב 2 — ההיתר שלכם גובר."
+                        : "Blocks app stores by default. If you allowed \"Play Store\" in step 2, your choice wins."}
+                    </div>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: hideAppStore ? "var(--brand)" : "var(--dot)" }}
+                    className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                      hideAppStore ? "justify-end" : "justify-start"
+                    }`}
+                  >
+                    <span className="h-5 w-5 rounded-full bg-white shadow-xs" />
+                  </span>
+                </button>
+
+                {/* Filtering mode: local on-device vs cloud proxy */}
+                <FilteringModeSelector
+                  isHe={isHe}
+                  filteringMode={filteringMode}
+                  customProxyUrl={customProxyUrl}
+                  onChangeMode={setFilteringMode}
+                  onChangeCustomProxyUrl={setCustomProxyUrl}
+                />
+
+                {/* Android install + Zero-Touch Device Owner QR (after first sync) */}
+                {device.platform === "android" && device.lastSyncedAt && <AndroidSetupBanner isHe={isHe} />}
               </div>
-            </div>
-          </div>
+            )}
+          </section>
 
           {/* Emergency Network Reset, SHA-256 Trust Badge & SmartScreen Card (Windows) */}
           {device.platform === "windows" && (

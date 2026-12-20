@@ -30,6 +30,7 @@ export interface DevicePolicyDto {
   hasGuardianPin: boolean;
   enabledCategories?: string[];
   blockedServices?: string[];
+  allowedServices?: string[];
   filteringMode?: FilteringMode;
   customProxyUrl?: string | null;
   customBlocklist?: string[];

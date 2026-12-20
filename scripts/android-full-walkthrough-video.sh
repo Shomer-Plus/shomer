@@ -381,15 +381,17 @@ if [ -n "$PAIR_CODE" ]; then
   sleep 8
 fi
 
-log "STEP 6: Activating Local VPN Protection via real UI tap..."
-for attempt in 1 2 3 4 5; do
+log "STEP 6: Activating Local VPN Protection via real UI tap (including Prominent Disclosure modal)..."
+for attempt in 1 2 3 4 5 6 7; do
   if adb shell "ip addr show" | grep -q "tun0"; then break; fi
-  if tap_android_node "ok" clickable; then
+  if tap_android_node "מאשר וממשיך" clickable || tap_android_node "Continue" clickable; then
+    sleep 2
+  elif tap_android_node "ok" clickable || tap_android_node "אישור" clickable; then
     sleep 3
   elif tap_android_node "הפעל הגנה עכשיו" clickable || tap_android_node "Activate Protection" clickable; then
-    sleep 3
+    sleep 2
   else
-    sleep 3
+    sleep 2
   fi
 done
 sleep 3
@@ -435,9 +437,15 @@ sleep 5
 adb shell am start -a android.intent.action.VIEW -d "https://www.google.co.il/search?q=flowers\&udm=50" com.android.chrome >/dev/null 2>&1 || true
 sleep 5
 
-log "STEP 8d: Opening tiktok.com right after pairing (default Kosher level MUST BLOCK IT)..."
+log "STEP 8d: Opening tiktok.com & m.youtube.com right after pairing (default Kosher level MUST BLOCK BOTH)..."
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 6
+adb shell am start -a android.intent.action.VIEW -d "https://m.youtube.com" com.android.chrome >/dev/null 2>&1 || true
+sleep 6
+
+log "STEP 8e: Opening dirshu.co.il under Kosher (Zero False Positives — MUST OPEN CLEANLY)..."
+adb shell am start -a android.intent.action.VIEW -d "https://www.dirshu.co.il" com.android.chrome >/dev/null 2>&1 || true
+sleep 7
 
 log "STEP 9: Switching to Web Dashboard -> Selecting '$DEVICE_NAME' -> Switching to 'הגנה בסיסית' (Allow Social) & Saving..."
 adb shell am start -a android.intent.action.VIEW -d "https://shomer-plus.onrender.com/dashboard" com.android.chrome >/dev/null 2>&1 || true
@@ -482,5 +490,9 @@ tap_android_node "אישור" clickable || tap_android_node "OK" clickable || ad
 sleep 2
 adb shell am start -a android.intent.action.VIEW -d "https://www.tiktok.com" com.android.chrome >/dev/null 2>&1 || true
 sleep 8
+
+log "STEP 13: Zero-Lockout Proof — Opening Android Wi-Fi Settings while locked (MUST REMAIN ACCESSIBLE)..."
+adb shell am start -a android.settings.WIFI_SETTINGS >/dev/null 2>&1 || true
+sleep 5
 
 log "FULL CDP WALKTHROUGH COMPLETE!"

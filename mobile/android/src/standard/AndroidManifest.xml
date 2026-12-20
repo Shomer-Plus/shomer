@@ -7,6 +7,10 @@
       Protection does not hard-block direct browser installs on Android 14-16.
       Full WhatsApp Channel Guard remains in the `enterprise` Device Owner flavor.
     -->
+    <!-- Draw-Over-Other-Apps is only needed by the enterprise ChannelGuardService shield fallback. -->
+    <uses-permission
+        android:name="android.permission.SYSTEM_ALERT_WINDOW"
+        tools:node="remove" />
     <application>
         <service
             android:name="org.shomer.android.ChannelGuardService"
