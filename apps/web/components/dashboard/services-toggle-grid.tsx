@@ -26,6 +26,7 @@ type FilterId = "all" | "blocked" | "allowed";
 
 /** Most-requested services first — what parents actually look for. */
 const DISPLAY_PRIORITY: readonly ServiceId[] = [
+  "gambling_betting",
   "youtube",
   "netflix",
   "tiktok",

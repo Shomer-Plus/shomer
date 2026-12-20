@@ -45,6 +45,8 @@ class BlocklistSyncManager(
             "malware_tif",
             "bypass_doh_vpn",
             "ads_oisd",
+            "native_telemetry",
+            "nrd_crypto",
         )
 
         val DEFAULT_CATEGORIES: Set<String> = VALID_CATEGORIES
@@ -110,7 +112,8 @@ class BlocklistSyncManager(
             for (item in rawPacks) {
                 val obj = item as? Map<*, *> ?: return null
                 val category = (obj["category"] as? String)?.trim() ?: return null
-                if (category !in VALID_CATEGORIES) return null
+                // Forward-compatible: gracefully skip unknown future pack categories instead of rejecting manifest
+                if (category !in VALID_CATEGORIES) continue
                 val fileName = (obj["fileName"] as? String)?.trim() ?: return null
                 if (!SAFE_FILENAME_REGEX.matches(fileName) || fileName.contains("..")) return null
                 val domainCount = (obj["domainCount"] as? Number)?.toInt() ?: return null

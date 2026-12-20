@@ -104,10 +104,11 @@ object AppGuardMatcher {
         if (level == "kosher" || level == "strict") {
             result.addAll(OFFLINE_STRICT_AND_KOSHER_PACKAGES)
         }
-        // ADR-0032 Phase 4: Block built-in VPN browsers (Opera, Tor) & third-party VPN bypass apps
-        // across kosher, strict, and family tiers so children cannot circumvent local filtering.
+        // ADR-0032 Phase 4 + Gamban Parity: Block built-in VPN browsers (Opera, Tor), third-party VPN
+        // bypass apps, AND Israeli/Global gambling & betting apps across kosher, strict, and family tiers.
         if (level == "kosher" || level == "strict" || level == "family") {
             result.addAll(BypassAppFirewallCatalog.HIGH_RISK_BYPASS_PACKAGES)
+            result.addAll(GamblingGuardCatalog.EXPLICIT_GAMBLING_PACKAGES)
         }
         return result
     }
@@ -189,6 +190,10 @@ object AppGuardMatcher {
         map(setOf("com.reddit.frontpage"), "Reddit")
         map(setOf("org.telegram.messenger"), "Telegram", "טלגרם")
         map(setOf("com.discord"), "Discord", "דיסקורד")
+        // Gamban-on-Steroids: Israeli + Global gambling & betting launcher labels (HE + EN)
+        for ((label, pkgs) in GamblingGuardCatalog.LAUNCHER_LABEL_TO_PACKAGES) {
+            normalizeLauncherLabel(label)?.let { put(it, pkgs) }
+        }
     }
 
     /**
@@ -287,6 +292,33 @@ object AppGuardMatcher {
         if (pkg.isEmpty()) return false
         if (pkg in NEVER_BLOCK_PACKAGES) return false
         return blockedPackages.any { it.trim().lowercase() == pkg }
+    }
+
+    /**
+     * Gamban-on-Steroids app blocker: checks explicit [blockedPackages] AND (when gambling guard
+     * is active for the policy level) zero-day heuristic gambling/betting APKs via
+     * [GamblingGuardCatalog.isHeuristicGamblingPackage], while strictly honoring
+     * "Allow Always Wins" ([allowedPackages]) and Anti-Lockout ([NEVER_BLOCK_PACKAGES]).
+     */
+    fun shouldBlockAppPackageWithHeuristics(
+        packageName: String?,
+        blockedPackages: Set<String>,
+        allowedPackages: Set<String>,
+        policyLevel: String?,
+    ): Boolean {
+        val pkg = packageName?.trim()?.lowercase() ?: return false
+        if (pkg.isEmpty() || pkg in NEVER_BLOCK_PACKAGES) return false
+        val normalizedAllowed = normalizePackages(allowedPackages)
+        if (pkg in normalizedAllowed) return false
+        if (shouldBlockAppPackage(pkg, blockedPackages)) return true
+        val level = policyLevel?.trim()?.lowercase() ?: ""
+        val gamblingGuardActive = level == "kosher" || level == "strict" || level == "family"
+        // If the parent explicitly allowed the canonical Winner/Bet365 package family, do not override via heuristic
+        val parentAllowedGambling = normalizedAllowed.any { it in GamblingGuardCatalog.EXPLICIT_GAMBLING_PACKAGES }
+        if (gamblingGuardActive && !parentAllowedGambling && GamblingGuardCatalog.isHeuristicGamblingPackage(pkg)) {
+            return true
+        }
+        return false
     }
 
     fun isBrowserOrSearchApp(packageName: String?): Boolean {
