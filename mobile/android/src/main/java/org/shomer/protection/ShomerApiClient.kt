@@ -56,6 +56,8 @@ data class PolicySyncResult(
     val upstreamDns: List<String> = emptyList(),
     val allowlistOnly: Boolean = false,
     val blockedAppPackages: List<String> = emptyList(),
+    /** Explicit parent overrides ("Allow Always Wins"): these packages are NEVER blocked on-device. */
+    val allowedAppPackages: List<String> = emptyList(),
     val blockGoogleVideos: Boolean = false,
     val blockGoogleNews: Boolean = false,
     val blockGoogleAiMode: Boolean = false,
@@ -187,6 +189,10 @@ object ShomerApiClient {
         val upstreamDns = parseStringArray(dnsFilterObj?.optJSONArray("upstreamDns"))
         val allowlistOnly = dnsFilterObj?.optBoolean("allowlistOnly", policy.level.equals("kosher", ignoreCase = true)) ?: false
         val blockedAppPackages = parseStringArray(response.optJSONArray("blockedAppPackages"))
+        val allowedAppPackages = parseStringArray(
+            response.optJSONArray("allowedAppPackages")
+                ?: response.optJSONObject("policy")?.optJSONArray("allowedAppPackages"),
+        )
         val googleTabsObj = response.optJSONObject("googleTabGuard")
         val blockGoogleVideos = googleTabsObj?.optBoolean("blockVideos", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
         val blockGoogleNews = googleTabsObj?.optBoolean("blockNews", policy.level.equals("kosher", true)) ?: false
@@ -203,6 +209,7 @@ object ShomerApiClient {
             upstreamDns = upstreamDns,
             allowlistOnly = allowlistOnly,
             blockedAppPackages = blockedAppPackages,
+            allowedAppPackages = allowedAppPackages,
             blockGoogleVideos = blockGoogleVideos,
             blockGoogleNews = blockGoogleNews,
             blockGoogleAiMode = blockGoogleAiMode,

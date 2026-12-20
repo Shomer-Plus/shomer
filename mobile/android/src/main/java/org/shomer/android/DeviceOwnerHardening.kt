@@ -102,6 +102,7 @@ object DeviceOwnerHardening {
         level: String,
         hideAppStore: Boolean,
         blockedAppPackages: Set<String> = emptySet(),
+        allowedAppPackages: Set<String> = emptySet(),
     ): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return false
@@ -111,21 +112,27 @@ object DeviceOwnerHardening {
         val normalizedLevel = level.lowercase()
         val hideDistractionApps = normalizedLevel == "kosher" || normalizedLevel == "strict"
 
+        // "Allow Always Wins": explicit parent overrides are never hidden nor suspended.
+        val normalizedAllowed = allowedAppPackages
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         val normalizedBlocked = blockedAppPackages
             .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() && it !in AppGuardMatcher.NEVER_BLOCK_PACKAGES }
+            .filter { it.isNotEmpty() && it !in AppGuardMatcher.NEVER_BLOCK_PACKAGES && it !in normalizedAllowed }
             .toSet()
 
-        return try {
+        val applied = try {
             for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
                 try {
-                    dpm.setApplicationHidden(admin, storePkg, hideAppStore)
+                    dpm.setApplicationHidden(admin, storePkg, hideAppStore && storePkg !in normalizedAllowed)
                 } catch (_: Exception) {
                 }
             }
-            val managed = (SOCIAL_AND_VIDEO_PACKAGES + normalizedBlocked).distinct()
+            val managed = (SOCIAL_AND_VIDEO_PACKAGES + normalizedBlocked + normalizedAllowed).distinct()
             for (pkg in managed) {
-                val shouldHide = pkg in normalizedBlocked || (hideDistractionApps && pkg in SOCIAL_AND_VIDEO_PACKAGES)
+                val shouldHide = pkg !in normalizedAllowed &&
+                    (pkg in normalizedBlocked || (hideDistractionApps && pkg in SOCIAL_AND_VIDEO_PACKAGES))
                 try {
                     dpm.setApplicationHidden(admin, pkg, shouldHide)
                 } catch (_: Exception) {
@@ -135,6 +142,81 @@ object DeviceOwnerHardening {
         } catch (_: Exception) {
             false
         }
+
+        // Zero-Open launcher lock: suspend (grey-out + unclickable) every effective blocked package.
+        val effectiveBlocked = AppGuardMatcher.effectiveBlockedPackages(
+            syncedBlockedPackages = blockedAppPackages,
+            allowedAppPackages = normalizedAllowed,
+            policyLevel = level,
+            hideAppStore = hideAppStore,
+        )
+        applyBlockedPackagesLock(context, effectiveBlocked, normalizedAllowed, hideAppStore)
+        return applied
+    }
+
+    private const val SUSPENSION_PREFS = "shomer_device_owner_suspension"
+    private const val KEY_SUSPENDED_PACKAGES = "suspended_packages"
+
+    /**
+     * Device Owner Zero-Open App Lock: suspends every blocked package via
+     * `DevicePolicyManager.setPackagesSuspended` (API 24+) so its launcher icon is greyed out and
+     * literally unclickable, and releases every explicitly allowed (or no-longer-blocked) package.
+     * Also hides/unhides the App Stores when `hideAppStore` is enabled. Safe no-op on non-DO devices.
+     */
+    fun applyBlockedPackagesLock(
+        context: Context,
+        blockedPackages: Set<String>,
+        allowedPackages: Set<String>,
+        hideAppStore: Boolean = false,
+    ): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return false
+
+        val admin = adminComponent(context)
+        val store = context.applicationContext.getSharedPreferences(SUSPENSION_PREFS, Context.MODE_PRIVATE)
+        val previously = store.getStringSet(KEY_SUSPENDED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        val plan = AppGuardMatcher.planPackageSuspension(blockedPackages, allowedPackages, previously)
+
+        return try {
+            val failedToSuspend = if (plan.toSuspend.isNotEmpty()) {
+                dpm.setPackagesSuspended(admin, plan.toSuspend.toTypedArray(), true).toSet()
+            } else {
+                emptySet()
+            }
+            if (plan.toUnsuspend.isNotEmpty()) {
+                try {
+                    dpm.setPackagesSuspended(admin, plan.toUnsuspend.toTypedArray(), false)
+                } catch (_: Exception) {
+                }
+            }
+            if (hideAppStore) {
+                val allowed = allowedPackages.map { it.trim().lowercase() }.toSet()
+                for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
+                    try {
+                        dpm.setApplicationHidden(admin, storePkg, storePkg !in allowed)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            store.edit().putStringSet(KEY_SUSPENDED_PACKAGES, plan.toSuspend - failedToSuspend).apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Releases every package Shomer+ ever suspended (Anti-Lockout teardown). */
+    private fun releaseAllSuspendedPackages(context: Context, dpm: DevicePolicyManager, admin: ComponentName) {
+        val store = context.applicationContext.getSharedPreferences(SUSPENSION_PREFS, Context.MODE_PRIVATE)
+        val previously = store.getStringSet(KEY_SUSPENDED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        val release = (previously + SOCIAL_AND_VIDEO_PACKAGES + AppGuardMatcher.APP_STORE_PACKAGES +
+            AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES + AppGuardMatcher.NETFLIX_PACKAGE).toTypedArray()
+        try {
+            dpm.setPackagesSuspended(admin, release, false)
+        } catch (_: Exception) {
+        }
+        store.edit().remove(KEY_SUSPENDED_PACKAGES).apply()
     }
 
     /**
@@ -228,6 +310,7 @@ object DeviceOwnerHardening {
 
         val admin = adminComponent(context)
         return try {
+            releaseAllSuspendedPackages(context, dpm, admin)
             for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
                 try { dpm.setApplicationHidden(admin, storePkg, false) } catch (_: Exception) {}
             }

@@ -351,6 +351,7 @@ class ShomerVpnService : VpnService() {
                     level = synced.policy.level,
                     hideAppStore = synced.policy.hideAppStore,
                     blockedAppPackages = synced.blockedAppPackages.toSet(),
+                    allowedAppPackages = synced.allowedAppPackages.toSet(),
                 )
                 DeviceOwnerHardening.applyChromeManagedPolicy(
                     context = this,
