@@ -192,6 +192,15 @@ export function ServiceBrandIcon({
           <text x="12" y="16" textAnchor="middle" fill="#FFF" fontSize="12" fontWeight="700" fontFamily="sans-serif">S</text>
         </svg>
       );
+    case "play_store":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path fill="#00D7FE" d="M3.6 2.3 13.4 12l-9.8 9.7c-.4-.2-.6-.7-.6-1.2V3.5c0-.5.2-1 .6-1.2z" />
+          <path fill="#FFCE00" d="m16.8 8.6-3.4 3.4 3.4 3.4 3.8-2.2c1.1-.6 1.1-1.8 0-2.4l-3.8-2.2z" />
+          <path fill="#00F076" d="M3.6 2.3c.3-.2.8-.2 1.3.1l11.9 6.2-3.4 3.4L3.6 2.3z" />
+          <path fill="#FF3A44" d="M13.4 12l3.4 3.4-11.9 6.2c-.5.3-1 .3-1.3.1L13.4 12z" />
+        </svg>
+      );
     case "news_portals":
     default:
       return (

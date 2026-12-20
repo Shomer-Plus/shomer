@@ -7,6 +7,15 @@ import {
   type ProtectionProfileId,
 } from "@/lib/domain/protection-profiles";
 
+interface ExtraToggle {
+  id: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  title: string;
+  sub: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
 interface ProtectionProfileBarProps {
   isHe: boolean;
   activePreset: ProtectionProfileId;
@@ -15,6 +24,10 @@ interface ProtectionProfileBarProps {
   onSelectPreset: (preset: ProtectionProfileId) => void;
   onToggleKosherTube: (next: boolean) => void;
   onToggleBlockAllImages: (next: boolean) => void;
+  /** Optional step number badge so the profile bar reads as step 1 of the 3-part flow. */
+  stepNumber?: number;
+  /** Extra plain-language safety switches rendered in the same calm toggle card. */
+  extraToggles?: ExtraToggle[];
 }
 
 function ToggleSwitch({
@@ -65,31 +78,37 @@ export function ProtectionProfileBar({
   onSelectPreset,
   onToggleKosherTube,
   onToggleBlockAllImages,
+  stepNumber,
+  extraToggles = [],
 }: ProtectionProfileBarProps) {
-  const activeMeta = PROTECTION_PROFILES.find((p) => p.id === activePreset);
-
   return (
-    <div
-      data-tour="profile-bar"
-      className="space-y-4 pb-5"
-      style={{ borderBottom: "1px solid var(--border)" }}
-    >
+    <div data-tour="profile-bar" className="space-y-4">
       {/* Header row */}
       <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <Shield className="h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} />
-          <span
-            className="text-[13.5px] font-semibold tracking-tight"
+        <div className="flex items-center gap-2.5">
+          {stepNumber !== undefined ? (
+            <span
+              aria-hidden="true"
+              style={{ backgroundColor: "var(--brand-soft)", color: "var(--brand)" }}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold"
+            >
+              {stepNumber}
+            </span>
+          ) : (
+            <Shield className="h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} />
+          )}
+          <h2
+            className="text-[16px] font-semibold tracking-tight"
             style={{ color: "var(--fg)" }}
           >
-            {isHe ? "רמת הגנה" : "Protection Profile"}
-          </span>
+            {isHe ? "רמת הגנה" : "Protection Level"}
+          </h2>
         </div>
-        {activeMeta && (
-          <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--fg-dim)" }}>
-            {isHe ? activeMeta.descriptionHe : activeMeta.descriptionEn}
-          </p>
-        )}
+        <p className="text-[13px] leading-relaxed" style={{ color: "var(--fg-muted)" }}>
+          {isHe
+            ? "בחרו נקודת פתיחה בלחיצה אחת. אפשר תמיד להתיר או לחסום אפליקציות ואתרים בודדים בהמשך."
+            : "Pick a starting point in one tap. You can always allow or block individual apps and sites below."}
+        </p>
       </div>
 
       {/* Distinct Radio Selection Cards (NOT pill tabs — completely separate visual hierarchy) */}
@@ -192,6 +211,30 @@ export function ProtectionProfileBar({
             onToggle={() => onToggleKosherTube(!allowKosherTube)}
           />
         </div>
+
+        {extraToggles.map((row) => {
+          const Icon = row.icon;
+          return (
+            <div
+              key={row.id}
+              className="flex items-center justify-between gap-4 py-3.5"
+              style={{ borderColor: "var(--border)" }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon className="h-4 w-4 shrink-0" style={{ color: "var(--brand)" }} />
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-medium" style={{ color: "var(--fg)" }}>
+                    {row.title}
+                  </div>
+                  <div className="text-[12px] leading-snug" style={{ color: "var(--fg-dim)" }}>
+                    {row.sub}
+                  </div>
+                </div>
+              </div>
+              <ToggleSwitch checked={row.checked} isHe={isHe} label={row.title} onToggle={row.onToggle} />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

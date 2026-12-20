@@ -22,7 +22,10 @@ import {
 import { isScheduleActiveAt, type ScheduleRule } from "./schedules";
 import {
   CATALOG_CATEGORY_DOMAINS,
+  levelBaselineCategories,
+  normalizeServiceIds,
   resolveCatalogDomains,
+  SERVICES_BY_ID,
   UPSTREAM_DNS_PROFILES,
 } from "./services-catalog";
 
@@ -30,6 +33,11 @@ export interface EffectiveBlocklistInput {
   level?: string;
   enabledCategories?: string[];
   blockedServices?: string[];
+  /**
+   * Services the parent explicitly allowed. Golden Rule: ALL of their domains are removed from
+   * blockedDomains and added to explicitAllowedDomains — even on kosher / strict / family levels.
+   */
+  allowedServices?: string[];
   blockGoogleImages?: boolean;
   enforceSafeSearch?: boolean;
   allowKosherTube?: boolean;
@@ -111,31 +119,8 @@ export function deriveEffectiveDnsFilter(
 
   // Enforce level baselines even if enabledCategories was omitted on legacy rows
   // ADR-0023: ads_trackers (sponsored results, Google Shopping ads, native clickbait) is ON by default on all levels
-  if (level === "kosher") {
-    categories.add("adult");
-    categories.add("gambling");
-    categories.add("social");
-    categories.add("video");
-    categories.add("dating");
-    categories.add("bypass");
-    categories.add("ads_trackers");
-  } else if (level === "strict") {
-    categories.add("adult");
-    categories.add("gambling");
-    categories.add("social");
-    categories.add("video");
-    categories.add("gaming");
-    categories.add("dating");
-    categories.add("bypass");
-    categories.add("ads_trackers");
-  } else if (level === "family") {
-    categories.add("adult");
-    categories.add("gambling");
-    categories.add("dating");
-    categories.add("ads_trackers");
-  } else if (level === "basic") {
-    categories.add("adult");
-    categories.add("ads_trackers");
+  for (const cat of levelBaselineCategories(level)) {
+    categories.add(cat);
   }
 
   // Evaluate Quiet Hours / Study Focus / Shabbat schedules live
@@ -177,6 +162,13 @@ export function deriveEffectiveDnsFilter(
   for (const d of policy.customAllowlist ?? []) {
     const n = normalizeDomain(d);
     if (n) explicitOverrideAllowSet.add(n);
+  }
+  // Golden Rule: every domain of an explicitly allowed service is an explicit override
+  for (const svcId of normalizeServiceIds(policy.allowedServices)) {
+    for (const d of SERVICES_BY_ID[svcId].domains) {
+      const n = normalizeDomain(d);
+      if (n) explicitOverrideAllowSet.add(n);
+    }
   }
 
   const allowedSet = new Set<string>(explicitOverrideAllowSet);
@@ -222,13 +214,29 @@ export function deriveEffectiveDnsFilter(
     if (n) blockedSet.add(n);
   }
 
-  // Subtract ONLY explicit overrides (customAllowlist, KosherTube, Shomer+ critical recovery)
-  // so broad Kosher allowlist parents (like google.com / whatsapp.com) NEVER strip
+  // Protective floor: ad/tracker, adult, DoH-bypass and Google-Images sub-blocks are only lifted by an
+  // EXACT explicit allow — allowing a parent (youtube.com, google.com) never re-opens ads.youtube.com,
+  // dns.google.com or images.google.com.
+  const protectiveFloor = new Set<string>();
+  for (const d of [
+    ...CATALOG_CATEGORY_DOMAINS.ads_trackers,
+    ...CATALOG_CATEGORY_DOMAINS.adult,
+    ...DOH_BYPASS_DOMAINS,
+    ...(policy.blockGoogleImages ? GOOGLE_NO_IMAGES_DOMAINS : []),
+  ]) {
+    const n = normalizeDomain(d);
+    if (n) protectiveFloor.add(n);
+  }
+
+  // Subtract ONLY explicit overrides (customAllowlist, allowedServices, KosherTube, Shomer+ critical
+  // recovery) so broad Kosher allowlist parents (like google.com / whatsapp.com) NEVER strip
   // specific sub-blocks (like images.google.com, encrypted-tbn0.gstatic.com, channels.whatsapp.com).
   const explicitOverrideList = Array.from(explicitOverrideAllowSet);
   const allowedList = Array.from(allowedSet);
   const blockedDomains = Array.from(blockedSet).filter((domain) => {
     if (isShomerCriticalDomain(domain)) return false;
+    if (explicitOverrideAllowSet.has(domain)) return false;
+    if (protectiveFloor.has(domain)) return true;
     for (const allowed of explicitOverrideList) {
       if (isDomainOrSubdomain(domain, allowed)) return false;
     }
@@ -264,17 +272,32 @@ export interface DomainDecision {
  */
 export function evaluateDomainAgainstFilter(
   rawDomain: string,
-  filter: Pick<EffectiveDnsFilter, "blockedDomains" | "allowedDomains" | "allowlistOnly">
+  filter: Pick<EffectiveDnsFilter, "blockedDomains" | "allowedDomains" | "allowlistOnly"> &
+    Partial<Pick<EffectiveDnsFilter, "explicitAllowedDomains">>
 ): DomainDecision {
   const clean = normalizeDomain(rawDomain);
   if (!clean) return { blocked: false, reason: "allowed" };
   if (isShomerCriticalDomain(clean)) {
     return { blocked: false, reason: "critical_allow" };
   }
+  // Most-specific rule wins; a tie goes to the explicit allow ("Explicit User Allow ALWAYS Wins").
+  let longestBlock = -1;
   for (const b of filter.blockedDomains) {
-    if (isDomainOrSubdomain(clean, b)) {
-      return { blocked: true, reason: "explicit_block" };
+    if (b.length > longestBlock && isDomainOrSubdomain(clean, b)) {
+      longestBlock = b.length;
     }
+  }
+  let longestExplicitAllow = -1;
+  for (const a of filter.explicitAllowedDomains ?? []) {
+    if (a.length > longestExplicitAllow && isDomainOrSubdomain(clean, a)) {
+      longestExplicitAllow = a.length;
+    }
+  }
+  if (longestExplicitAllow >= 0 && longestExplicitAllow >= longestBlock) {
+    return { blocked: false, reason: "allowlist_match" };
+  }
+  if (longestBlock >= 0) {
+    return { blocked: true, reason: "explicit_block" };
   }
   if (filter.allowlistOnly) {
     for (const a of filter.allowedDomains) {

@@ -68,6 +68,7 @@ export function defaultPolicy(): DevicePolicy {
     guardianPinHash: null,
     enabledCategories: ["adult", "gambling", "ads_trackers", "malware", "phishing"],
     blockedServices: [],
+    allowedServices: [],
     filteringMode: "local_on_device",
     customProxyUrl: null,
     customBlocklist: [],
@@ -98,6 +99,7 @@ export function toPublicDevice(d: FamilyDevice): PublicDevice {
       ...restPolicy,
       enabledCategories: restPolicy.enabledCategories ?? [],
       blockedServices: restPolicy.blockedServices ?? [],
+      allowedServices: restPolicy.allowedServices ?? [],
       filteringMode: restPolicy.filteringMode ?? "local_on_device",
       customProxyUrl: restPolicy.customProxyUrl ?? null,
       customBlocklist: restPolicy.customBlocklist ?? [],
@@ -140,6 +142,25 @@ function validateStringArray(value: unknown, fieldName: string, maxItems = 500):
     result.push(item.trim());
   }
   return result;
+}
+
+function validateServiceIdList(value: unknown, fieldName: string): string[] {
+  const rawServices = validateStringArray(value, fieldName, 64);
+  const deduped: string[] = [];
+  for (const svc of rawServices) {
+    const normalized = svc.toLowerCase();
+    if (!isValidServiceId(normalized)) {
+      throw new ServiceError(
+        `${fieldName} contains an unknown service id: ${svc}`,
+        "INVALID_POLICY_PATCH",
+        400
+      );
+    }
+    if (!deduped.includes(normalized)) {
+      deduped.push(normalized);
+    }
+  }
+  return deduped;
 }
 
 export function validatePolicyPatch(raw: unknown): PolicyPatch {
@@ -235,22 +256,10 @@ export function validatePolicyPatch(raw: unknown): PolicyPatch {
     patch.enabledCategories = validateStringArray(input.enabledCategories, "enabledCategories");
   }
   if (input.blockedServices !== undefined) {
-    const rawServices = validateStringArray(input.blockedServices, "blockedServices", 64);
-    const deduped: string[] = [];
-    for (const svc of rawServices) {
-      const normalized = svc.toLowerCase();
-      if (!isValidServiceId(normalized)) {
-        throw new ServiceError(
-          `blockedServices contains an unknown service id: ${svc}`,
-          "INVALID_POLICY_PATCH",
-          400
-        );
-      }
-      if (!deduped.includes(normalized)) {
-        deduped.push(normalized);
-      }
-    }
-    patch.blockedServices = deduped;
+    patch.blockedServices = validateServiceIdList(input.blockedServices, "blockedServices");
+  }
+  if (input.allowedServices !== undefined) {
+    patch.allowedServices = validateServiceIdList(input.allowedServices, "allowedServices");
   }
   if (input.filteringMode !== undefined) {
     if (!isValidFilteringMode(input.filteringMode)) {
@@ -390,6 +399,10 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
   if (patch.blockedServices !== undefined) {
     const nextSet = new Set(patch.blockedServices);
     if ((current.blockedServices ?? []).some((s) => !nextSet.has(s))) return true;
+  }
+  if (patch.allowedServices !== undefined) {
+    const currentSet = new Set(current.allowedServices ?? []);
+    if (patch.allowedServices.some((s) => !currentSet.has(s))) return true;
   }
   if (patch.customBlocklist !== undefined) {
     const nextSet = new Set(patch.customBlocklist);
@@ -539,6 +552,18 @@ export function evaluatePolicyUpdate(
   const rawAllowlist = patch.customAllowlist ?? current.customAllowlist ?? [];
   const safeLists = enforceShomerCriticalAllowlist(rawBlocklist, rawAllowlist);
 
+  // Keep blockedServices / allowedServices mutually exclusive. When both are patched and overlap,
+  // the explicit allow wins (Golden Rule); when only one list is patched, it evicts the other.
+  let nextBlockedServices = patch.blockedServices ?? current.blockedServices ?? [];
+  let nextAllowedServices = patch.allowedServices ?? current.allowedServices ?? [];
+  if (patch.allowedServices !== undefined) {
+    const allowSet = new Set(nextAllowedServices);
+    nextBlockedServices = nextBlockedServices.filter((s) => !allowSet.has(s));
+  } else if (patch.blockedServices !== undefined) {
+    const blockSet = new Set(nextBlockedServices);
+    nextAllowedServices = nextAllowedServices.filter((s) => !blockSet.has(s));
+  }
+
   const nextPolicy: DevicePolicy = {
     ...current,
     level: patch.level ?? current.level,
@@ -554,7 +579,8 @@ export function evaluatePolicyUpdate(
     delayHours: patch.delayHours ?? current.delayHours,
     guardianPinHash: nextPinHash,
     enabledCategories: patch.enabledCategories ?? current.enabledCategories ?? [],
-    blockedServices: patch.blockedServices ?? current.blockedServices ?? [],
+    blockedServices: nextBlockedServices,
+    allowedServices: nextAllowedServices,
     filteringMode: patch.filteringMode ?? current.filteringMode ?? "local_on_device",
     customProxyUrl:
       patch.customProxyUrl !== undefined
