@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -47,7 +48,9 @@ import org.shomer.android.DeviceOwnerHardening
 import org.shomer.android.ShomerAdminReceiver
 import org.shomer.android.LocalCaManager
 import org.shomer.android.ProminentDisclosurePolicy
+import org.shomer.android.ProtectionChecklist
 import org.shomer.android.ShomerVpnService
+import org.shomer.android.VpnHttpProxyPolicy
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -844,13 +847,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderDashboard(p: Palette) {
-        val vpnLive = ShomerVpnService.isVpnActive
-        val batteryOk = isBatteryOptimizationIgnored()
-        val privateDnsClean = !hasConflictingPrivateDns()
-        val caInstalled = cachedCaInstalled
-        val accessibilityOk = !BuildConfig.HAS_CHANNEL_GUARD || isChannelGuardServiceEnabled()
-        val overlayOk = !BuildConfig.HAS_CHANNEL_GUARD || canDrawOverlaysSafe()
-        val fullyProtected = vpnLive && batteryOk && privateDnsClean && accessibilityOk && overlayOk && caInstalled
+        // Gamban 3-Pillar checklist: VPN + Accessibility/Overlay + Device Admin + Battery + clean Private DNS.
+        // The Chrome local CA is intentionally NOT required (it caused "Your connection is not private").
+        val checklist = ProtectionChecklist.evaluate(
+            hasChannelGuard = BuildConfig.HAS_CHANNEL_GUARD,
+            vpnLive = ShomerVpnService.isVpnActive,
+            accessibilityEnabled = BuildConfig.HAS_CHANNEL_GUARD && isChannelGuardServiceEnabled(),
+            overlayGranted = BuildConfig.HAS_CHANNEL_GUARD && canDrawOverlaysSafe(),
+            deviceAdminActive = isDeviceAdminActive(),
+            batteryUnrestricted = isBatteryOptimizationIgnored(),
+            privateDnsClean = !hasConflictingPrivateDns(),
+        )
+        val vpnLive = checklist.vpnLive
+        val batteryOk = checklist.batteryOk
+        val privateDnsClean = checklist.privateDnsClean
+        val accessibilityOk = checklist.accessibilityOk
+        val overlayOk = checklist.overlayOk
+        val deviceAdminOk = checklist.deviceAdminOk
+        val fullyProtected = vpnLive && accessibilityOk && overlayOk && deviceAdminOk && batteryOk && privateDnsClean
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
@@ -886,11 +900,11 @@ class MainActivity : AppCompatActivity() {
                 text = when {
                     fullyProtected -> t("המכשיר מוגן", "Device Protected")
                     !vpnLive -> t("ההגנה ממתינה להפעלה", "Protection Paused")
-                    !batteryOk -> t("נדרש אישור עבודה ברקע", "Background Permission Required")
-                    !privateDnsClean -> t("נדרש כיבוי Private DNS", "Private DNS Conflict")
-                    !accessibilityOk -> t("נדרש אישור חסימת אפליקציות", "App Lock Permission Required")
+                    !accessibilityOk -> t("נדרש אישור חסימת אפליקציות ודפדפן", "App & Browser Blocking Required")
                     !overlayOk -> t("נדרש אישור מסך מגן מיידי", "Instant Shield Overlay Required")
-                    else -> t("נדרש רישיון הגנה ל-Chrome", "Protection License Required")
+                    !deviceAdminOk -> t("נדרשת הגנה נגד הסרה", "Uninstall Protection Required")
+                    !batteryOk -> t("נדרש אישור עבודה ברקע", "Background Permission Required")
+                    else -> t("נדרש כיבוי Private DNS", "Private DNS Conflict")
                 }
                 textSize = 26f
                 setTypeface(typeface, Typeface.BOLD)
@@ -945,18 +959,68 @@ class MainActivity : AppCompatActivity() {
             heroBox.addView(pill)
         }
 
-        // Primary CTA: Activate VPN -> Allow Background Battery -> Manage on Web
-        when {
-            !vpnLive -> {
+        // Primary CTA — Gamban 3-Pillar guided setup, ONE step at a time:
+        // VPN -> Accessibility -> Overlay -> Device Admin -> Battery -> Private DNS -> Manage on Web
+        when (checklist.nextStep) {
+            ProtectionChecklist.Step.VPN -> {
                 heroBox.addView(
-                    makePrimaryButton(t("הפעל הגנה עכשיו", "Activate Protection"), p) {
+                    makePrimaryButton(t("הפעל הגנת רשת (VPN מקומי)", "Enable Network Protection (Local VPN)"), p) {
                         requestAndStartLocalDnsVpn()
                     },
                 )
             }
-            !batteryOk -> {
+            ProtectionChecklist.Step.ACCESSIBILITY -> {
                 heroBox.addView(
-                    makePrimaryButton(t("אשר עבודה רציפה ברקע (חובה)", "Allow Background Survival (Required)"), p) {
+                    makePrimaryButton(t("הפעל חסימת אפליקציות ודפדפן (חובה)", "Enable App & Browser Blocking (Required)"), p) {
+                        openAccessibilitySettings()
+                    },
+                )
+                if (isXiaomiOrPocoDevice()) {
+                    heroBox.addView(
+                        TextView(this).apply {
+                            text = t(
+                                "חסום כהגדרה מוגבלת ב-POCO/Xiaomi? לחץ לפתיחת פרטי האפליקציה (⋮ ← אפשר הגדרות מוגבלות)",
+                                "Blocked as restricted setting on POCO/Xiaomi? Tap for App Info (⋮ → Allow restricted settings)",
+                            )
+                            textSize = 12.5f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(p.brand)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(14), dp(12), dp(6))
+                            setOnClickListener { openAppInfoSettings() }
+                        },
+                    )
+                }
+            }
+            ProtectionChecklist.Step.OVERLAY -> {
+                heroBox.addView(
+                    makePrimaryButton(t("אשר מסך מגן מיידי (0ms)", "Allow Instant Shield Overlay (0ms)"), p) {
+                        openOverlayPermissionSettings()
+                    },
+                )
+            }
+            ProtectionChecklist.Step.DEVICE_ADMIN -> {
+                heroBox.addView(
+                    makePrimaryButton(t("הפעל הגנה נגד הסרה (Device Admin)", "Enable Uninstall Protection (Device Admin)"), p) {
+                        requestDeviceAdminActivation()
+                    },
+                )
+                heroBox.addView(
+                    TextView(this).apply {
+                        text = t(
+                            "מונע הסרה לא מורשית של שומר+ — בדיוק כמו Gamban. ללא הרשאת מחיקת נתונים.",
+                            "Prevents unauthorized removal of Shomer+ — just like Gamban. No data-wipe permission.",
+                        )
+                        textSize = 12.5f
+                        setTextColor(p.textMuted)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(12), dp(12), dp(12), dp(4))
+                    },
+                )
+            }
+            ProtectionChecklist.Step.BATTERY -> {
+                heroBox.addView(
+                    makePrimaryButton(t("אשר עבודה רציפה ברקע", "Allow Background Survival"), p) {
                         requestIgnoreBatteryOptimizations()
                     },
                 )
@@ -978,66 +1042,32 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
-            !privateDnsClean -> {
+            ProtectionChecklist.Step.PRIVATE_DNS -> {
                 heroBox.addView(
                     makePrimaryButton(t("כבה Private DNS חיצוני", "Turn Off External Private DNS"), p) {
                         openPrivateDnsSettings()
                     },
                 )
             }
-            !accessibilityOk -> {
-                heroBox.addView(
-                    makePrimaryButton(t("הפעל חסימת אפליקציות (YouTube / Netflix / Play Store)", "Enable App Blocking (YouTube / Netflix / Play Store)"), p) {
-                        openAccessibilitySettings()
-                    },
-                )
-                if (isXiaomiOrPocoDevice()) {
-                    heroBox.addView(
-                        TextView(this).apply {
-                            text = t(
-                                "חסום כהגדרה מוגבלת ב-POCO/Xiaomi? לחץ לפתיחת פרטי האפליקציה (⋮ ← אפשר הגדרות מוגבלות)",
-                                "Blocked as restricted setting on POCO/Xiaomi? Tap for App Info (⋮ → Allow restricted settings)",
-                            )
-                            textSize = 12.5f
-                            setTypeface(typeface, Typeface.BOLD)
-                            setTextColor(p.brand)
-                            gravity = Gravity.CENTER
-                            setPadding(dp(12), dp(14), dp(12), dp(6))
-                            setOnClickListener {
-                                try {
-                                    startActivity(
-                                        Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.parse("package:$packageName"),
-                                        ),
-                                    )
-                                } catch (_: Exception) {
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-            !overlayOk -> {
-                heroBox.addView(
-                    makePrimaryButton(t("אשר מסך מגן מיידי (0ms)", "Allow Instant Shield Overlay (0ms)"), p) {
-                        openOverlayPermissionSettings()
-                    },
-                )
-            }
-            !caInstalled -> {
-                heroBox.addView(
-                    makePrimaryButton(t("התקן רישיון הגנה (חד-פעמי)", "Install Protection License (One-Time)"), p) {
-                        launchLocalCaInstall(localCaManager)
-                    },
-                )
-            }
-            else -> {
+            null -> {
                 heroBox.addView(
                     makePrimaryButton(t("ניהול הגדרות באתר", "Manage Settings on Web"), p) {
                         openWebDashboard()
                     },
                 )
+                // Advanced opt-in ONLY (filteringMode == local_https_proxy): never part of required onboarding.
+                if (prefs.filteringMode == VpnHttpProxyPolicy.MODE_LOCAL_HTTPS_PROXY && !cachedCaInstalled) {
+                    heroBox.addView(
+                        TextView(this).apply {
+                            text = t("מצב HTTPS מתקדם: התקן רישיון הגנה (אופציונלי)", "Advanced HTTPS mode: install protection license (optional)")
+                            textSize = 12.5f
+                            setTextColor(p.textMuted)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(12), dp(12), dp(4))
+                            setOnClickListener { launchLocalCaInstall(localCaManager) }
+                        },
+                    )
+                }
             }
         }
         // 0. Post-Update Missing Permission Action Card (Enterprise only, passive — NEVER auto-pops a dialog)
@@ -1045,9 +1075,9 @@ class MainActivity : AppCompatActivity() {
 
         rootContainer.addView(heroBox, lpWithBottomMargin(8))
 
-        // 2. Guided Auto-Advancing Setup Wizard (ONLY shown when any step is missing)
-        val appGuardOk = !BuildConfig.HAS_CHANNEL_GUARD || isChannelGuardServiceEnabled()
-        if (!fullyProtected || !appGuardOk) {
+        // 2. Guided Auto-Advancing Gamban 3-Pillar Setup Wizard (ONLY shown when any step is missing).
+        //    The Chrome CA certificate step was removed: it caused "Your connection is not private".
+        if (!fullyProtected) {
             rootContainer.addView(
                 OnboardingPermissionsCard.build(
                     context = this,
@@ -1057,8 +1087,10 @@ class MainActivity : AppCompatActivity() {
                         vpnActive = vpnLive,
                         batteryUnrestricted = batteryOk,
                         privateDnsClean = privateDnsClean,
-                        appGuardActive = appGuardOk,
-                        caInstalled = caInstalled,
+                        appGuardActive = accessibilityOk,
+                        overlayGranted = overlayOk,
+                        deviceAdminActive = deviceAdminOk,
+                        hasChannelGuard = BuildConfig.HAS_CHANNEL_GUARD,
                     ),
                     showAllSteps = showAllSetupSteps,
                     onToggleShowAll = {
@@ -1069,31 +1101,11 @@ class MainActivity : AppCompatActivity() {
                     onRequestBattery = { requestIgnoreBatteryOptimizations() },
                     onOpenPrivateDns = { openPrivateDnsSettings() },
                     onEnableAppGuard = { openAccessibilitySettings() },
-                    onInstallCa = { launchLocalCaInstall(localCaManager) },
+                    onGrantOverlay = { openOverlayPermissionSettings() },
+                    onActivateDeviceAdmin = { requestDeviceAdminActivation() },
                 ),
                 lpWithBottomMargin(18),
             )
-        }
-
-        // 4. Clean 1-tap Uninstall Protection pill (ONLY shown when locked and Device Admin is inactive)
-        if (prefs.lockMode != "unlocked" && !ShomerAdminReceiver.isAdminActive(this)) {
-            val adminPill = TextView(this).apply {
-                text = t("הפעל הגנה מפני הסרה", "Enable Uninstall Protection")
-                textSize = 13.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(p.textPrimary)
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(13), dp(16), dp(13))
-                background = roundedRect(fillColor = p.card, strokeColor = p.borderStrong, radiusDp = 16)
-                setOnClickListener {
-                    try {
-                        startActivity(ShomerAdminReceiver.createActivateAdminIntent(this@MainActivity, isHe))
-                    } catch (_: Exception) {
-                        startActivity(Intent(Settings.ACTION_SETTINGS))
-                    }
-                }
-            }
-            rootContainer.addView(adminPill, lpWithBottomMargin(14))
         }
 
         // 5. Quiet, Airy Bottom Links (ZERO divider lines, ZERO clutter)
@@ -1841,6 +1853,45 @@ class MainActivity : AppCompatActivity() {
             dpm?.isDeviceOwnerApp(packageName) == true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /** Gamban Pillar 3: Device Admin anti-uninstall lock ([ShomerAdminReceiver]) is active. */
+    private fun isDeviceAdminActive(): Boolean {
+        return try {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            dpm?.isAdminActive(ComponentName(this, ShomerAdminReceiver::class.java)) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 1-tap `ACTION_ADD_DEVICE_ADMIN` with a clear Hebrew/English explanation (Gamban-style). */
+    private fun requestDeviceAdminActivation() {
+        val explanation = t(
+            "מונע הסרה לא מורשית של שומר+ — בדיוק כמו Gamban. לא נדרשת הרשאת מחיקת נתונים או איפוס סיסמה.",
+            "Prevents unauthorized removal of Shomer+ — just like Gamban. No data-wipe or password-reset permissions are requested.",
+        )
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, ShomerAdminReceiver::class.java))
+            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, explanation)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+        }
+    }
+
+    /** POCO/Xiaomi "restricted settings" escape hatch: App Info (⋮ → Allow restricted settings). */
+    private fun openAppInfoSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
         }
     }
 

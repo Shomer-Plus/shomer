@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 47,
-  minRequiredVersionCode: 46,
-  latestVersionName: "0.0.0.4",
+  latestVersionCode: 48,
+  minRequiredVersionCode: 47,
+  latestVersionName: "0.0.0.5",
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.4/shomer-standard.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-standard.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.4/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.4: דרישה פרואקטיבית אוטומטית של הרשאות חסימת אפליקציות ומסך מגן מיידי (כולל קיצור דרך ל-POCO/Xiaomi), והצגת מספר הגרסה בפוטר של האפליקציה והאתר.",
+    "גרסה 0.0.0.5 (ארכיטקטורת Gamban): ביטול שגיאות חיבור לא מאובטח ב-Chrome לנצח, הגנה נגד הסרה (Device Admin) באשף, וחסימת אפליקציות ושורת כתובת בדפדפן ללא MITM.",
   releaseNotesEn:
-    "v0.0.0.4: Proactive primary-CTA permission flow for App Blocking & Instant Shield Overlay (with 1-tap POCO/Xiaomi restricted-settings shortcut) and subtle version display in phone & web footers.",
+    "v0.0.0.5 (Gamban 3-Pillar Architecture): Zero Chrome TLS/insecure-connection errors forever, proactive Device Admin anti-uninstall lock, and instant app + browser URL-bar blocking without MITM.",
 };
 
 export function evaluateClientUpdate(
