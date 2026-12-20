@@ -17,6 +17,7 @@ public sealed class DnsEngine : IDisposable
     private sealed record CacheEntry(byte[] Payload, long ExpiresAtTicks);
 
     private UdpClient? _udp;
+    private UdpClient? _udpV6;
     private CancellationTokenSource? _cts;
     private HashSet<string> _blocked = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
@@ -95,6 +96,7 @@ public sealed class DnsEngine : IDisposable
 
     public int ListeningPort { get; private set; }
     public bool IsRunning => _udp is not null && ListeningPort > 0;
+    public bool IsIpv6Running => _udpV6 is not null && ListeningPort > 0;
     public int SyncedPackDomainCount => Volatile.Read(ref _syncedPackDomains).Count;
     public event Action<string, string>? OnLog;
 
@@ -315,17 +317,49 @@ public sealed class DnsEngine : IDisposable
             OnLog?.Invoke("blocked", "Failed to bind local DNS UDP port");
             return;
         }
+
+        // Optional IPv6 loopback [::1] listener on the same port with graceful fallback
+        // if the OS has IPv6 disabled — NEVER breaks Bind-Before-Lock on IPv4 127.0.0.1.
+        if (Socket.OSSupportsIPv6)
+        {
+            UdpClient? candidateV6 = null;
+            try
+            {
+                candidateV6 = new UdpClient(AddressFamily.InterNetworkV6);
+                candidateV6.Client.Bind(new IPEndPoint(IPAddress.IPv6Loopback, ListeningPort));
+                DisableUdpConnReset(candidateV6);
+                _udpV6 = candidateV6;
+            }
+            catch
+            {
+                try { candidateV6?.Dispose(); } catch { }
+                _udpV6 = null;
+            }
+        }
+
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-        _ = Task.Run(() => LoopAsync(token), token);
-        OnLog?.Invoke("sync", $"DNS Shield active on 127.0.0.1:{ListeningPort}");
+        var ipv4Socket = _udp;
+        _ = Task.Run(() => LoopAsync(ipv4Socket, token), token);
+        if (_udpV6 is not null)
+        {
+            var ipv6Socket = _udpV6;
+            _ = Task.Run(() => LoopAsync(ipv6Socket, token), token);
+            OnLog?.Invoke("sync", $"DNS Shield active on 127.0.0.1:{ListeningPort} and [::1]:{ListeningPort}");
+        }
+        else
+        {
+            OnLog?.Invoke("sync", $"DNS Shield active on 127.0.0.1:{ListeningPort}");
+        }
     }
 
     public void Stop()
     {
         try { _cts?.Cancel(); } catch { }
         try { _udp?.Close(); _udp?.Dispose(); } catch { }
+        try { _udpV6?.Close(); _udpV6?.Dispose(); } catch { }
         _udp = null;
+        _udpV6 = null;
         _cts = null;
         ListeningPort = 0;
     }
@@ -365,19 +399,41 @@ public sealed class DnsEngine : IDisposable
         }
     }
 
-    private async Task LoopAsync(CancellationToken ct)
+    public async Task<bool> VerifySelfQueryIpv6Async(int port)
+    {
+        if (port <= 0 || !Socket.OSSupportsIPv6) return false;
+        try
+        {
+            using var probe = new UdpClient(AddressFamily.InterNetworkV6);
+            DisableUdpConnReset(probe);
+            var query = BuildDnsAQuery("shomer-health.local");
+            await probe.SendAsync(query, query.Length, new IPEndPoint(IPAddress.IPv6Loopback, port));
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var recv = await probe.ReceiveAsync(cts.Token);
+            var buf = recv.Buffer;
+            if (buf.Length < 12) return false;
+            bool idMatch = buf[0] == query[0] && buf[1] == query[1];
+            bool isResponse = (buf[2] & 0x80) != 0;
+            int rcode = buf[3] & 0x0F;
+            return idMatch && isResponse && rcode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task LoopAsync(UdpClient udp, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
-            var udp = _udp;
-            if (udp is null) break;
-
             try
             {
                 var res = await udp.ReceiveAsync(ct);
                 var buf = res.Buffer;
                 var remote = res.RemoteEndPoint;
-                _ = Task.Run(() => HandleAsync(buf, remote, ct));
+                _ = Task.Run(() => HandleAsync(udp, buf, remote, ct));
             }
             catch (OperationCanceledException)
             {
@@ -400,10 +456,9 @@ public sealed class DnsEngine : IDisposable
         }
     }
 
-    private async Task HandleAsync(byte[] req, IPEndPoint ep, CancellationToken ct)
+    private async Task HandleAsync(UdpClient udp, byte[] req, IPEndPoint ep, CancellationToken ct)
     {
-        var udp = _udp;
-        if (udp is null || req.Length < 12) return;
+        if (req.Length < 12) return;
 
         try
         {

@@ -254,6 +254,7 @@ public static class InstallerOps
 
     public static void PerformUninstall()
     {
+        ServiceManagerOps.UninstallService();
         RestoreNetworkSettings(forceElevateIfNeeded: true);
 
         try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Shomer", false); } catch { }

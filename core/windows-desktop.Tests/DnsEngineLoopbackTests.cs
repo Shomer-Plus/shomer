@@ -153,5 +153,43 @@ public class DnsEngineLoopbackTests
     {
         using var engine = new DnsEngine();
         Assert.False(await engine.VerifySelfQueryAsync(0));
+        Assert.False(await engine.VerifySelfQueryIpv6Async(0));
+    }
+
+    [Fact]
+    public async Task Ipv6LoopbackListener_RespondsToHealthBlockedAndSafeSearchQueriesOnHighPort()
+    {
+        if (!Socket.OSSupportsIPv6) return;
+
+        using var engine = new DnsEngine();
+        engine.ApplyPolicy(new AppState { Level = "kosher", EnforceSafeSearch = true });
+        int highPort = Math.Max(15370, NextSafeHighPort() + 10);
+        engine.StartOnPort(highPort);
+
+        Assert.True(engine.IsRunning);
+        Assert.True(engine.ListeningPort >= 15370);
+        Assert.True(engine.IsIpv6Running);
+
+        // 1. Live self-query over [::1]
+        Assert.True(await engine.VerifySelfQueryIpv6Async(engine.ListeningPort));
+
+        // 2. Blocked domain over [::1] returns NXDOMAIN
+        using var client = new UdpClient(AddressFamily.InterNetworkV6);
+        var blockedQuery = BuildQuery("tiktok.com", 1);
+        await client.SendAsync(blockedQuery, blockedQuery.Length, new IPEndPoint(IPAddress.IPv6Loopback, engine.ListeningPort));
+        using var cts1 = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var blockedResp = (await client.ReceiveAsync(cts1.Token)).Buffer;
+        Assert.Equal(3, blockedResp[3] & 0x0F); // NXDOMAIN
+
+        // 3. SafeSearch over [::1] returns ForceSafeSearch VIP
+        var googleQuery = BuildQuery("www.google.com", 1);
+        await client.SendAsync(googleQuery, googleQuery.Length, new IPEndPoint(IPAddress.IPv6Loopback, engine.ListeningPort));
+        using var cts2 = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var googleResp = (await client.ReceiveAsync(cts2.Token)).Buffer;
+        Assert.Equal(0, googleResp[3] & 0x0F); // NOERROR
+        Assert.Equal(new byte[] { 216, 239, 38, 120 }, googleResp[^4..]);
+
+        engine.Stop();
+        Assert.False(engine.IsIpv6Running);
     }
 }
