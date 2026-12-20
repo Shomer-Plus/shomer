@@ -50,6 +50,7 @@ class ShomerPrefs(context: Context) {
         private const val KEY_BLOCK_GOOGLE_AI_MODE = "block_google_ai_mode"
         private const val KEY_BLOCK_GOOGLE_SHOPPING = "block_google_shopping"
         private const val KEY_HIDE_APP_STORE = "hide_app_store"
+        private const val KEY_ALLOWED_APP_PACKAGES = "allowed_app_packages"
 
         val DEFAULT_UPSTREAM_DNS: List<String> = listOf("1.1.1.3", "94.140.14.15", "185.228.168.168")
 
@@ -232,6 +233,13 @@ class ShomerPrefs(context: Context) {
             prefs.edit().putStringSet(KEY_BLOCKED_APP_PACKAGES, value.toSet()).apply()
         }
 
+    /** Explicit parent overrides ("Allow Always Wins") synced from the Dashboard. */
+    var allowedAppPackages: Set<String>
+        get() = prefs.getStringSet(KEY_ALLOWED_APP_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_ALLOWED_APP_PACKAGES, value.toSet()).apply()
+        }
+
     var blockGoogleVideos: Boolean
         get() = prefs.getBoolean(KEY_BLOCK_GOOGLE_VIDEOS, policyLevel.equals("kosher", true) || policyLevel.equals("strict", true))
         set(value) {
@@ -335,6 +343,7 @@ class ShomerPrefs(context: Context) {
         editor.putStringSet(KEY_ALLOWED_DOMAINS, result.allowedDomains.toSet())
         editor.putBoolean(KEY_ALLOWLIST_ONLY, result.allowlistOnly)
         editor.putStringSet(KEY_BLOCKED_APP_PACKAGES, result.blockedAppPackages.toSet())
+        editor.putStringSet(KEY_ALLOWED_APP_PACKAGES, result.allowedAppPackages.toSet())
         editor.putBoolean(KEY_BLOCK_GOOGLE_VIDEOS, result.blockGoogleVideos)
         editor.putBoolean(KEY_BLOCK_GOOGLE_NEWS, result.blockGoogleNews)
         editor.putBoolean(KEY_BLOCK_GOOGLE_AI_MODE, result.blockGoogleAiMode)

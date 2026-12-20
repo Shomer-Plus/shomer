@@ -40,6 +40,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import org.shomer.android.AppLockPermissionGuidance
 import org.shomer.android.AppUpdateEvaluator
 import org.shomer.android.ChannelGuardService
 import org.shomer.android.DeviceOwnerHardening
@@ -921,6 +922,9 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        // 0. Post-Update Missing Permission Action Card (Enterprise only, passive — NEVER auto-pops a dialog)
+        buildAppLockPermissionCard(p)?.let { rootContainer.addView(it, lpWithBottomMargin(14)) }
+
         rootContainer.addView(heroBox, lpWithBottomMargin(8))
 
         // 2. Guided Auto-Advancing Setup Wizard (ONLY shown when any step is missing)
@@ -1342,6 +1346,7 @@ class MainActivity : AppCompatActivity() {
                     level = synced.policy.level,
                     hideAppStore = synced.policy.hideAppStore,
                     blockedAppPackages = synced.blockedAppPackages.toSet(),
+                    allowedAppPackages = synced.allowedAppPackages.toSet(),
                 )
                 DeviceOwnerHardening.applyChromeManagedPolicy(
                     context = this,
@@ -1729,6 +1734,90 @@ class MainActivity : AppCompatActivity() {
         val target = ChannelGuardService::class.java.name
         return enabledServices.contains(target, ignoreCase = true) ||
             enabledServices.contains("ChannelGuardService", ignoreCase = true)
+    }
+
+    private fun canDrawOverlaysSafe(): Boolean = try {
+        Settings.canDrawOverlays(this)
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Friendly Hebrew/English action card: Accessibility (via ProminentDisclosurePolicy modal) and
+     * Draw Over Other Apps (ACTION_MANAGE_OVERLAY_PERMISSION) are required to block YouTube /
+     * Netflix / Play Store BEFORE they open. Returns null when nothing is missing.
+     */
+    private fun buildAppLockPermissionCard(p: Palette): LinearLayout? {
+        val state = AppLockPermissionGuidance.evaluate(
+            isEnterpriseFlavor = BuildConfig.HAS_CHANNEL_GUARD,
+            isPaired = prefs.isPaired,
+            accessibilityEnabled = isChannelGuardServiceEnabled(),
+            canDrawOverlays = canDrawOverlaysSafe(),
+        )
+        if (!state.showCard) return null
+        val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = roundedRect(fillColor = p.dangerBg, strokeColor = p.dangerBorder, radiusDp = 18)
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = if (isHe) AppLockPermissionGuidance.TITLE_HE else AppLockPermissionGuidance.TITLE_EN
+                    textSize = 15f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(p.dangerText)
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                },
+            )
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = t(
+                        "כדי שאפליקציות חסומות לא יספיקו להיפתח אפילו לשנייה, שומר+ צריך את ההרשאות הבאות. זה לוקח דקה.",
+                        "So blocked apps never get even a second on screen, Shomer+ needs the permissions below. It takes a minute.",
+                    )
+                    textSize = 13f
+                    setTextColor(p.textMuted)
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                    setPadding(0, dp(6), 0, dp(10))
+                },
+            )
+            if (state.needsAccessibility) {
+                addView(
+                    makePrimaryButton(t("הפעל חסימת אפליקציות (נגישות)", "Enable App Blocking (Accessibility)"), p) {
+                        openAccessibilitySettings()
+                    },
+                    lpWithBottomMargin(8),
+                )
+            }
+            if (state.needsOverlay) {
+                addView(
+                    makeSecondaryButton(t("אשר «תצוגה מעל אפליקציות אחרות»", "Allow ‘Display over other apps’"), p) {
+                        openOverlayPermissionSettings()
+                    },
+                    lpWithBottomMargin(0),
+                )
+            }
+        }
+    }
+
+    private fun openOverlayPermissionSettings() {
+        Toast.makeText(
+            this,
+            t("הפעל את שומר+ תחת «תצוגה מעל אפליקציות אחרות»", "Enable Shomer+ under ‘Display over other apps’"),
+            Toast.LENGTH_LONG,
+        ).show()
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            )
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+        }
     }
 
     private fun buildChannelGuardSummary(): String {
