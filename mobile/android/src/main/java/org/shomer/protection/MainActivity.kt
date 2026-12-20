@@ -103,6 +103,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val debugProvisioningWatcher = object : Runnable {
+        override fun run() {
+            if (!BuildConfig.DEBUG || prefs.isPaired) return
+            if (prefs.reloadFromDiskForDebugProvisioning(this@MainActivity)) {
+                applyPairedStartup()
+                renderScreen()
+                return
+            }
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
+
     private data class Palette(
         val isDark: Boolean,
         val bg: Int,
@@ -268,17 +280,22 @@ class MainActivity : AppCompatActivity() {
             }
             syncPolicy(silent = true)
             mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
+        } else if (BuildConfig.DEBUG) {
+            mainHandler.removeCallbacks(debugProvisioningWatcher)
+            mainHandler.postDelayed(debugProvisioningWatcher, 1_000L)
         }
     }
 
     override fun onPause() {
         super.onPause()
         mainHandler.removeCallbacks(periodicSyncRunnable)
+        mainHandler.removeCallbacks(debugProvisioningWatcher)
     }
 
     override fun onDestroy() {
         updateModal?.dismiss()
         mainHandler.removeCallbacks(periodicSyncRunnable)
+        mainHandler.removeCallbacks(debugProvisioningWatcher)
         ioExecutor.shutdownNow()
         updateExecutor.shutdownNow()
         super.onDestroy()
