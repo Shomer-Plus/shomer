@@ -199,30 +199,34 @@ class MainActivity : AppCompatActivity() {
         renderScreen()
 
         if (prefs.isPaired) {
-            ProgressiveSyncScheduler.schedule(this)
-            DeviceOwnerHardening.applyHardening(
-                context = this,
-                lockFactoryReset = prefs.lockMode != "unlocked",
-            )
-            // Silently generate & auto-install Local CA on Device Owner phones (zero prompts, strictly off UI thread)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ioExecutor.execute {
-                    try {
-                        val cert = localCaManager.ensureInitialized()
-                        var installed = localCaManager.isInstalledInAndroidTrustStore()
-                        if (!installed) {
-                            installed = DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
-                        }
-                        if (installed != cachedCaInstalled) {
-                            cachedCaInstalled = installed
-                            mainHandler.post { renderScreen() }
-                        }
-                    } catch (_: Exception) {
+            applyPairedStartup()
+        }
+    }
+
+    private fun applyPairedStartup() {
+        ProgressiveSyncScheduler.schedule(this)
+        DeviceOwnerHardening.applyHardening(
+            context = this,
+            lockFactoryReset = prefs.lockMode != "unlocked",
+        )
+        // Silently generate & auto-install Local CA on Device Owner phones (zero prompts, strictly off UI thread)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ioExecutor.execute {
+                try {
+                    val cert = localCaManager.ensureInitialized()
+                    var installed = localCaManager.isInstalledInAndroidTrustStore()
+                    if (!installed) {
+                        installed = DeviceOwnerHardening.installLocalCaSilently(this, cert.encoded)
                     }
+                    if (installed != cachedCaInstalled) {
+                        cachedCaInstalled = installed
+                        mainHandler.post { renderScreen() }
+                    }
+                } catch (_: Exception) {
                 }
             }
-            startSafeProtectionService()
         }
+        startSafeProtectionService()
     }
 
     private fun refreshCaInstalledAsync() {
@@ -240,11 +244,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
+            applyPairedStartup()
+        }
         renderScreen()
         refreshCaInstalledAsync()
         mainHandler.removeCallbacks(periodicSyncRunnable)
         checkForAppUpdates()
         if (prefs.isPaired) {
+            if (!ShomerVpnService.isVpnActive) {
+                startSafeProtectionService()
+            }
             syncPolicy(silent = true)
             mainHandler.postDelayed(periodicSyncRunnable, SYNC_INTERVAL_MS)
         }
