@@ -27,19 +27,19 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 48,
-  minRequiredVersionCode: 47,
-  latestVersionName: "0.0.0.5",
+  latestVersionCode: 49,
+  minRequiredVersionCode: 48,
+  latestVersionName: "0.0.0.6",
   // Both channels point to the full enterprise APK (shomer-release.apk) so legacy standard
   // installs automatically upgrade into full ChannelGuardService + Zero-Open App Lock.
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.6/shomer-release.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.5/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.6/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.5 (ארכיטקטורת Gamban): ביטול שגיאות חיבור לא מאובטח ב-Chrome לנצח, הגנה נגד הסרה (Device Admin) באשף, וחסימת אפליקציות ושורת כתובת בדפדפן ללא MITM.",
+    "גרסה 0.0.0.6 (Gamban on Steroids + תיקון POCO/HyperOS): תיקון חסימת TikTok/Instagram עם מסך Overlay אינטראקטיבי מלא, שדרוג אוטומטי לגרסה המלאה, 1,040,587 דומיינים (כולל 732,259 דומייני הימורים + Winner/Toto), ותיקון מנגנון העדכון ב-Android 14.",
   releaseNotesEn:
-    "v0.0.0.5 (Gamban 3-Pillar Architecture): Zero Chrome TLS/insecure-connection errors forever, proactive Device Admin anti-uninstall lock, and instant app + browser URL-bar blocking without MITM.",
+    "v0.0.0.6 (Gamban on Steroids + POCO/HyperOS Fix): Fixes TikTok/Instagram app blocking with full interactive overlay curtain, auto-upgrades legacy installs to full APK, unlocks 1,040,587 domains (732,259 gambling + Winner/Toto), and fixes Android 14 BAL updater.",
 };
 
 export function evaluateClientUpdate(
