@@ -147,6 +147,10 @@ class ShomerVpnService : VpnService() {
     @Volatile
     private var customProxyUrl: String = ""
 
+    /** HTTP proxy actually attached to the live TUN (Gamban Pillar 1: [VpnHttpProxyPolicy.Decision.None] by default). */
+    @Volatile
+    private var appliedProxyDecision: VpnHttpProxyPolicy.Decision = VpnHttpProxyPolicy.Decision.None
+
     @Volatile
     private var serverBaseUrl: String = ShomerPrefs.DEFAULT_SERVER_URL
 
@@ -313,9 +317,10 @@ class ShomerVpnService : VpnService() {
             val newFilteringMode = synced.policy.filteringMode
             val newCustomProxyUrl = synced.policy.customProxyUrl ?: ""
 
-            val tunConfigChanged =
-                (prevFilteringMode == "cloud_deep_proxy") != (newFilteringMode == "cloud_deep_proxy") ||
-                    (newFilteringMode == "cloud_deep_proxy" && prevCustomProxyUrl != newCustomProxyUrl)
+            val tunConfigChanged = VpnHttpProxyPolicy.requiresTunRebuild(
+                previous = appliedProxyDecision,
+                next = desiredProxyDecision(newFilteringMode, newCustomProxyUrl),
+            )
 
             val policyChanged =
                 synced.policyVersion != prevVersion ||
@@ -447,12 +452,11 @@ class ShomerVpnService : VpnService() {
         val newCustomProxyUrl = prefs.customProxyUrl
         val newVersion = prefs.policyVersion
 
-        val localCaReady = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && localCaManager.isInstalledInAndroidTrustStore()
-        val localProxyRunning = localProxy?.isRunning == true
-        val tunConfigChanged =
-            (filteringMode == "cloud_deep_proxy") != (newFilteringMode == "cloud_deep_proxy") ||
-                (newFilteringMode == "cloud_deep_proxy" && customProxyUrl != newCustomProxyUrl) ||
-                (newFilteringMode != "cloud_deep_proxy" && localCaReady != localProxyRunning)
+        // Gamban Pillar 1: rebuild TUN only when the attached HTTP proxy itself must change.
+        val tunConfigChanged = VpnHttpProxyPolicy.requiresTunRebuild(
+            previous = appliedProxyDecision,
+            next = desiredProxyDecision(newFilteringMode, newCustomProxyUrl),
+        )
 
         if (blocklistSyncManager.domainCount() == 0) {
             try {
@@ -478,6 +482,26 @@ class ShomerVpnService : VpnService() {
         criticalServerHost = extractHost(prefs.serverUrl)
         lastAppliedPolicyVersion = newVersion
         return tunConfigChanged
+    }
+
+    /**
+     * Gamban 3-Pillar (Pillar 1): clean DNS-only VPN by default — ZERO TLS interception, so Chrome
+     * never shows "Your connection is not private". The on-device MITM proxy is opt-in only
+     * (`filteringMode == "local_https_proxy"` + trusted local CA).
+     */
+    private fun desiredProxyDecision(mode: String, proxyUrl: String): VpnHttpProxyPolicy.Decision {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return VpnHttpProxyPolicy.Decision.None
+        val wantsLocalMitm = VpnHttpProxyPolicy.normalizeMode(mode) == VpnHttpProxyPolicy.MODE_LOCAL_HTTPS_PROXY
+        val caTrusted = wantsLocalMitm && try {
+            localCaManager.isInstalledInAndroidTrustStore()
+        } catch (_: Exception) {
+            false
+        }
+        return VpnHttpProxyPolicy.decide(
+            filteringMode = mode,
+            customProxyUrl = proxyUrl,
+            localCaTrusted = caTrusted,
+        )
     }
 
     private fun extractHost(url: String): String {
@@ -529,34 +553,41 @@ class ShomerVpnService : VpnService() {
                 try { builder.addRoute(ip6, 128) } catch (_: Exception) {}
             }
 
+            var attachedProxy: VpnHttpProxyPolicy.Decision = VpnHttpProxyPolicy.Decision.None
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
-                // ADR-0024 / ADR-0026: Wire Android 10+ HTTP Proxy into normal Chrome automatically
-                if (filteringMode == "cloud_deep_proxy" && customProxyUrl.isNotBlank()) {
-                    try {
-                        val parsedUri = Uri.parse(customProxyUrl)
-                        val proxyHost = parsedUri.host
-                        val proxyPort = if (parsedUri.port > 0) parsedUri.port else 8080
-                        if (!proxyHost.isNullOrBlank()) {
-                            builder.setHttpProxy(ProxyInfo.buildDirectProxy(proxyHost, proxyPort))
-                            Log.i(TAG, "Wired Android 10+ Remote Deep Proxy: $proxyHost:$proxyPort")
+                // Gamban 3-Pillar (Pillar 1): NO HTTP proxy by default on local_on_device /
+                // cloud_zero_log_doh -> every allowed site keeps its REAL certificate (zero
+                // "Your connection is not private" in Chrome). Proxies are explicit opt-in only.
+                when (val decision = desiredProxyDecision(filteringMode, customProxyUrl)) {
+                    is VpnHttpProxyPolicy.Decision.RemoteProxy -> {
+                        try {
+                            builder.setHttpProxy(ProxyInfo.buildDirectProxy(decision.host, decision.port))
+                            attachedProxy = decision
+                            Log.i(TAG, "Wired opt-in Remote Deep Proxy: ${decision.host}:${decision.port}")
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Skipping invalid customProxyUrl: ${e.message}")
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Skipping invalid customProxyUrl: ${e.message}")
                     }
-                } else if (localCaManager.isInstalledInAndroidTrustStore()) {
-                    ensureLocalProxyStarted()
-                    if (localProxy?.isRunning == true) {
-                        builder.setHttpProxy(
-                            ProxyInfo.buildDirectProxy(
-                                LocalFilteringProxy.PROXY_HOST,
-                                LocalFilteringProxy.PROXY_PORT,
-                            ),
-                        )
-                        Log.i(TAG, "Wired Rimon-style On-Device Local HTTPS Proxy (127.0.0.1:${LocalFilteringProxy.PROXY_PORT})")
+                    VpnHttpProxyPolicy.Decision.LocalMitmProxy -> {
+                        ensureLocalProxyStarted()
+                        if (localProxy?.isRunning == true) {
+                            builder.setHttpProxy(
+                                ProxyInfo.buildDirectProxy(
+                                    LocalFilteringProxy.PROXY_HOST,
+                                    LocalFilteringProxy.PROXY_PORT,
+                                ),
+                            )
+                            attachedProxy = decision
+                            Log.i(TAG, "Wired opt-in On-Device HTTPS Proxy (127.0.0.1:${LocalFilteringProxy.PROXY_PORT})")
+                        }
+                    }
+                    VpnHttpProxyPolicy.Decision.None -> {
+                        Log.i(TAG, "Clean DNS-only VPN (mode=$filteringMode): zero TLS interception")
                     }
                 }
             }
+            appliedProxyDecision = attachedProxy
 
             try {
                 builder.addDisallowedApplication(packageName)
@@ -814,6 +845,7 @@ class ShomerVpnService : VpnService() {
         vpnSessionId.incrementAndGet()
         try { localProxy?.stop() } catch (_: Exception) {}
         localProxy = null
+        appliedProxyDecision = VpnHttpProxyPolicy.Decision.None
         try { vpnInterface?.close() } catch (_: Exception) {}
         vpnInterface = null
         try { workerPool?.shutdownNow() } catch (_: Exception) {}

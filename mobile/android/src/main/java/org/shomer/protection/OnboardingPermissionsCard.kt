@@ -6,11 +6,16 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.shomer.android.ProtectionChecklist
 
 /**
- * Guided Auto-Advancing Setup Wizard (v0.0.0.5):
+ * Guided Auto-Advancing Gamban 3-Pillar Setup Wizard:
  * Shows ONE clear step at a time with a progress bar and automatically advances onResume()
- * the instant each permission is granted, with an optional toggle to view all 5 steps.
+ * the instant each permission is granted, with an optional toggle to view all steps.
+ *
+ * Steps (same order as the dashboard hero CTA, see [ProtectionChecklist.Step]):
+ * VPN -> Accessibility -> Overlay -> Device Admin -> Battery -> Private DNS.
+ * The Chrome CA certificate is intentionally NOT a step (it caused "Your connection is not private").
  */
 object OnboardingPermissionsCard {
 
@@ -19,12 +24,26 @@ object OnboardingPermissionsCard {
         val batteryUnrestricted: Boolean,
         val privateDnsClean: Boolean,
         val appGuardActive: Boolean = true,
-        val caInstalled: Boolean = true,
+        val overlayGranted: Boolean = true,
+        val deviceAdminActive: Boolean = true,
+        val hasChannelGuard: Boolean = true,
     ) {
+        val checklist: ProtectionChecklist.State
+            get() = ProtectionChecklist.evaluate(
+                hasChannelGuard = hasChannelGuard,
+                vpnLive = vpnActive,
+                accessibilityEnabled = appGuardActive,
+                overlayGranted = overlayGranted,
+                deviceAdminActive = deviceAdminActive,
+                batteryUnrestricted = batteryUnrestricted,
+                privateDnsClean = privateDnsClean,
+            )
         val completedCount: Int
-            get() = listOf(vpnActive, batteryUnrestricted, privateDnsClean, appGuardActive, caInstalled).count { it }
+            get() = checklist.completedCount
+        val totalCount: Int
+            get() = checklist.totalCount
         val allDone: Boolean
-            get() = completedCount == 5
+            get() = checklist.fullyProtected
     }
 
     private data class WizardStep(
@@ -49,7 +68,8 @@ object OnboardingPermissionsCard {
         onRequestBattery: () -> Unit,
         onOpenPrivateDns: () -> Unit,
         onEnableAppGuard: () -> Unit = {},
-        onInstallCa: () -> Unit = {},
+        onGrantOverlay: () -> Unit = {},
+        onActivateDeviceAdmin: () -> Unit = {},
     ): View {
         fun t(he: String, en: String) = if (isHe) he else en
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -59,73 +79,92 @@ object OnboardingPermissionsCard {
             return View(context).apply { visibility = View.GONE }
         }
 
-        val steps = listOf(
-            WizardStep(
-                index = 1,
-                done = state.vpnActive,
-                title = t("הפעלת סינון VPN מקומי", "Enable Local DNS VPN"),
-                subtitle = t(
-                    "חוסם אתרים ואפליקציות ישירות במכשיר ללא שרתים חיצוניים. לחץ «אישור» בחלון שייפתח.",
-                    "Blocks sites and apps directly on-device with zero external proxy. Tap OK on the prompt.",
-                ),
-                ctaLabel = t("הפעל והמשך ←", "Enable & Continue →"),
-                badgeDoneLabel = t("פעיל ✓", "Active ✓"),
-                badgePendingLabel = t("הפעל", "Enable"),
-                onAction = onActivateVpn,
-            ),
-            WizardStep(
-                index = 2,
-                done = state.batteryUnrestricted,
-                title = t("אישור עבודה רציפה ברקע", "Allow Background Survival"),
-                subtitle = t(
-                    "מונע ממכשירי Xiaomi / Poco / Samsung לכבות את ההגנה כשהמסך נכבה.",
-                    "Prevents Xiaomi / Poco / Samsung from pausing protection when the screen turns off.",
-                ),
-                ctaLabel = t("אשר והמשך ←", "Allow & Continue →"),
-                badgeDoneLabel = t("מאושר ✓", "Allowed ✓"),
-                badgePendingLabel = t("אשר", "Allow"),
-                onAction = onRequestBattery,
-            ),
-            WizardStep(
-                index = 3,
-                done = state.privateDnsClean,
-                title = t("כיבוי Private DNS חיצוני", "Set Private DNS to Off"),
-                subtitle = t(
-                    "מוודא שהטלפון לא עוקף את חוקי שומר+ דרך DNS פרטי חיצוני.",
-                    "Ensures Android does not bypass Shomer+ rules via external Private DNS.",
-                ),
-                ctaLabel = t("פתח הגדרות והמשך ←", "Fix & Continue →"),
-                badgeDoneLabel = t("תקין ✓", "Clean ✓"),
-                badgePendingLabel = t("הגדרות", "Fix"),
-                onAction = onOpenPrivateDns,
-            ),
-            WizardStep(
-                index = 4,
-                done = state.appGuardActive,
-                title = t("חסימת אפליקציות וחנויות (נגישות)", "Universal App & Store Blocker"),
-                subtitle = t(
-                    "הפעל את «שומר+» ברשימת הנגישות כדי לחסום פתיחה של Play Store, GetApps, YouTube ו-TikTok בכל מכשיר אנדרואיד.",
-                    "Enable Shomer+ in Accessibility to block Play Store, GetApps, YouTube & TikTok from opening.",
-                ),
-                ctaLabel = t("הפעל חסימת אפליקציות ←", "Enable App Blocker →"),
-                badgeDoneLabel = t("פעיל ✓", "Active ✓"),
-                badgePendingLabel = t("הפעל", "Enable"),
-                onAction = onEnableAppGuard,
-            ),
-            WizardStep(
-                index = 5,
-                done = state.caInstalled,
-                title = t("רישיון הגנה ל-Chrome (ללא הבהוב)", "Chrome Protection License"),
-                subtitle = t(
-                    "מאפשר מחיקת תמונות גוגל, AI וממומנים מהדף עוד לפני שהוא נטען — אישור חד-פעמי.",
-                    "Strips Google Images, AI Mode & ads BEFORE Chrome renders 1 pixel — one-time install.",
-                ),
-                ctaLabel = t("התקן רישיון והשלם ←", "Install License & Finish →"),
-                badgeDoneLabel = t("מותקן ✓", "Installed ✓"),
-                badgePendingLabel = t("התקן", "Install"),
-                onAction = onInstallCa,
-            ),
-        )
+        val checklist = state.checklist
+        val steps = checklist.requiredSteps.mapIndexed { idx, step ->
+            val index = idx + 1
+            val done = checklist.isDone(step)
+            when (step) {
+                ProtectionChecklist.Step.VPN -> WizardStep(
+                    index = index,
+                    done = done,
+                    title = t("הפעלת הגנת רשת (VPN מקומי)", "Enable Network Protection (Local VPN)"),
+                    subtitle = t(
+                        "חוסם אתרים ישירות במכשיר — כל אתר מותר נפתח עם תעודת האבטחה המקורית שלו. לחץ «אישור» בחלון שייפתח.",
+                        "Blocks sites on-device — every allowed site keeps its real security certificate. Tap OK on the prompt.",
+                    ),
+                    ctaLabel = t("הפעל והמשך ←", "Enable & Continue →"),
+                    badgeDoneLabel = t("פעיל ✓", "Active ✓"),
+                    badgePendingLabel = t("הפעל", "Enable"),
+                    onAction = onActivateVpn,
+                )
+                ProtectionChecklist.Step.ACCESSIBILITY -> WizardStep(
+                    index = index,
+                    done = done,
+                    title = t("חסימת אפליקציות ודפדפן (נגישות)", "App & Browser Blocking (Accessibility)"),
+                    subtitle = t(
+                        "הפעל את «שומר+» ברשימת הנגישות כדי לחסום YouTube, TikTok, Play Store ואתרים חסומים בדפדפן — מיד.",
+                        "Enable Shomer+ in Accessibility to instantly block YouTube, TikTok, Play Store & blocked sites in the browser.",
+                    ),
+                    ctaLabel = t("הפעל חסימה ←", "Enable Blocking →"),
+                    badgeDoneLabel = t("פעיל ✓", "Active ✓"),
+                    badgePendingLabel = t("הפעל", "Enable"),
+                    onAction = onEnableAppGuard,
+                )
+                ProtectionChecklist.Step.OVERLAY -> WizardStep(
+                    index = index,
+                    done = done,
+                    title = t("מסך מגן מיידי (0ms)", "Instant Shield Overlay (0ms)"),
+                    subtitle = t(
+                        "מאפשר להציג מסך חסימה לפני שאפליקציה או אתר חסום מספיקים להופיע.",
+                        "Shows the block screen before a blocked app or site can render.",
+                    ),
+                    ctaLabel = t("אשר והמשך ←", "Allow & Continue →"),
+                    badgeDoneLabel = t("מאושר ✓", "Allowed ✓"),
+                    badgePendingLabel = t("אשר", "Allow"),
+                    onAction = onGrantOverlay,
+                )
+                ProtectionChecklist.Step.DEVICE_ADMIN -> WizardStep(
+                    index = index,
+                    done = done,
+                    title = t("הגנה נגד הסרה (Device Admin)", "Uninstall Protection (Device Admin)"),
+                    subtitle = t(
+                        "מונע הסרה לא מורשית של שומר+ — בדיוק כמו Gamban. ללא הרשאת מחיקת נתונים.",
+                        "Prevents unauthorized removal of Shomer+ — just like Gamban. No data-wipe permission.",
+                    ),
+                    ctaLabel = t("הפעל הגנה ←", "Activate Protection →"),
+                    badgeDoneLabel = t("פעיל ✓", "Active ✓"),
+                    badgePendingLabel = t("הפעל", "Activate"),
+                    onAction = onActivateDeviceAdmin,
+                )
+                ProtectionChecklist.Step.BATTERY -> WizardStep(
+                    index = index,
+                    done = done,
+                    title = t("אישור עבודה רציפה ברקע", "Allow Background Survival"),
+                    subtitle = t(
+                        "מונע ממכשירי Xiaomi / Poco / Samsung לכבות את ההגנה כשהמסך נכבה.",
+                        "Prevents Xiaomi / Poco / Samsung from pausing protection when the screen turns off.",
+                    ),
+                    ctaLabel = t("אשר והמשך ←", "Allow & Continue →"),
+                    badgeDoneLabel = t("מאושר ✓", "Allowed ✓"),
+                    badgePendingLabel = t("אשר", "Allow"),
+                    onAction = onRequestBattery,
+                )
+                ProtectionChecklist.Step.PRIVATE_DNS -> WizardStep(
+                    index = index,
+                    done = done,
+                    title = t("כיבוי Private DNS חיצוני", "Set Private DNS to Off"),
+                    subtitle = t(
+                        "מוודא שהטלפון לא עוקף את חוקי שומר+ דרך DNS פרטי חיצוני.",
+                        "Ensures Android does not bypass Shomer+ rules via external Private DNS.",
+                    ),
+                    ctaLabel = t("פתח הגדרות והשלם ←", "Fix & Finish →"),
+                    badgeDoneLabel = t("תקין ✓", "Clean ✓"),
+                    badgePendingLabel = t("הגדרות", "Fix"),
+                    onAction = onOpenPrivateDns,
+                )
+            }
+        }
+        val total = steps.size
 
         val nextStep = steps.firstOrNull { !it.done } ?: return View(context).apply { visibility = View.GONE }
 
@@ -161,7 +200,7 @@ object OnboardingPermissionsCard {
         )
         topRow.addView(
             TextView(context).apply {
-                text = t("שלב ${nextStep.index} מתוך 5", "Step ${nextStep.index} of 5")
+                text = t("שלב ${nextStep.index} מתוך $total", "Step ${nextStep.index} of $total")
                 textSize = 12f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(p.textMuted)
@@ -169,7 +208,7 @@ object OnboardingPermissionsCard {
         )
         card.addView(topRow, ShomerTheme.lpBottom(context, 10))
 
-        // Segmented 5-step Progress Bar
+        // Segmented progress bar (one segment per required step)
         val barRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = dir
@@ -221,7 +260,7 @@ object OnboardingPermissionsCard {
                 ShomerTheme.lpBottom(context, 10),
             )
         } else {
-            // Expanded All-5-Steps Checklist View
+            // Expanded all-steps checklist view
             steps.forEachIndexed { idx, s ->
                 card.addView(
                     stepRow(
@@ -243,13 +282,13 @@ object OnboardingPermissionsCard {
             }
         }
 
-        // Toggle link between single-step wizard and full 5-step list
+        // Toggle link between single-step wizard and full step list
         card.addView(
             TextView(context).apply {
                 text = if (showAllSteps) {
                     t("חזור למצב אשף מודרך", "Back to Guided Wizard")
                 } else {
-                    t("הצג את כל 5 השלבים (${state.completedCount}/5 הושלמו)", "View all 5 steps (${state.completedCount}/5 done)")
+                    t("הצג את כל $total השלבים (${state.completedCount}/$total הושלמו)", "View all $total steps (${state.completedCount}/$total done)")
                 }
                 textSize = 12.5f
                 setTypeface(typeface, Typeface.BOLD)

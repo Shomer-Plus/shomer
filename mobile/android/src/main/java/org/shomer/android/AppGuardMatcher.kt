@@ -303,6 +303,110 @@ object AppGuardMatcher {
             id.contains("url_field")
     }
 
+    private val URL_HOST_CHARS = Regex("^[a-z0-9.-]+$")
+    private val YOUTUBE_HOSTS = setOf("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+    /** Parsed browser URL-bar text: lowercase host (no `www.` stripping) + path/query remainder. */
+    data class UrlBarTarget(val host: String, val pathAndQuery: String)
+
+    /**
+     * Parses the text shown in a browser URL bar ("https://m.youtube.com/shorts/x", "tiktok.com",
+     * "www.netflix.com/il") into host + path. Returns `null` for typed search queries (whitespace),
+     * non-http schemes (`chrome://`, `about:`), IP-less garbage or text without a dot.
+     */
+    fun parseUrlBarTarget(rawText: String?): UrlBarTarget? {
+        var text = rawText?.replace(BIDI_AND_INVISIBLE, "")?.trim()?.lowercase() ?: return null
+        if (text.isEmpty() || text.length > 2048 || text.any { it.isWhitespace() }) return null
+        val schemeIdx = text.indexOf("://")
+        if (schemeIdx >= 0) {
+            val scheme = text.substring(0, schemeIdx)
+            if (scheme != "http" && scheme != "https") return null
+            text = text.substring(schemeIdx + 3)
+        } else if (text.startsWith("about:") || text.startsWith("chrome:") || text.startsWith("file:") ||
+            text.startsWith("data:") || text.startsWith("javascript:") || text.startsWith("content:")
+        ) {
+            return null
+        }
+        val hostEnd = text.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        var authority = if (hostEnd >= 0) text.substring(0, hostEnd) else text
+        val rest = if (hostEnd >= 0) text.substring(hostEnd) else ""
+        authority = authority.substringAfterLast('@').substringBefore(':').trimEnd('.')
+        if (authority.isEmpty() || !authority.contains('.') || !URL_HOST_CHARS.matches(authority)) return null
+        if (authority.startsWith('.') || authority.contains("..")) return null
+        return UrlBarTarget(host = authority, pathAndQuery = rest)
+    }
+
+    private fun longestSuffixMatch(host: String, domains: Set<String>): Int {
+        if (domains.isEmpty()) return 0
+        if (host in domains) return host.length
+        var dot = host.indexOf('.')
+        while (dot != -1 && dot < host.length - 1) {
+            val suffix = host.substring(dot + 1)
+            if (suffix in domains) return suffix.length
+            dot = host.indexOf('.', dot + 1)
+        }
+        return 0
+    }
+
+    private fun normalizeDomains(domains: Collection<String>): Set<String> =
+        domains.mapNotNull { d ->
+            d.trim().trimEnd('.').lowercase().removePrefix("*.").takeIf { it.isNotEmpty() }
+        }.toSet()
+
+    /**
+     * Gamban-style Browser URL-Bar Domain Guard (zero TLS MITM): returns `true` when the URL-bar
+     * text targets a domain in [blockedDomains] (suffix match: `youtube.com` blocks `m.youtube.com`)
+     * or a YouTube Shorts path (`/shorts/`) when [blockShorts] is enabled.
+     *
+     * Allow always wins: hosts in [allowedDomains], [BlocklistSyncManager.SAFETY_MUST_ALLOW]
+     * (`dirshu.co.il`, `gov.il`, ...) and [criticalServerHost] are NEVER intercepted, unless a
+     * MORE specific sub-domain is explicitly blocked (mirrors `DnsPacketProcessor.shouldBlockDomain`).
+     * Google Search tab URLs are handled separately by [isBlockedGoogleSearchUrl].
+     */
+    fun isBlockedBrowserUrl(
+        rawUrl: String?,
+        blockedDomains: Collection<String>,
+        allowedDomains: Collection<String>,
+        blockShorts: Boolean = false,
+        criticalServerHost: String = "shomer-plus.onrender.com",
+    ): Boolean = BrowserDomainGuard(blockedDomains, allowedDomains, criticalServerHost).isBlocked(rawUrl, blockShorts)
+
+    /**
+     * Pre-normalized, reusable form of [isBlockedBrowserUrl] so `ChannelGuardService` does not
+     * re-normalize the policy domain sets on every accessibility event.
+     */
+    class BrowserDomainGuard(
+        blockedDomains: Collection<String>,
+        allowedDomains: Collection<String>,
+        criticalServerHost: String = "shomer-plus.onrender.com",
+    ) {
+        private val blocked: Set<String> = normalizeDomains(blockedDomains)
+        private val allowed: Set<String> = normalizeDomains(allowedDomains) + BlocklistSyncManager.SAFETY_MUST_ALLOW
+        private val critical: String = criticalServerHost.trim().trimEnd('.').lowercase()
+
+        val hasBlockedDomains: Boolean
+            get() = blocked.isNotEmpty()
+
+        fun isBlocked(rawUrl: String?, blockShorts: Boolean = false): Boolean {
+            val target = parseUrlBarTarget(rawUrl) ?: return false
+            val host = target.host
+            if (critical.isNotEmpty() && (host == critical || host.endsWith(".$critical"))) return false
+
+            val allowDepth = longestSuffixMatch(host, allowed)
+            val blockDepth = longestSuffixMatch(host, blocked)
+            if (blockDepth > 0 && blockDepth > allowDepth) return true
+            if (allowDepth > 0) return false
+
+            if (blockShorts && longestSuffixMatch(host, YOUTUBE_HOSTS) > 0) {
+                val path = target.pathAndQuery
+                if (path.startsWith("/shorts/") || path == "/shorts" || path.startsWith("/shorts?") || path.startsWith("/shorts#")) {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
     private fun hasQueryParam(url: String, key: String, value: String): Boolean {
         val needle = "$key=$value"
         var idx = url.indexOf(needle)
