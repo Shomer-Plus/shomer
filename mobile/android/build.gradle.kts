@@ -57,6 +57,10 @@ android {
         release {
             isDebuggable = false
             isMinifyEnabled = false
+            ndk {
+                // Keep real phone ABIs only in release APKs (drops x86/x86_64 emulator TFLite libs, cutting APK size ~50%)
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             val ksPath = System.getenv("SHOMER_KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
