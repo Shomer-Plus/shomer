@@ -112,9 +112,18 @@ log "2. Activating ShomerAdminReceiver as Device Admin (matching standard non-DO
 adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver | tee -a "$REPORT" || true
 # Also try Device Owner if emulator has no pre-existing accounts (safe optional check)
 adb shell dpm set-device-owner org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || log "Running in Standard Non-DO User Mode (identical to consumer phones)"
-# A FAILED `dpm set-device-owner` rolls back via removeActiveAdmin(), so re-activate the Gamban
-# Pillar 3 anti-uninstall Device Admin exactly like a consumer completing the setup wizard.
-adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver >/dev/null 2>&1 || true
+# A FAILED `dpm set-device-owner` rolls back via removeActiveAdmin(), which completes ASYNCHRONOUSLY
+# (after the DEVICE_ADMIN_DISABLED broadcast). Re-activate the Gamban Pillar 3 anti-uninstall
+# Device Admin with verify-and-retry, exactly like a consumer completing the setup wizard.
+for ADMIN_TRY in 1 2 3 4 5 6 7 8 9 10; do
+  sleep 1
+  DPM_STATE=$(adb shell dumpsys device_policy 2>/dev/null || true)
+  if grep -q "ShomerAdminReceiver" <<< "$DPM_STATE"; then
+    log "Device Admin active (try ${ADMIN_TRY})"
+    break
+  fi
+  adb shell dpm set-active-admin org.shomer.protection/org.shomer.android.ShomerAdminReceiver 2>&1 | tee -a "$REPORT" || true
+done
 
 log "3. Enabling AccessibilityService (ChannelGuardService) for offline App & Settings Anti-Tamper Guard"
 adb shell settings put secure enabled_accessibility_services "org.shomer.protection/org.shomer.android.ChannelGuardService"
