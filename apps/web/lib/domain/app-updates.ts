@@ -27,17 +27,17 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 44,
-  minRequiredVersionCode: 43,
-  latestVersionName: "0.0.0.1",
+  latestVersionCode: 45,
+  minRequiredVersionCode: 44,
+  latestVersionName: "0.0.0.2",
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.1/shomer-standard.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.2/shomer-standard.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.1/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.2/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.1 (בסיס Git Flow רשמי): מאגר 1M+ דומיינים מ-HaGeZi + OISD, הגנת CNAME Uncloaking ו-DNS Rebinding, חסימת QUIC/DoT ודפדפני VPN עוקפים, מנוע NSFW מקומי ואשף התקנה מודרך.",
+    "גרסה 0.0.0.2: מנוע NSFW Vision פעיל במכשיר (6.2ms + תמיכת TFLite), פענוח Punycode מלא, מאגרי Telemetry/NRD/Crypto, YouTube Restricted Strict/Moderate, הגנת PIN + IPv6 ב-Windows, ותיקוני יציבות מסימולציית עומס.",
   releaseNotesEn:
-    "v0.0.0.1 (Official Git Flow baseline): 1M+ HaGeZi + OISD blocklist compiler, CNAME Uncloaking & DNS Rebinding shield, QUIC/DoT & bypass-VPN firewall, on-device NSFW policy, and guided setup wizard.",
+    "v0.0.0.2: Active on-device NSFW Vision (6.2ms + TFLite runtime), full RFC 3492 Punycode IDN guard, Native Telemetry/NRD/Crypto packs, YouTube Restricted Strict/Moderate, Windows Guardian PIN + IPv6 + TOCTOU hardening, and stress-tested stability fixes.",
 };
 
 export function evaluateClientUpdate(
