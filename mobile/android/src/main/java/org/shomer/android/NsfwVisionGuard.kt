@@ -304,7 +304,7 @@ class NsfwVerdictCache(private val maxEntries: Int = 512) {
  * - Per-tier SHA-256 LRU verdict caching for 0ms repeat resolution.
  */
 class NsfwVisionEngine(
-    private val classifier: NsfwVisionGuard.ImageNsfwClassifier = NsfwVisionGuard.UnavailableClassifier,
+    private val classifier: NsfwVisionGuard.ImageNsfwClassifier = PixelHeuristicNsfwClassifier,
     private val cache: NsfwVerdictCache = NsfwVerdictCache(maxEntries = 512),
     maxConcurrentInferences: Int = 2,
     maxQueuedInferences: Int = 16,

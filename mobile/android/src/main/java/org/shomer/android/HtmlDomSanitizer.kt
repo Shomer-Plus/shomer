@@ -34,6 +34,14 @@ object HtmlDomSanitizer {
         "<iframe\\b[^>]*src=['\"][^'\"]*(?:youtube\\.com|youtu\\.be|youtube-nocookie\\.com|vimeo\\.com|dailymotion\\.com|tiktok\\.com|twitch\\.tv)[^'\"]*['\"][^>]*>.*?</iframe>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
+    private val YOUTUBE_SHORTS_SHELF_OPEN_RE = Regex(
+        "<(?<tag>ytd-reel-shelf-renderer|ytm-reel-shelf-renderer)\\b[^>]*>",
+        RegexOption.IGNORE_CASE,
+    )
+    private val YOUTUBE_SHORTS_LINK_RE = Regex(
+        "<a\\b[^>]*href=['\"][^'\"]*/shorts/[^'\"]*['\"][^>]*>.*?</a>",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
     private val AD_SCRIPT_RE = Regex(
         "<script\\b[^>]*\\bsrc\\s*=\\s*['\"]?[^'\"\\s>]*(?:googlesyndication\\.com|googleadservices\\.com|doubleclick\\.net|googletagservices\\.com|adservice\\.google\\.|taboola\\.com|outbrain\\.com|mgid\\.com|criteo\\.com|criteo\\.net|bat\\.bing\\.com)[^'\"\\s>]*['\"]?[^>]*>.*?</script>",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
@@ -66,11 +74,11 @@ object HtmlDomSanitizer {
         RegexOption.IGNORE_CASE,
     )
     private val SERP_CARD_OPEN_RE = Regex(
-        "<(?<tag>div|li)\\b[^>]*?(?:\\bclass\\s*=\\s*['\"][^'\"]*\\b(?:mnr-c|b_algo)\\b[^'\"]*['\"]|\\bdata-hveid\\s*=)[^>]*>",
+        "<(?<tag>div|li)\\b[^>]*?(?:\\bclass\\s*=\\s*['\"][^'\"]*\\b(?:mnr-c|b_algo)\\b[^'\"]*['\"]|\\bdata-hveid\\s*=|\\bdata-ved\\s*=)[^>]*>",
         RegexOption.IGNORE_CASE,
     )
     private val SPONSORED_BADGE_RE = Regex(
-        ">\\s*(?:ממומן|מודעה|מודעות|Sponsored|Ad|Ads)\\s*</(?:span|div|b|strong|a|p)>",
+        ">\\s*(?:ממומן|מודעה|מודעות|תוצאה ממומנת|מוצרים ממומנים|Sponsored|Sponsored result|Sponsored products|Ad|Ads)\\s*[·•:\\-]?\\s*</(?:span|div|b|strong|a|p)>",
         RegexOption.IGNORE_CASE,
     )
     private val AD_CLICK_HINT_RE = Regex(
@@ -222,6 +230,8 @@ object HtmlDomSanitizer {
         if (config.blockVideos) {
             out = VIDEO_TAG_RE.replace(out, "")
             out = VIDEO_IFRAME_RE.replace(out, "")
+            out = stripBalancedElements(out, YOUTUBE_SHORTS_SHELF_OPEN_RE)
+            out = YOUTUBE_SHORTS_LINK_RE.replace(out, "")
             css.append("video,iframe[src*='youtube'],iframe[src*='vimeo'],iframe[src*='tiktok'],ytd-reel-shelf-renderer,ytm-reel-shelf-renderer,a[href*='/shorts/'],a[href*='tbm=vid'],a[href*='udm=7'],a[href*='udm=39']{display:none!important;}")
         }
 
@@ -295,7 +305,13 @@ object HtmlDomSanitizer {
             selectors.addAll(listOf("img", "picture", "a[href*='tbm=isch']", "a[href*='udm=2']"))
         }
         if (config.blockVideos) {
-            selectors.addAll(listOf("video", "iframe[src*='youtube']", "a[href*='tbm=vid']", "a[href*='udm=7']", "a[href*='udm=39']"))
+            selectors.addAll(
+                listOf(
+                    "video", "iframe[src*='youtube']",
+                    "ytd-reel-shelf-renderer", "ytm-reel-shelf-renderer", "a[href*='/shorts/']",
+                    "a[href*='tbm=vid']", "a[href*='udm=7']", "a[href*='udm=39']",
+                ),
+            )
         }
         if (config.blockNews) {
             selectors.add("a[href*='tbm=nws']")

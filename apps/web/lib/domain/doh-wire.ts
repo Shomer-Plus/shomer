@@ -12,14 +12,27 @@ export const DNS_QTYPE_AAAA = 28;
 export const DNS_QTYPE_SVCB = 64;
 export const DNS_QTYPE_HTTPS = 65;
 
+export type YouTubeRestrictedMode = "off" | "moderate" | "strict";
+
 const GOOGLE_SAFESEARCH_IPV4 = new Uint8Array([216, 239, 38, 120]);
 const GOOGLE_SAFESEARCH_IPV6 = new Uint8Array([
   0x20, 0x01, 0x48, 0x60, 0x48, 0x02, 0x00, 0x32,
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x78,
 ]);
+// restrict.youtube.com (strict) & restrictmoderate.youtube.com (moderate)
+const YOUTUBE_STRICT_IPV4 = new Uint8Array([216, 239, 38, 120]);
+const YOUTUBE_STRICT_IPV6 = new Uint8Array([
+  0x20, 0x01, 0x48, 0x60, 0x48, 0x02, 0x00, 0x32,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x78,
+]);
+const YOUTUBE_MODERATE_IPV4 = new Uint8Array([216, 239, 38, 119]);
+const YOUTUBE_MODERATE_IPV6 = new Uint8Array([
+  0x20, 0x01, 0x48, 0x60, 0x48, 0x02, 0x00, 0x32,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x77,
+]);
 const BING_SAFESEARCH_IPV4 = new Uint8Array([204, 79, 197, 220]);
 
-const GOOGLE_AND_YOUTUBE_SAFESEARCH_HOSTS = new Set([
+const GOOGLE_SAFESEARCH_HOSTS = new Set([
   "google.com",
   "www.google.com",
   "m.google.com",
@@ -29,6 +42,9 @@ const GOOGLE_AND_YOUTUBE_SAFESEARCH_HOSTS = new Set([
   "m.google.co.il",
   "google.co.uk",
   "www.google.co.uk",
+]);
+
+const YOUTUBE_RESTRICTED_HOSTS = new Set([
   "youtube.com",
   "www.youtube.com",
   "m.youtube.com",
@@ -155,16 +171,50 @@ function buildSyntheticIpWire(
   return out;
 }
 
+export interface SafeSearchWireOptions {
+  youtubeRestrictedMode?: YouTubeRestrictedMode;
+}
+
 export function buildSafeSearchWireOrNull(
   query: Uint8Array,
   parsed: ParsedDnsWireQuery,
-  enforceSafeSearch: boolean
+  enforceSafeSearch: boolean,
+  options?: SafeSearchWireOptions
 ): Uint8Array | null {
-  if (!enforceSafeSearch) return null;
   const host = parsed.qname.toLowerCase();
-  const isGoogleOrYt = GOOGLE_AND_YOUTUBE_SAFESEARCH_HOSTS.has(host);
+
+  // Separate YouTube Restricted Mode (defaults to "strict" when enforceSafeSearch is true)
+  if (YOUTUBE_RESTRICTED_HOSTS.has(host)) {
+    const ytMode: YouTubeRestrictedMode =
+      options?.youtubeRestrictedMode ?? (enforceSafeSearch ? "strict" : "off");
+    if (ytMode === "off") return null;
+
+    if (parsed.qtype === DNS_QTYPE_HTTPS || parsed.qtype === DNS_QTYPE_SVCB) {
+      return buildNoDataWire(query, parsed.questionEndOffset);
+    }
+    if (parsed.qtype === DNS_QTYPE_A) {
+      return buildSyntheticIpWire(
+        query,
+        parsed.questionEndOffset,
+        DNS_QTYPE_A,
+        ytMode === "moderate" ? YOUTUBE_MODERATE_IPV4 : YOUTUBE_STRICT_IPV4
+      );
+    }
+    if (parsed.qtype === DNS_QTYPE_AAAA) {
+      return buildSyntheticIpWire(
+        query,
+        parsed.questionEndOffset,
+        DNS_QTYPE_AAAA,
+        ytMode === "moderate" ? YOUTUBE_MODERATE_IPV6 : YOUTUBE_STRICT_IPV6
+      );
+    }
+    return null;
+  }
+
+  if (!enforceSafeSearch) return null;
+  const isGoogle = GOOGLE_SAFESEARCH_HOSTS.has(host);
   const isBing = BING_SAFESEARCH_HOSTS.has(host);
-  if (!isGoogleOrYt && !isBing) return null;
+  if (!isGoogle && !isBing) return null;
 
   if (parsed.qtype === DNS_QTYPE_HTTPS || parsed.qtype === DNS_QTYPE_SVCB) {
     return buildNoDataWire(query, parsed.questionEndOffset);
@@ -178,7 +228,7 @@ export function buildSafeSearchWireOrNull(
     );
   }
   if (parsed.qtype === DNS_QTYPE_AAAA) {
-    return isGoogleOrYt
+    return isGoogle
       ? buildSyntheticIpWire(
           query,
           parsed.questionEndOffset,

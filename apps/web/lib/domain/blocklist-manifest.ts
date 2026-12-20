@@ -168,6 +168,8 @@ const VALID_CATEGORIES = new Set<BlocklistCategoryId>([
   "malware_tif",
   "bypass_doh_vpn",
   "ads_oisd",
+  "native_telemetry",
+  "nrd_crypto",
 ]);
 
 export function parseBlocklistManifest(raw: unknown): BlocklistManifest | null {

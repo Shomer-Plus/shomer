@@ -167,6 +167,19 @@ object AppGuardMatcher {
             id.contains("url_field")
     }
 
+    private fun hasQueryParam(url: String, key: String, value: String): Boolean {
+        val needle = "$key=$value"
+        var idx = url.indexOf(needle)
+        while (idx >= 0) {
+            val prevOk = idx == 0 || url[idx - 1] == '?' || url[idx - 1] == '&' || url[idx - 1] == '#'
+            val afterIdx = idx + needle.length
+            val nextOk = afterIdx == url.length || url[afterIdx] == '&' || url[afterIdx] == '#' || url[afterIdx] == ' '
+            if (prevOk && nextOk) return true
+            idx = url.indexOf(needle, idx + 1)
+        }
+        return false
+    }
+
     /**
      * Detects Google Search URLs targeting blocked tabs (Images, Videos, News, AI Mode, Shopping)
      * inside browser address bars.
@@ -182,19 +195,19 @@ object AppGuardMatcher {
         val url = rawUrl?.trim()?.lowercase() ?: return false
         if (!url.contains("google.")) return false
 
-        if (blockImages && (url.contains("tbm=isch") || url.contains("udm=2") || url.contains("images.google."))) {
+        if (blockImages && (hasQueryParam(url, "tbm", "isch") || hasQueryParam(url, "udm", "2") || url.contains("images.google."))) {
             return true
         }
-        if (blockVideos && (url.contains("tbm=vid") || url.contains("udm=7") || url.contains("udm=39"))) {
+        if (blockVideos && (hasQueryParam(url, "tbm", "vid") || hasQueryParam(url, "udm", "7") || hasQueryParam(url, "udm", "39"))) {
             return true
         }
-        if (blockNews && (url.contains("tbm=nws") || url.contains("news.google."))) {
+        if (blockNews && (hasQueryParam(url, "tbm", "nws") || url.contains("news.google."))) {
             return true
         }
-        if (blockAiMode && (url.contains("udm=50") || url.contains("gemini.google."))) {
+        if (blockAiMode && (hasQueryParam(url, "udm", "50") || url.contains("gemini.google."))) {
             return true
         }
-        if (blockShopping && (url.contains("tbm=shop") || url.contains("udm=28") || url.contains("udm=3") || url.contains("shopping.google.") || url.contains("/shopping/product/"))) {
+        if (blockShopping && (hasQueryParam(url, "tbm", "shop") || hasQueryParam(url, "udm", "28") || hasQueryParam(url, "udm", "3") || url.contains("shopping.google.") || url.contains("/shopping/product/"))) {
             return true
         }
         return false

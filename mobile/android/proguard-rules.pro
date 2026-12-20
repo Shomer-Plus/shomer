@@ -10,3 +10,6 @@
 -keep class org.shomer.android.ShomerVpnService { *; }
 -keep class org.shomer.android.ShomerAdminReceiver { *; }
 -keep class org.shomer.android.ChannelGuardService { *; }
+
+# Keep TensorFlow Lite runtime JNI bindings (ADR-0032 Phase 3, Issue #169)
+-keep class org.tensorflow.lite.** { *; }

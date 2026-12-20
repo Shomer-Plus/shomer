@@ -79,9 +79,32 @@ describe("parseBlocklistManifest", () => {
           sourceName: "HaGeZi NSFW",
           sourceUrl: "https://github.com/hagezi/dns-blocklists",
         },
+        {
+          category: "native_telemetry",
+          fileName: "native_telemetry.txt.gz",
+          domainCount: 1850,
+          gzipBytes: 18400,
+          sha256: sha,
+          sourceName: "HaGeZi Native OS Trackers",
+          sourceUrl: "https://github.com/hagezi/dns-blocklists#native",
+        },
+        {
+          category: "nrd_crypto",
+          fileName: "nrd_crypto.txt.gz",
+          domainCount: 64000,
+          gzipBytes: 420000,
+          sha256: sha,
+          sourceName: "HaGeZi Threat Intelligence & Cryptojacking / NRD Protection",
+          sourceUrl: "https://github.com/hagezi/dns-blocklists#tif",
+        },
       ],
     });
     expect(valid?.packs[0]?.sha256).toBe(sha);
+    expect(valid?.packs.map((p) => p.category)).toEqual([
+      "nsfw",
+      "native_telemetry",
+      "nrd_crypto",
+    ]);
 
     const invalid = parseBlocklistManifest({
       schemaVersion: 1,

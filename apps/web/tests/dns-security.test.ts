@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  decodeIdnDomain,
+  decodePunycodeLabel,
   evaluateDnsSecurityResponse,
   extractDnsResponseRecords,
   isPrivateOrReservedIpv4,
@@ -137,8 +139,47 @@ describe("DNS Security: CNAME Uncloaking & DNS Rebinding (ADR-0032 Phase 2)", ()
     expect(isPrivateOrReservedIpv6("2606:4700:4700::1113")).toBe(false);
   });
 
-  it("flags deceptive punycode IDN homographs while keeping normal domains clear", () => {
+  it("decodes RFC 3492 punycode labels accurately and rejects malformed ACE labels", () => {
+    // Classic Cyrillic Apple homograph (аррӏе)
+    expect(decodePunycodeLabel("xn--80ak6aa92e")).toBe("\u0430\u0440\u0440\u04cf\u0435");
+    expect(decodeIdnDomain("xn--80ak6aa92e.com")).toBe("\u0430\u0440\u0440\u04cf\u0435.com");
+
+    // Legitimate Hebrew (ישראל), Arabic (امارات), and CJK (中国 / 日本)
+    expect(decodePunycodeLabel("xn--4dbrk0ce")).toBe("ישראל");
+    expect(decodeIdnDomain("xn--4dbrk0ce.co.il")).toBe("ישראל.co.il");
+    expect(decodePunycodeLabel("xn--mgbaam7a8h")).toBe("امارات");
+    expect(decodePunycodeLabel("xn--fiqs8s")).toBe("中国");
+    expect(decodePunycodeLabel("xn--wgv71a")).toBe("日本");
+
+    // Plain ASCII passthrough & malformed ACE rejection
+    expect(decodePunycodeLabel("dirshu")).toBe("dirshu");
+    expect(decodePunycodeLabel("xn--")).toBeNull();
+    expect(decodePunycodeLabel("xn--!!!")).toBeNull();
+    expect(decodeIdnDomain("xn--!!!.com")).toBeNull();
+  });
+
+  it("blocks Cyrillic/Greek IDN homograph spoofing while allowing legitimate Hebrew, Arabic, and CJK IDNs", () => {
+    // Pure Cyrillic confusable spoof: xn--80ak6aa92e.com -> аррӏе.com
+    expect(isSuspiciousIdnHomograph("xn--80ak6aa92e.com")).toBe(true);
+    // Mixed Latin + Cyrillic: pаypal.com (xn--pypal-4ve.com)
+    expect(isSuspiciousIdnHomograph("xn--pypal-4ve.com")).toBe(true);
+    // Mixed Latin + Greek confusable
+    expect(isSuspiciousIdnHomograph("g\u03bf\u03bfgle.com")).toBe(true);
+    // Pure Greek all-confusable label
+    expect(isSuspiciousIdnHomograph("\u03b1\u03c1\u03c1\u03b9\u03b5.com")).toBe(true);
+    // Punycode paired with high-value ASCII brand keyword
     expect(isSuspiciousIdnHomograph("xn--pple-43d.google-login.com")).toBe(true);
+    // Malformed punycode label
+    expect(isSuspiciousIdnHomograph("xn--!!!.com")).toBe(true);
+
+    // Legitimate single-script Hebrew, Arabic, and CJK IDNs MUST be allowed
+    expect(isSuspiciousIdnHomograph("xn--4dbrk0ce.co.il")).toBe(false); // ישראל.co.il
+    expect(isSuspiciousIdnHomograph("ישראל.co.il")).toBe(false);
+    expect(isSuspiciousIdnHomograph("xn--mgbaam7a8h.com")).toBe(false); // امارات.com
+    expect(isSuspiciousIdnHomograph("xn--fiqs8s.com")).toBe(false); // 中国.com
+    expect(isSuspiciousIdnHomograph("xn--wgv71a.jp")).toBe(false); // 日本.jp
+
+    // Normal ASCII domains
     expect(isSuspiciousIdnHomograph("dirshu.co.il")).toBe(false);
     expect(isSuspiciousIdnHomograph("google.co.il")).toBe(false);
   });
