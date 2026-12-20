@@ -242,6 +242,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
+            applyPairedStartup()
+            renderScreen()
+        } else if (prefs.isPaired && !ShomerVpnService.isVpnActive) {
+            startSafeProtectionService()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
