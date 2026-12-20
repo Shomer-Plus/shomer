@@ -81,6 +81,7 @@ export const KOSHER_ALLOWLIST_GROUPS: readonly KosherAllowlistGroup[] = [
       "maccabi4u.co.il",
       "meuhedet.co.il",
       "leumit.co.il",
+      "mda.org.il",
       "gov.il",
       "my.gov.il",
       "btl.gov.il",
@@ -119,6 +120,14 @@ export const KOSHER_ALLOWLIST_GROUPS: readonly KosherAllowlistGroup[] = [
       "github.com",
       "objects.githubusercontent.com",
       "release-assets.githubusercontent.com",
+    ],
+  },
+  {
+    id: "torah_study",
+    labelHe: "תורה ולימוד",
+    labelEn: "Torah & Study",
+    domains: [
+      "dirshu.co.il",
     ],
   },
 ] as const;

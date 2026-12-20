@@ -51,16 +51,84 @@ export function isPrivateOrReservedIpv4(ip: string): boolean {
 }
 
 /**
+ * Expands a valid IPv6 string (including `::` compression and IPv4-mapped `::ffff:a.b.c.d`)
+ * into 8 numeric 16-bit hextets, or returns `null` if malformed.
+ */
+function parseIpv6Hextets(ip: string): number[] | null {
+  let norm = ip.trim().toLowerCase();
+  // Strip optional zone index (e.g. fe80::1%eth0)
+  const zoneIdx = norm.indexOf("%");
+  if (zoneIdx !== -1) norm = norm.slice(0, zoneIdx);
+  if (!norm) return null;
+
+  // Handle dotted-quad IPv4 suffix (e.g. ::ffff:127.0.0.1)
+  const lastColon = norm.lastIndexOf(":");
+  if (lastColon !== -1 && norm.slice(lastColon + 1).includes(".")) {
+    const v4Part = norm.slice(lastColon + 1);
+    const octets = v4Part.split(".").map((n) => Number(n));
+    if (
+      octets.length !== 4 ||
+      octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+    ) {
+      return null;
+    }
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    norm = `${norm.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const parts = norm.split("::");
+  if (parts.length > 2) return null;
+
+  const left = parts[0] ? parts[0].split(":") : [];
+  const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+
+  if (parts.length === 1 && left.length !== 8) return null;
+  if (parts.length === 2 && left.length + right.length >= 8) return null;
+
+  const missing = parts.length === 2 ? 8 - (left.length + right.length) : 0;
+  const full = [...left, ...Array<string>(missing).fill("0"), ...right];
+  if (full.length !== 8) return null;
+
+  const hextets: number[] = [];
+  for (const h of full) {
+    if (!/^[0-9a-f]{1,4}$/.test(h)) return null;
+    hextets.push(parseInt(h, 16));
+  }
+  return hextets;
+}
+
+/**
  * Checks whether an IPv6 address is loopback (::1), unspecified (::),
- * unique-local (fc00::/7), or link-local (fe80::/10).
+ * unique-local (fc00::/7), link-local (fe80::/10), or an IPv4-mapped
+ * private/reserved address (::ffff:0:0/96).
  */
 export function isPrivateOrReservedIpv6(ip: string): boolean {
-  const norm = ip.trim().toLowerCase();
-  if (norm === "::" || norm === "::1" || norm === "0:0:0:0:0:0:0:0" || norm === "0:0:0:0:0:0:0:1") {
+  const hextets = parseIpv6Hextets(ip);
+  if (!hextets) return false;
+
+  const allZeroPrefix =
+    hextets[0] === 0 &&
+    hextets[1] === 0 &&
+    hextets[2] === 0 &&
+    hextets[3] === 0 &&
+    hextets[4] === 0;
+
+  // :: (unspecified) or ::1 (loopback)
+  if (allZeroPrefix && hextets[5] === 0 && hextets[6] === 0 && (hextets[7] === 0 || hextets[7] === 1)) {
     return true;
   }
-  const firstHextet = parseInt(norm.split(":")[0] || "0", 16);
-  if (Number.isNaN(firstHextet)) return false;
+
+  // IPv4-mapped IPv6 (::ffff:a.b.c.d / 0:0:0:0:0:ffff:xxxx:yyyy)
+  if (allZeroPrefix && hextets[5] === 0xffff) {
+    const a = (hextets[6] >>> 8) & 0xff;
+    const b = hextets[6] & 0xff;
+    const c = (hextets[7] >>> 8) & 0xff;
+    const d = hextets[7] & 0xff;
+    return isPrivateOrReservedIpv4(`${a}.${b}.${c}.${d}`);
+  }
+
+  const firstHextet = hextets[0];
   // fc00::/7 (Unique Local)
   if ((firstHextet & 0xfe00) === 0xfc00) return true;
   // fe80::/10 (Link-Local)
