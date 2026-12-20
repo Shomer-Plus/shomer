@@ -51,6 +51,30 @@ const FEEDS = [
     sourceUrl: "https://small.oisd.nl/domainswild2",
     mustBlock: ["pagead2.googlesyndication.com"],
   },
+  {
+    category: "native_telemetry",
+    fileName: "native_telemetry.txt.gz",
+    sourceName: "HaGeZi Native OS Trackers (Windows/Office, Apple, Samsung, Xiaomi)",
+    sourceUrl: "https://github.com/hagezi/dns-blocklists#native",
+    sourceUrls: [
+      "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.winoffice-onlydomains.txt",
+      "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.apple-onlydomains.txt",
+      "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.samsung-onlydomains.txt",
+      "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.xiaomi-onlydomains.txt",
+    ],
+    mustBlock: ["vortex.data.microsoft.com"],
+  },
+  {
+    category: "nrd_crypto",
+    fileName: "nrd_crypto.txt.gz",
+    sourceName: "HaGeZi Threat Intelligence & Cryptojacking / NRD Protection",
+    sourceUrl: "https://github.com/hagezi/dns-blocklists#tif",
+    sourceUrls: [
+      "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
+      "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt",
+    ],
+    mustBlock: [],
+  },
 ];
 
 const MUST_ALLOW = [
@@ -94,17 +118,21 @@ async function main() {
 
   for (const feed of FEEDS) {
     console.log(`Fetching ${feed.sourceName}...`);
-    const res = await fetch(feed.sourceUrl, {
-      headers: { "User-Agent": "ShomerPlus-BlocklistCompiler/1.0 (+https://github.com/Shomer-Plus/shomer)" },
-    });
-    if (!res.ok) {
-      throw new Error(`Failed to fetch ${feed.sourceName}: HTTP ${res.status}`);
-    }
-    const text = await res.text();
+    const urls = Array.isArray(feed.sourceUrls) ? feed.sourceUrls : [feed.sourceUrl];
     const set = new Set();
-    for (const raw of text.split(/\r?\n/)) {
-      const d = normalizeLine(raw);
-      if (d) set.add(d);
+
+    for (const url of urls) {
+      const res = await fetch(url, {
+        headers: { "User-Agent": "ShomerPlus-BlocklistCompiler/1.0 (+https://github.com/Shomer-Plus/shomer)" },
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch ${feed.sourceName} (${url}): HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      for (const raw of text.split(/\r?\n/)) {
+        const d = normalizeLine(raw);
+        if (d) set.add(d);
+      }
     }
 
     // Safety guard: never allow any essential domain into a blocklist pack

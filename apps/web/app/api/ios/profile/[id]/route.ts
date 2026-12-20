@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signMobileConfigIfConfigured } from "@/lib/server/apple-profile-signer";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService } from "@/lib/server/household-service";
 import { enforceRateLimit, errorToResponse } from "@/lib/server/http-utils";
@@ -71,12 +72,15 @@ export async function GET(
       supervisedMode: device.policy.lockMode !== "unlocked",
     });
 
-    return new NextResponse(xml, {
+    const { payload, signed } = signMobileConfigIfConfigured(xml);
+
+    return new NextResponse(new Uint8Array(payload), {
       status: 200,
       headers: {
         "Content-Type": "application/x-apple-aspen-config",
         "Content-Disposition": `attachment; filename="shomer-${device.id}.mobileconfig"`,
         "Cache-Control": "no-store",
+        "X-Shomer-Profile-Signed": signed ? "true" : "false",
       },
     });
   } catch (err) {
