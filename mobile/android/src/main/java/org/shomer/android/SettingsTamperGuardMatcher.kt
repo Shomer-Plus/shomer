@@ -80,6 +80,25 @@ object SettingsTamperGuardMatcher {
         "שכח vpn",
     )
 
+    private val PRIVATE_DNS_BYPASS_MARKERS: List<String> = listOf(
+        "private dns",
+        "dns פרטי",
+        "private dns provider hostname",
+        "שם מארח של ספק dns פרטי",
+    )
+
+    private val PRIVATE_DNS_EDIT_MARKERS: List<String> = listOf(
+        "dns.google",
+        "one.one.one.one",
+        "cloudflare-dns.com",
+        "dns.quad9.net",
+        "dns.adguard.com",
+        "dns.nextdns.io",
+        "off",
+        "כבוי",
+        "save",
+        "שמור",
+    )
     fun isMonitoredSystemPackage(packageName: String?): Boolean {
         val pkg = packageName?.trim()?.lowercase() ?: return false
         return pkg in MONITORED_SYSTEM_PACKAGES
@@ -87,7 +106,7 @@ object SettingsTamperGuardMatcher {
 
     /**
      * Evaluates whether the current Settings / PackageInstaller / VPN dialog screen
-     * represents an unauthorized attempt to tamper with Shomer+ while locked.
+     * represents an unauthorized attempt to tamper with Shomer+ (or bypass DNS via Private DNS) while locked.
      */
     fun shouldBlockSettingsTamper(
         packageName: String?,
@@ -100,6 +119,8 @@ object SettingsTamperGuardMatcher {
 
         var mentionsShomer = false
         var hasTamperAction = false
+        var mentionsPrivateDns = false
+        var hasPrivateDnsEdit = false
 
         for (raw in visibleTexts) {
             val normalized = raw.trim().lowercase()
@@ -111,7 +132,13 @@ object SettingsTamperGuardMatcher {
             if (!hasTamperAction && TAMPER_ACTION_MARKERS.any { normalized.contains(it) }) {
                 hasTamperAction = true
             }
-            if (mentionsShomer && hasTamperAction) {
+            if (!mentionsPrivateDns && PRIVATE_DNS_BYPASS_MARKERS.any { normalized.contains(it) }) {
+                mentionsPrivateDns = true
+            }
+            if (!hasPrivateDnsEdit && PRIVATE_DNS_EDIT_MARKERS.any { normalized.contains(it) }) {
+                hasPrivateDnsEdit = true
+            }
+            if ((mentionsShomer && hasTamperAction) || (mentionsPrivateDns && hasPrivateDnsEdit)) {
                 return true
             }
         }

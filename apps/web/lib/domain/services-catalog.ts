@@ -30,7 +30,8 @@ export type ServiceId =
   | "shein"
   | "news_portals"
   | "chrome_browser"
-  | "play_store";
+  | "play_store"
+  | "gambling_betting";
 
 export type CategoryId =
   | "adult"
@@ -461,6 +462,128 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
       "com.apkpure.aegon", // APKPure
     ],
   },
+  {
+    id: "gambling_betting",
+    category: "gambling",
+    nameHe: "הימורים והתערבויות (Winner / Bet365 / Poker)",
+    nameEn: "Gambling & Betting (Winner / Bet365 / Poker)",
+    domains: [
+      // Israeli sports betting & lottery/toto
+      "winner.co.il",
+      "toto.org.il",
+      "winnerline.co.il",
+      "7xl.com",
+      "ggpoker.co.il",
+      // Global Tier-1 sportsbooks, poker & casinos
+      "bet365.com",
+      "bet365.es",
+      "bet365.it",
+      "bet365.gr",
+      "888casino.com",
+      "888sport.com",
+      "888poker.com",
+      "pokerstars.com",
+      "pokerstars.net",
+      "pokerstars.uk",
+      "ggpoker.com",
+      "draftkings.com",
+      "fanduel.com",
+      "betmgm.com",
+      "caesars.com",
+      "espnbet.com",
+      "williamhill.com",
+      "ladbrokes.com",
+      "paddypower.com",
+      "betfair.com",
+      "betway.com",
+      "unibet.com",
+      "bwin.com",
+      "betvictor.com",
+      "coral.co.uk",
+      "skybet.com",
+      "betfred.com",
+      "pinnacle.com",
+      "1xbet.com",
+      "22bet.com",
+      "melbet.com",
+      "parimatch.com",
+      "betano.com",
+      "sportingbet.com",
+      "marathonbet.com",
+      "bovada.lv",
+      "betonline.ag",
+      "mybookie.ag",
+      "partypoker.com",
+      "wsop.com",
+      "leovegas.com",
+      "casumo.com",
+      "mrgreen.com",
+      "betsson.com",
+      "betsafe.com",
+      "nordicbet.com",
+      "dafabet.com",
+      // Crypto casinos, prediction markets & skin gambling
+      "stake.com",
+      "stake.us",
+      "roobet.com",
+      "bc.game",
+      "rollbit.com",
+      "duelbits.com",
+      "shuffle.com",
+      "gamdom.com",
+      "cloudbet.com",
+      "bitcasino.io",
+      "sportsbet.io",
+      "polymarket.com",
+      "kalshi.com",
+      "csgoroll.com",
+      "csgoempire.com",
+    ],
+    androidPackages: [
+      "il.co.winner",
+      "il.co.winner.app",
+      "com.winner.app",
+      "il.co.toto",
+      "il.co.toto.winner",
+      "com.bet365Wrapper.Bet365_Application",
+      "com.bet365.sports",
+      "com.bet365.games",
+      "com.bet365.casino",
+      "com.pyrsoftware.pokerstars.net",
+      "com.pyrsoftware.pokerstars.com",
+      "com.pyrsoftware.pokerstars.uk",
+      "com.ggpoker.android",
+      "com.nsus.ggpoker",
+      "com.eight88.poker",
+      "com.eight88.sport",
+      "com.eight88.casino",
+      "com.draftkings.sportsbook",
+      "com.draftkings.dknativermg",
+      "com.draftkings.casino",
+      "com.fanduel.android.self",
+      "com.fanduel.sportsbook",
+      "com.fanduel.casino",
+      "com.betmgm.sportsbook",
+      "com.betmgm.casino",
+      "com.williamhill.sports",
+      "com.williamhill.vegas",
+      "com.betway.sports",
+      "com.betway.casino",
+      "com.ladbrokes.sports",
+      "com.paddypower.sports",
+      "com.betfair.exchange",
+      "com.betfair.sportsbook",
+      "com.unibet.sports",
+      "com.bwin.sports",
+      "org.xbet.client1",
+      "com.onexbet.client",
+      "com.stake.app",
+      "com.polymarket.app",
+      "com.kalshi.mobile",
+      "com.partypoker.android",
+      "com.wsop.android",
+    ],
+  },
 ] as const;
 
 export const SERVICES_BY_ID: Readonly<Record<ServiceId, ServiceDefinition>> =
@@ -544,17 +667,7 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     "krunker.io",
   ],
   gambling: [
-    "bet365.com",
-    "888casino.com",
-    "888sport.com",
-    "pokerstars.com",
-    "draftkings.com",
-    "fanduel.com",
-    "williamhill.com",
-    "betway.com",
-    "unibet.com",
-    "stake.com",
-    "winner.co.il",
+    ...SERVICES_BY_ID.gambling_betting.domains,
   ],
   adult: [
     "pornhub.com",
@@ -827,8 +940,9 @@ export function levelBaselineCategories(rawLevel?: string): CategoryId[] {
 
 /** Categories whose apps are additionally locked at the Android app-launch level for a given level. */
 function levelAppGuardCategories(level: string): ReadonlySet<CategoryId> {
-  if (level === "kosher") return new Set<CategoryId>(["social", "video", "ai_chat", "news_gossip"]);
-  if (level === "strict") return new Set<CategoryId>(["social", "video", "ai_chat"]);
+  if (level === "kosher") return new Set<CategoryId>(["social", "video", "ai_chat", "news_gossip", "gambling"]);
+  if (level === "strict") return new Set<CategoryId>(["social", "video", "ai_chat", "gambling"]);
+  if (level === "family") return new Set<CategoryId>(["gambling"]);
   return new Set<CategoryId>();
 }
 
@@ -882,9 +996,12 @@ export function resolveBlockedAndroidPackages(policy: AppGuardPolicyInput): stri
 
   // Strict & Kosher automatically block social, video, and AI apps at the app level,
   // plus certificate-pinned Google App so searches run inside pre-render-filtered Chrome (ADR-0028).
+  // Family, Strict & Kosher ALL lock gambling/betting apps at the app-launch level (Gamban parity).
   if (level === "kosher" || level === "strict") {
     packages.add("com.google.android.googlequicksearchbox");
-    const guardCats = levelAppGuardCategories(level);
+  }
+  const guardCats = levelAppGuardCategories(level);
+  if (guardCats.size > 0) {
     for (const svc of SERVICES_CATALOG) {
       if (guardCats.has(svc.category)) {
         if (svc.id === "youtube" && policy.allowKosherTube) continue;

@@ -10,7 +10,9 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
   const devices = await getHouseholdService().listDevices(session.familyId);
-  return NextResponse.json({ devices });
+  const res = NextResponse.json({ devices });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }
 
 export async function POST(req: Request) {
