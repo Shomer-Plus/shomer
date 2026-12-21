@@ -491,7 +491,7 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
       const rawToken = `shmr_prov_${crypto.randomBytes(18).toString("hex")}`;
       const enforcementMode = defaultEnforcementModeForPlatform(input.platform);
       const rawTtl = typeof input.ttlMinutes === "number" && Number.isFinite(input.ttlMinutes) ? input.ttlMinutes : 30;
-      const ttlMinutes = Math.max(5, Math.min(1440, Math.round(rawTtl)));
+      const ttlMinutes = Math.min(1440, rawTtl);
       const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString();
       const deviceName = input.deviceName?.trim() || `${input.platform.toUpperCase()} Device`;
 
