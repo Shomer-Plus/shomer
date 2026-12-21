@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -16,12 +15,11 @@ import android.widget.TextView
 import org.shomer.android.AppGuardMatcher
 
 /**
- * Unified Flagship Dark-Titanium / Light-Studio Block Screen for BOTH:
- * 1. `ChannelGuardService` (`TYPE_ACCESSIBILITY_OVERLAY` full-screen interactive curtain on POCO/HyperOS)
- * 2. `BlockedAppActivity` (fallback full-screen Activity)
+ * Swiss Monochrome Enterprise Block Screen — strictly bound to Shomer+'s system theme tokens
+ * (`MainActivity.Palette`: `#070A0D` / `#0E1318` / `#1E2936` dark, `#F8FAFC` / `#FFFFFF` / `#E2E8F0` light,
+ * single surgical `#10B981` / `#059669` active status dot, zero neon circles or stacked badges).
  *
- * Matches Shomer+'s MainActivity & Web Control Plane design tokens (`#070A0D` obsidian, `#0E1318` card,
- * `#1E2936` border, `#10B981` emerald accent, `24dp` card radius, `16dp` button radius, crisp RTL/LTR).
+ * Shared by both `ChannelGuardService` (`TYPE_ACCESSIBILITY_OVERLAY`) and `BlockedAppActivity`.
  */
 object ShomerBlockScreenView {
 
@@ -37,43 +35,46 @@ object ShomerBlockScreenView {
         val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
 
+        // Exact Shomer+ System Theme tokens (1-to-1 parity with MainActivity.Palette)
         val bg = if (isDark) Color.parseColor("#070A0D") else Color.parseColor("#F8FAFC")
-        val cardBg = if (isDark) Color.parseColor("#0E1318") else Color.parseColor("#FFFFFF")
-        val cardBorder = if (isDark) Color.parseColor("#1E2936") else Color.parseColor("#E2E8F0")
+        val surface = if (isDark) Color.parseColor("#0E1318") else Color.parseColor("#FFFFFF")
+        val border = if (isDark) Color.parseColor("#1E2936") else Color.parseColor("#E2E8F0")
+        val divider = if (isDark) Color.parseColor("#18212C") else Color.parseColor("#E2E8F0")
         val textPrimary = if (isDark) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A")
         val textMuted = if (isDark) Color.parseColor("#94A3B8") else Color.parseColor("#475569")
+        val textDim = if (isDark) Color.parseColor("#64748B") else Color.parseColor("#64748B")
         val brand = if (isDark) Color.parseColor("#10B981") else Color.parseColor("#059669")
-        val brandSoft = if (isDark) Color.parseColor("#0A2920") else Color.parseColor("#ECFDF5")
         val primaryBtnBg = if (isDark) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A")
         val primaryBtnText = if (isDark) Color.parseColor("#070A0D") else Color.parseColor("#FFFFFF")
-        val secondaryBtnBg = if (isDark) Color.parseColor("#141B23") else Color.parseColor("#F1F5F9")
+        val secondaryBtnBg = if (isDark) Color.parseColor("#141B23") else Color.parseColor("#FFFFFF")
         val secondaryBtnBorder = if (isDark) Color.parseColor("#2B3A4B") else Color.parseColor("#CBD5E1")
         val secondaryBtnText = if (isDark) Color.parseColor("#E2E8F0") else Color.parseColor("#0F172A")
 
         val density = context.resources.displayMetrics.density
         val dp = { v: Int -> (v * density).toInt() }
+        val startGravity = if (isHe) Gravity.RIGHT else Gravity.LEFT
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
             layoutDirection = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             setBackgroundColor(bg)
-            setPadding(dp(22), dp(36), dp(22), dp(36))
+            setPadding(dp(26), dp(42), dp(26), dp(34))
         }
 
-        // Compact 260ms browser-back shield mode (minimal centered emblem)
+        // Compact 260ms browser-back shield mode
         if (!interactive) {
+            root.gravity = Gravity.CENTER
             root.addView(
-                ShieldEmblemView(context, brand, brandSoft).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
+                LockIconBoxView(context, surface, border, textPrimary).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                         bottomMargin = dp(16)
                     }
                 },
             )
             root.addView(
                 TextView(context).apply {
-                    text = if (isHe) "שומר+ · תוכן נחסם" else "Shomer+ · Content Blocked"
-                    textSize = 18f
+                    text = if (isHe) "\u200ESHOMER+\u200E · הגישה נחסמה" else "SHOMER+ · Access Blocked"
+                    textSize = 16.5f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(textPrimary)
                     gravity = Gravity.CENTER
@@ -89,103 +90,101 @@ object ShomerBlockScreenView {
         }
         val levelLabel = AppGuardMatcher.friendlyPolicyLevelName(policyLevel, isHe)
 
-        // Top subtle brand pill
-        root.addView(
-            TextView(context).apply {
-                text = if (isHe) "●  SHOMER+ · הגנה פעילה" else "●  SHOMER+ · PROTECTION ACTIVE"
-                textSize = 11.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(brand)
-                letterSpacing = 0.06f
-                gravity = Gravity.CENTER
-                setPadding(dp(14), dp(6), dp(14), dp(6))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(999).toFloat()
-                    setColor(brandSoft)
-                    setStroke(dp(1), brand)
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(20) }
-            },
-        )
-
-        // Elevated Dark-Titanium Card
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(30), dp(24), dp(26))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(cardBg)
-                setStroke(dp(1), cardBorder)
-            }
+        // 1. Top architectural bar: SHOMER+ wordmark + subtle status dot
+        val topBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(16))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
+        topBar.addView(
+            TextView(context).apply {
+                text = "\u200ESHOMER+\u200E"
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                letterSpacing = 0.14f
+                setTextColor(textPrimary)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            },
+        )
+        val statusRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        statusRow.addView(
+            View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(brand)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(6), dp(6)).apply {
+                    marginEnd = dp(7)
+                }
+            },
+        )
+        statusRow.addView(
+            TextView(context).apply {
+                text = if (isHe) "מדיניות אבטחה פעילה" else "Security Policy Active"
+                textSize = 12f
+                setTextColor(textDim)
+            },
+        )
+        topBar.addView(statusRow)
+        root.addView(topBar)
 
-        // Vector Shield-Lock Emblem
-        card.addView(
-            ShieldEmblemView(context, brand, brandSoft).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+        // Top hairline divider
+        root.addView(makeHairline(context, divider))
+
+        // 2. Center editorial content block (weighted so actions pin cleanly to bottom)
+        val mainBlock = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or startGravity
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
+        }
+
+        // Crisp 44dp square rounded lock emblem (system surface + hairline border)
+        mainBlock.addView(
+            LockIconBoxView(context, surface, border, textPrimary).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
                     bottomMargin = dp(20)
                 }
             },
         )
 
-        // Dynamic Blocked App Headline
-        card.addView(
+        // Editorial headline
+        mainBlock.addView(
             TextView(context).apply {
-                text = if (isHe) "$appName חסומה" else "$appName is Blocked"
-                textSize = 23f
+                text = if (isHe) "הגישה ל$appName חסומה" else "Access to $appName is Blocked"
+                textSize = 27f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(textPrimary)
-                gravity = Gravity.CENTER
+                gravity = startGravity
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(8) }
+                ).apply { bottomMargin = dp(10) }
             },
         )
 
-        // Policy Reason Badge
-        card.addView(
-            TextView(context).apply {
-                text = if (isHe) "מדיניות פעילה: $levelLabel" else "Active Policy: $levelLabel"
-                textSize = 12.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(brand)
-                gravity = Gravity.CENTER
-                setPadding(dp(12), dp(5), dp(12), dp(5))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(10).toFloat()
-                    setColor(brandSoft)
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(14) }
-            },
-        )
-
-        // Calm explanation
-        card.addView(
+        // Calm restrained subtitle
+        mainBlock.addView(
             TextView(context).apply {
                 text = if (isHe) {
-                    "הגישה לאפליקציה זו חסומה לפי הגדרות ההגנה שלך בשומר+. ניתן לשנות זאת בכל עת מלוח הבקרה או לשלוח בקשת פתיחה."
+                    "יישום זה אינו מורשה לפעול בהתאם להגדרות ההגנה המוגדרות למכשיר."
                 } else {
-                    "Access to this app is blocked by your Shomer+ protection rules. You can adjust this in the dashboard or submit an unlock request."
+                    "This application is not permitted under the protection policy configured for this device."
                 }
-                textSize = 14f
-                setLineSpacing(dp(3).toFloat(), 1f)
+                textSize = 14.5f
+                setLineSpacing(dp(4).toFloat(), 1f)
                 setTextColor(textMuted)
-                gravity = Gravity.CENTER
+                gravity = startGravity
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -193,18 +192,64 @@ object ShomerBlockScreenView {
             },
         )
 
-        // Primary CTA: Return to Home
-        card.addView(
+        // Swiss key-value policy table (hairline rows, zero clutter)
+        mainBlock.addView(makeHairline(context, divider))
+        mainBlock.addView(
+            makeSpecRow(
+                context = context,
+                label = if (isHe) "יישום" else "Application",
+                value = appName,
+                labelColor = textDim,
+                valueColor = textPrimary,
+                dp = dp,
+            ),
+        )
+        mainBlock.addView(makeHairline(context, divider))
+        mainBlock.addView(
+            makeSpecRow(
+                context = context,
+                label = if (isHe) "רמת הגנה" else "Protection Tier",
+                value = levelLabel,
+                labelColor = textDim,
+                valueColor = textPrimary,
+                dp = dp,
+            ),
+        )
+        mainBlock.addView(makeHairline(context, divider))
+        mainBlock.addView(
+            makeSpecRow(
+                context = context,
+                label = if (isHe) "שכבת אכיפה" else "Enforcement",
+                value = if (isHe) "חסימת אפליקציה + DNS" else "App Lock + DNS",
+                labelColor = textDim,
+                valueColor = textPrimary,
+                dp = dp,
+            ),
+        )
+        mainBlock.addView(makeHairline(context, divider))
+
+        root.addView(mainBlock)
+
+        // 3. Pinned bottom action stack
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+
+        actions.addView(
             TextView(context).apply {
                 text = if (isHe) "חזרה למסך הבית" else "Return to Home"
-                textSize = 15.5f
+                textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(primaryBtnText)
                 gravity = Gravity.CENTER
                 setPadding(dp(20), dp(15), dp(20), dp(15))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(16).toFloat()
+                    cornerRadius = dp(12).toFloat()
                     setColor(primaryBtnBg)
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -215,18 +260,17 @@ object ShomerBlockScreenView {
             },
         )
 
-        // Secondary CTA: Request Unlock in Shomer+
-        card.addView(
+        actions.addView(
             TextView(context).apply {
-                text = if (isHe) "בקש פתיחה בשומר+" else "Request Unlock in Shomer+"
-                textSize = 14.5f
+                text = if (isHe) "שליחת בקשת פתיחה" else "Request Unlock"
+                textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(secondaryBtnText)
                 gravity = Gravity.CENTER
                 setPadding(dp(20), dp(13), dp(20), dp(13))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(16).toFloat()
+                    cornerRadius = dp(12).toFloat()
                     setColor(secondaryBtnBg)
                     setStroke(dp(1), secondaryBtnBorder)
                 }
@@ -238,68 +282,98 @@ object ShomerBlockScreenView {
             },
         )
 
-        root.addView(card)
+        root.addView(actions)
         return root
     }
 
-    /** Crisp custom-drawn vector Shield + Lock emblem (no raster assets or raw emojis). */
-    private class ShieldEmblemView(
+    private fun makeHairline(context: Context, color: Int): View = View(context).apply {
+        setBackgroundColor(color)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            maxOf(1, (context.resources.displayMetrics.density * 1f).toInt()),
+        )
+    }
+
+    private fun makeSpecRow(
         context: Context,
-        private val strokeColor: Int,
-        private val fillBgColor: Int,
+        label: String,
+        value: String,
+        labelColor: Int,
+        valueColor: Int,
+        dp: (Int) -> Int,
+    ): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(13), 0, dp(13))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        )
+        addView(
+            TextView(context).apply {
+                text = label
+                textSize = 13.5f
+                setTextColor(labelColor)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            },
+        )
+        addView(
+            TextView(context).apply {
+                text = value
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(valueColor)
+            },
+        )
+    }
+
+    /** Crisp 46dp monochrome rounded-square lock emblem (Apple / 1Password / Shomer+ style). */
+    private class LockIconBoxView(
+        context: Context,
+        surfaceColor: Int,
+        borderColor: Int,
+        iconColor: Int,
     ) : View(context) {
 
-        private val circleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val d = context.resources.displayMetrics.density
+
+        private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = fillBgColor
+            color = surfaceColor
         }
-        private val circleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val boxStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = strokeColor
-            strokeWidth = context.resources.displayMetrics.density * 2f
+            color = borderColor
+            strokeWidth = d * 1f
         }
-        private val shieldStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val iconStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = strokeColor
-            strokeWidth = context.resources.displayMetrics.density * 2.4f
-            strokeJoin = Paint.Join.ROUND
+            color = iconColor
+            strokeWidth = d * 1.8f
             strokeCap = Paint.Cap.ROUND
-        }
-        private val lockFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = strokeColor
+            strokeJoin = Paint.Join.ROUND
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            val pad = d * 0.5f
+            val boxRect = RectF(pad, pad, width - pad, height - pad)
+            val corner = d * 12f
+            canvas.drawRoundRect(boxRect, corner, corner, boxFill)
+            canvas.drawRoundRect(boxRect, corner, corner, boxStroke)
+
             val cx = width / 2f
             val cy = height / 2f
-            val radius = (minOf(width, height) / 2f) - circleStroke.strokeWidth
-            canvas.drawCircle(cx, cy, radius, circleFill)
-            canvas.drawCircle(cx, cy, radius, circleStroke)
+            val bodyW = d * 14f
+            val bodyH = d * 9.5f
+            val bodyRect = RectF(cx - bodyW / 2f, cy - d * 0.5f, cx + bodyW / 2f, cy - d * 0.5f + bodyH)
+            canvas.drawRoundRect(bodyRect, d * 2.2f, d * 2.2f, iconStroke)
 
-            // Draw shield outline
-            val s = radius * 0.52f
-            val shieldPath = Path().apply {
-                moveTo(cx, cy - s * 1.05f)
-                lineTo(cx + s * 0.92f, cy - s * 0.62f)
-                lineTo(cx + s * 0.92f, cy + s * 0.08f)
-                quadTo(cx + s * 0.92f, cy + s * 0.78f, cx, cy + s * 1.12f)
-                quadTo(cx - s * 0.92f, cy + s * 0.78f, cx - s * 0.92f, cy + s * 0.08f)
-                lineTo(cx - s * 0.92f, cy - s * 0.62f)
-                close()
-            }
-            canvas.drawPath(shieldPath, shieldStroke)
-
-            // Draw minimalist lock body inside shield
-            val lw = s * 0.56f
-            val lh = s * 0.44f
-            val lockRect = RectF(cx - lw / 2f, cy - lh * 0.1f, cx + lw / 2f, cy + lh * 0.9f)
-            canvas.drawRoundRect(lockRect, s * 0.12f, s * 0.12f, lockFill)
-
-            // Draw lock shackle arc
-            val shackleRect = RectF(cx - lw * 0.30f, cy - lh * 0.78f, cx + lw * 0.30f, cy + lh * 0.12f)
-            canvas.drawArc(shackleRect, 180f, 180f, false, shieldStroke)
+            val shackleR = d * 4f
+            val shackleRect = RectF(cx - shackleR, cy - d * 0.5f - shackleR * 1.9f, cx + shackleR, cy - d * 0.5f + shackleR * 0.1f)
+            canvas.drawArc(shackleRect, 180f, 180f, false, iconStroke)
+            canvas.drawLine(cx - shackleR, cy - d * 0.5f - shackleR * 0.9f, cx - shackleR, cy - d * 0.5f, iconStroke)
+            canvas.drawLine(cx + shackleR, cy - d * 0.5f - shackleR * 0.9f, cx + shackleR, cy - d * 0.5f, iconStroke)
         }
     }
 }
