@@ -73,9 +73,10 @@ class ShomerVpnService : VpnService() {
             "8.8.8.8", "8.8.4.4",
             "1.1.1.1", "1.0.0.1", "1.1.1.2", "1.0.0.2",
             "104.16.248.249", "104.16.249.249", // Cloudflare DoH bootstrap IPs
-            "9.9.9.9", "149.112.112.112",
+            "9.9.9.9", "9.9.9.10", "9.9.9.11", "149.112.112.112", "149.112.112.10", "149.112.112.11",
             "208.67.222.222", "208.67.220.220",
             "94.140.14.14", "94.140.15.15", // AdGuard unfiltered
+            "45.90.28.0", "45.90.30.0", // NextDNS
             "76.76.2.0", "194.242.2.2", "185.222.222.222", // ControlD / Mullvad / DNS.SB
         )
         private val SINKHOLE_PUBLIC_DNS_IPV6 = listOf(
@@ -83,8 +84,10 @@ class ShomerVpnService : VpnService() {
             "2606:4700:4700::1111", "2606:4700:4700::1001",
             "2606:4700:4700::1112", "2606:4700:4700::1002",
             "2606:4700::6810:f8f9", "2606:4700::6810:f9f9", // Cloudflare DoH IPv6
-            "2620:fe::fe", "2620:fe::9", // Quad9 IPv6
+            "2620:fe::fe", "2620:fe::9", "2620:fe::10", "2620:fe::11", // Quad9 IPv6
             "2620:119:35::35", "2620:119:53::53", // OpenDNS IPv6
+            "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff", // AdGuard IPv6 unfiltered
+            "2a07:a8c0::", "2a07:a8c1::", // NextDNS IPv6
         )
 
         private const val UPSTREAM_TIMEOUT_MS = 1500
@@ -105,9 +108,9 @@ class ShomerVpnService : VpnService() {
         var activeBlockedDomainCount: Int = 0
             private set
 
-        @Volatile
-        var totalDnsQueriesSeen: Long = 0L
-            private set
+        private val totalDnsQueriesSeenCounter = AtomicLong(0L)
+        val totalDnsQueriesSeen: Long
+            get() = totalDnsQueriesSeenCounter.get()
     }
 
     private val running = AtomicBoolean(false)
@@ -365,6 +368,10 @@ class ShomerVpnService : VpnService() {
                     "Background sync atomically applied policy v${synced.policyVersion} (${synced.policy.level}): " +
                         "${newBlocked.size} blocked, safeSearch=$newSafeSearch, mode=$newFilteringMode",
                 )
+                DeviceOwnerHardening.applyHardening(
+                    context = this,
+                    lockFactoryReset = synced.policy.lockMode != "unlocked" && !synced.policy.allowRemoteUninstall,
+                )
                 DeviceOwnerHardening.applyAppPolicy(
                     context = this,
                     level = synced.policy.level,
@@ -408,8 +415,8 @@ class ShomerVpnService : VpnService() {
                                 "BlocklistSyncManager loaded ${res.loadedDomains} offline domains (${res.loadedPacks} packs, ${res.cacheHits} cached)",
                             )
                         }
-                    } catch (e: Exception) {
-                        Log.d(TAG, "Blocklist pack sync skipped: ${e.message}")
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Blocklist pack sync aborted safely: ${t.javaClass.simpleName}: ${t.message}")
                     } finally {
                         blocklistSyncInProgress.set(false)
                     }
@@ -574,7 +581,7 @@ class ShomerVpnService : VpnService() {
 
             var attachedProxy: VpnHttpProxyPolicy.Decision = VpnHttpProxyPolicy.Decision.None
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                builder.setMetered(false)
+                // Do NOT call builder.setMetered(false) — preserve OS cellular meteredness so 5G/LTE data is not drained.
                 // Gamban 3-Pillar (Pillar 1): NO HTTP proxy by default on local_on_device /
                 // cloud_zero_log_doh -> every allowed site keeps its REAL certificate (zero
                 // "Your connection is not private" in Chrome). Proxies are explicit opt-in only.
@@ -700,7 +707,7 @@ class ShomerVpnService : VpnService() {
         }
         if (!isToVirtualDns) return
 
-        totalDnsQueriesSeen += 1L
+        totalDnsQueriesSeenCounter.incrementAndGet()
 
         val isBlocked = DnsPacketProcessor.shouldBlockDomain(
             rawDomain = req.qname,
@@ -733,10 +740,14 @@ class ShomerVpnService : VpnService() {
             }
         }
 
-        // Prevent >1500 MTU silent kernel drops on oversized DNS responses
-        if (dnsResponse.size > 1440) return
+        // Prevent >1500 MTU silent kernel drops on oversized DNS responses: return valid TC=1 instead of hanging!
+        val wireResponse = if (dnsResponse.size > 1440) {
+            DnsPacketProcessor.buildTruncatedDnsPayload(req.dnsPayload, req.questionEndOffset)
+        } else {
+            dnsResponse
+        }
 
-        val responsePacket = DnsPacketProcessor.buildUdpResponsePacket(req, dnsResponse)
+        val responsePacket = DnsPacketProcessor.buildUdpResponsePacket(req, wireResponse)
         synchronized(tunWriteLock) {
             if (!running.get() || vpnSessionId.get() != sessionId) return
             try {
