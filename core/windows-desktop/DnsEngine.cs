@@ -67,14 +67,27 @@ public sealed class DnsEngine : IDisposable
             "twitch.tv", "youtube.com", "youtu.be", "ytimg.com", "googlevideo.com",
             "ggpht.com", "youtubei.googleapis.com", "netflix.com", "disneyplus.com"
         ],
+        ["video"] = [
+            "twitch.tv", "youtube.com", "youtu.be", "ytimg.com", "googlevideo.com",
+            "ggpht.com", "youtubei.googleapis.com", "netflix.com", "disneyplus.com"
+        ],
         ["vpn"] = [
             "nordvpn.com", "expressvpn.com", "protonvpn.com", "surfshark.com",
             "cyberghostvpn.com", "hidemyass.com", "croxyproxy.com", "proxysite.com",
             "hide.me", "psiphon.ca", "torproject.org", "blockaway.net", "plainproxies.com"
         ],
+        ["bypass"] = [
+            "nordvpn.com", "expressvpn.com", "protonvpn.com", "surfshark.com",
+            "cyberghostvpn.com", "hidemyass.com", "croxyproxy.com", "proxysite.com",
+            "hide.me", "psiphon.ca", "torproject.org", "blockaway.net", "plainproxies.com"
+        ],
         ["gambling"] = [
-            "bet365.com", "pokerstars.com", "draftkings.com", "fanduel.com",
-            "888casino.com", "williamhill.com", "betway.com", "stake.com"
+            "winner.co.il", "toto.org.il", "winnerline.co.il", "7xl.com", "ggpoker.co.il",
+            "bet365.com", "1xbet.com", "pokerstars.com", "ggpoker.com", "draftkings.com",
+            "fanduel.com", "888casino.com", "888sport.com", "888poker.com", "betmgm.com",
+            "williamhill.com", "ladbrokes.com", "paddypower.com", "betfair.com",
+            "betway.com", "unibet.com", "bwin.com", "stake.com", "roobet.com",
+            "bc.game", "rollbit.com", "polymarket.com", "kalshi.com"
         ],
         ["gaming"] = [
             "steampowered.com", "store.steampowered.com", "epicgames.com",
@@ -130,10 +143,12 @@ public sealed class DnsEngine : IDisposable
             "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com",
             "redtube.com", "youporn.com", "chaturbate.com", "brazzers.com", "spankbang.com",
             "eporner.com", "stripchat.com", "camsoda.com", "livejasmin.com",
-            // Anti-bypass: DoH canary & Private Relay & public DoH bootstrap domains
+            // Anti-bypass: DoH canary & Private Relay & public DoH bootstrap domains (1-to-1 with Web DOH_BYPASS_DOMAINS)
             "use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com",
-            "dns.google", "dns.quad9.net", "doh.opendns.com", "dns.adguard.com",
-            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org"
+            "canary.mask.apple-dns.net", "dns.google", "dns.google.com",
+            "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
+            "one.one.one.one", "dns.quad9.net", "doh.opendns.com", "dns.adguard.com",
+            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.mullvad.net"
         };
 
         string level = (st.Level ?? "kosher").Trim().ToLowerInvariant();
@@ -472,6 +487,11 @@ public sealed class DnsEngine : IDisposable
         try
         {
             var (domain, qtype, questionEnd) = ParseQuestion(req);
+            if (string.IsNullOrEmpty(domain) || qtype == 0)
+            {
+                // Drop malformed / QR=1 / QDCOUNT=0 packets before cache or upstream forwarding
+                return;
+            }
 
             // Instant local health-check responder (used by VerifySelfQueryAsync)
             if (domain.Equals("shomer-health.local", StringComparison.OrdinalIgnoreCase))
@@ -785,19 +805,19 @@ public sealed class DnsEngine : IDisposable
         int questionEnd,
         byte[] upstreamAnswer)
     {
-        if (IsExplicitlyAllowed(domain))
-        {
-            return (upstreamAnswer, new DnsSecurityInspector.SecurityVerdict(false, "allowlisted"));
-        }
-
+        // Keep DNS Rebinding Shield active even for explicitly allowlisted domains
+        bool explicitlyAllowed = IsExplicitlyAllowed(domain);
         var records = DnsSecurityInspector.ExtractResponseRecords(upstreamAnswer);
-        var verdict = DnsSecurityInspector.EvaluateResponse(domain, records, IsBlocked);
+        var verdict = DnsSecurityInspector.EvaluateResponse(
+            domain,
+            records,
+            d => !explicitlyAllowed && IsBlocked(d));
         if (verdict.Blocked)
         {
             return (BuildNxDomain(req, questionEnd), verdict);
         }
 
-        return (upstreamAnswer, verdict);
+        return (upstreamAnswer, explicitlyAllowed ? new DnsSecurityInspector.SecurityVerdict(false, "allowlisted") : verdict);
     }
 
     internal bool IsBlocked(string domain)
