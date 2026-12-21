@@ -85,7 +85,10 @@ object DeviceOwnerHardening {
                 dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_CLONE_PROFILE)
+                try {
+                    dpm.addUserRestriction(admin, "no_add_clone_profile")
+                } catch (_: Exception) {
+                }
             }
             dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
             if (lockFactoryReset) {

@@ -75,7 +75,7 @@ class ChannelGuardService : AccessibilityService() {
 
         // 1. Instant Offline + Online App-Level & App Store Blocking (YouTube, Netflix, TikTok, Play Store, etc.)
         //    Cached per policyInvalidationEpoch to prevent per-scroll SharedPreferences churn & ANRs.
-        val currentEpoch = ShomerPrefs.policyInvalidationEpoch
+        val currentEpoch = policyInvalidationEpoch
         val effectiveBlockedPackages = if (cachedBlockedEpoch == currentEpoch && cachedEffectiveBlockedPackages.isNotEmpty()) {
             cachedEffectiveBlockedPackages
         } else {
