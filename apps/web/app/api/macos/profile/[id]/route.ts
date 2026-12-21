@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { signMobileConfigIfConfigured } from "@/lib/server/apple-profile-signer";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService } from "@/lib/server/household-service";
-import { enforceRateLimit, errorToResponse } from "@/lib/server/http-utils";
+import {
+  enforceGuardianPinRateLimit,
+  enforceRateLimit,
+  errorToResponse,
+} from "@/lib/server/http-utils";
 import {
   generateMacOsMobileConfig,
   slugifyDeviceName,
@@ -53,6 +57,8 @@ export async function GET(
       );
     }
     if (pin.length > 0 && device.policy.hasGuardianPin) {
+      const pinLimited = enforceGuardianPinRateLimit(id);
+      if (pinLimited) return pinLimited;
       const valid = await service.verifyDevicePin(session.familyId, id, pin);
       if (!valid) {
         return NextResponse.json(
@@ -62,11 +68,7 @@ export async function GET(
       }
     }
 
-    const rawDohToken =
-      url.searchParams.get("dohToken") ??
-      req.headers.get("x-doh-token") ??
-      device.id;
-    const dohToken = rawDohToken.trim();
+    const dohToken = device.id;
     const dohOrigin =
       process.env.NEXT_PUBLIC_APP_URL?.trim() ||
       (url.protocol === "https:" ? url.origin : undefined);

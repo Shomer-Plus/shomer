@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getHouseholdService } from "@/lib/server/household-service";
-import { errorToResponse, parseJsonBody } from "@/lib/server/http-utils";
+import { enforceRateLimit, errorToResponse, parseJsonBody } from "@/lib/server/http-utils";
 
 export async function POST(req: Request) {
+  const limited = enforceRateLimit(req, "sync-unlock-request", 10, 10 * 60 * 1000);
+  if (limited) return limited;
+
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token) {

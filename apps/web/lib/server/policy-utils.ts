@@ -25,13 +25,19 @@ import {
   type PublicFamily,
 } from "./household-types";
 
+const MAX_SECRET_LENGTH = 128;
+
 export function hashSecret(value: string): string {
+  if (value.length > MAX_SECRET_LENGTH) {
+    throw new ServiceError("Secret exceeds maximum allowed length.", "SECRET_TOO_LONG", 400);
+  }
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(value, salt, 32).toString("hex");
   return `${salt}:${derived}`;
 }
 
 export function verifySecret(value: string, stored: string): boolean {
+  if (value.length > MAX_SECRET_LENGTH) return false;
   const [salt, expected] = stored.split(":");
   if (!salt || !expected) return false;
   const actual = crypto.scryptSync(value, salt, 32);
@@ -359,10 +365,11 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
     return true;
   }
   if (patch.level !== undefined && patch.level !== current.level) {
-    if (LEVEL_STRICTNESS[patch.level] < LEVEL_STRICTNESS[current.level]) {
+    if (patch.level === "custom") {
+      // Switching to custom clears baseline level categories (e.g. family/basic -> custom)
       return true;
     }
-    if (patch.level === "custom" && LEVEL_STRICTNESS[current.level] >= 3) {
+    if (LEVEL_STRICTNESS[patch.level] < LEVEL_STRICTNESS[current.level]) {
       return true;
     }
   }
@@ -625,6 +632,7 @@ export const FORBIDDEN_DEVICE_SELF_PATCH_FIELDS: readonly string[] = [
   "allowRemoteUninstall",
   "hideAppStore",
   "schedules",
+  "profilePreset",
 ] as const;
 
 /**

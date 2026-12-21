@@ -252,7 +252,7 @@ ${removalPasswordBlock}
   <key>PayloadOrganization</key>
   <string>Shomer Community</string>
   <key>PayloadRemovalDisallowed</key>
-  <${hasRemovalPassword ? "true" : "false"}/>
+  <${hasRemovalPassword || Boolean(opts.supervisedMode) ? "true" : "false"}/>
   <key>PayloadType</key>
   <string>Configuration</string>
   <key>PayloadUUID</key>

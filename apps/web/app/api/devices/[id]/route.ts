@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService, type PolicyPatch } from "@/lib/server/household-service";
 import {
+  enforceGuardianPinRateLimit,
   enforceRateLimit,
   errorToResponse,
   parseJsonBody,
@@ -28,6 +29,10 @@ export async function PATCH(
     typeof body.guardianPin === "string"
       ? body.guardianPin
       : (req.headers.get("x-guardian-pin") ?? undefined);
+  if (guardianPin !== undefined && guardianPin.trim().length > 0) {
+    const pinLimited = enforceGuardianPinRateLimit(id);
+    if (pinLimited) return pinLimited;
+  }
 
   try {
     const device = await getHouseholdService().updateDevicePolicy(
@@ -62,6 +67,10 @@ export async function DELETE(
     typeof parsed.data.guardianPin === "string"
       ? parsed.data.guardianPin
       : (req.headers.get("x-guardian-pin") ?? url.searchParams.get("pin") ?? undefined);
+  if (guardianPin !== undefined && guardianPin.trim().length > 0) {
+    const pinLimited = enforceGuardianPinRateLimit(id);
+    if (pinLimited) return pinLimited;
+  }
 
   try {
     const deleted = await getHouseholdService().deleteDevice(session.familyId, id, guardianPin);

@@ -361,7 +361,6 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
     nameHe: "ערוצי וואטסאפ (לינקים)",
     nameEn: "WhatsApp Channel Links",
     domains: [
-      "whatsapp.com/channel",
       "channels.whatsapp.com",
     ],
   },
