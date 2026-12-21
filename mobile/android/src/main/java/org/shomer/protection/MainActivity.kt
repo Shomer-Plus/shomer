@@ -1777,7 +1777,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showUnlockRequestDialog(targetPackage: String? = null) {
         val prefill = if (!targetPackage.isNullOrBlank()) {
-            val friendly = AppGuardMatcher.friendlyAppName(targetPackage, isHe)
+            val friendly = org.shomer.android.AppGuardMatcher.friendlyAppName(targetPackage, isHe)
             t("בקשה לפתיחת $friendly", "Request to unblock $friendly")
         } else {
             ""
