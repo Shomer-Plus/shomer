@@ -176,9 +176,18 @@ public sealed class BlocklistSyncManager
         using var gz = new GZipStream(ms, CompressionMode.Decompress);
         using var reader = new StreamReader(gz, Encoding.UTF8);
 
+        const long maxDecompressedChars = 50L * 1024L * 1024L;
+        const int maxDomains = 3_000_000;
+        long totalChars = 0;
+
         string? rawLine;
         while ((rawLine = reader.ReadLine()) is not null)
         {
+            totalChars += rawLine.Length + 1;
+            if (totalChars > maxDecompressedChars || domains.Count >= maxDomains)
+            {
+                throw new InvalidDataException("Blocklist pack exceeded safe decompression cap.");
+            }
             var line = rawLine.Trim();
             if (line.Length == 0 || line[0] == '#' || line[0] == '!') continue;
 
