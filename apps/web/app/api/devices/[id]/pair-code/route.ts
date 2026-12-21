@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService } from "@/lib/server/household-service";
 import {
+  enforceGuardianPinRateLimit,
   enforceRateLimit,
   errorToResponse,
   parseOptionalJsonBody,
@@ -27,6 +28,10 @@ export async function POST(
     typeof parsed.data.guardianPin === "string"
       ? parsed.data.guardianPin
       : (req.headers.get("x-guardian-pin") ?? url.searchParams.get("pin") ?? undefined);
+  if (guardianPin !== undefined && guardianPin.trim().length > 0) {
+    const pinLimited = enforceGuardianPinRateLimit(id);
+    if (pinLimited) return pinLimited;
+  }
 
   try {
     const pairing = await getHouseholdService().createPairingCodeForDevice(

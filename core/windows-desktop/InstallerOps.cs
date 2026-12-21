@@ -30,7 +30,8 @@ public static class InstallerOps
     [
         new FirewallRuleSpec(DoTBlockRuleName, "Outbound", "TCP", 853, null, "Block"),
         new FirewallRuleSpec(DoTBlockUdpRuleName, "Outbound", "UDP", 853, null, "Block"),
-        new FirewallRuleSpec("Shomer-Block-External-DNS-UDP53", "Outbound", "UDP", 53, "0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
+        // Carve out Cloudflare Family (1.0.0.3 & 1.1.1.3) because WFP Block rules ALWAYS override Allow rules
+        new FirewallRuleSpec("Shomer-Block-External-DNS-UDP53", "Outbound", "UDP", 53, "0.0.0.1-1.0.0.2,1.0.0.4-1.1.1.2,1.1.1.4-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
         new FirewallRuleSpec("Shomer-Block-External-DNS-TCP53", "Outbound", "TCP", 53, "0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
         new FirewallRuleSpec("Shomer-Block-External-DNS-IPv6-UDP53", "Outbound", "UDP", 53, "2000::/3,fc00::/7,fe80::/10", "Block"),
         new FirewallRuleSpec("Shomer-Block-External-DNS-IPv6-TCP53", "Outbound", "TCP", 53, "2000::/3,fc00::/7,fe80::/10", "Block"),
@@ -154,9 +155,6 @@ public static class InstallerOps
         RunHidden("reg", @"add ""HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters"" /v EnableAutoDoh /t REG_DWORD /d 0 /f");
 
         string dnsServersArg = dns.IsIpv6Running ? "('127.0.0.1','::1')" : "('127.0.0.1')";
-        string exeEscaped = GetCurrentExePath().Replace("'", "''");
-        // Allow Shomer.exe itself to reach family-safe UDP failover (1.1.1.3 / 1.0.0.3:53)
-        string selfUdpAllow = $"New-NetFirewallRule -DisplayName 'Shomer-Allow-Self-UDP53' -Direction Outbound -Program '{exeEscaped}' -Protocol UDP -RemotePort 53 -RemoteAddress 1.1.1.3,1.0.0.3 -Action Allow -ErrorAction SilentlyContinue | Out-Null";
 
         // Pin active adapters to 127.0.0.1 (and ::1 if IPv6 listener is up), block rogue DNS/DoT/DoH, flush DNS cache
         string lockScript =
@@ -164,7 +162,6 @@ public static class InstallerOps
             $"  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses {dnsServersArg} -ErrorAction SilentlyContinue " +
             "}; " +
             BuildApplyFirewallRulesScript() + "; " +
-            selfUdpAllow + "; " +
             "ipconfig /flushdns | Out-Null";
 
         bool applied = RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{lockScript}\"");

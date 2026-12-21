@@ -21,6 +21,7 @@ public sealed class DnsEngine : IDisposable
     private CancellationTokenSource? _cts;
     private HashSet<string> _blocked = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _allowlistOnlyAllowed = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _syncedPackDomains = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CacheEntry> _dnsCache = new(StringComparer.OrdinalIgnoreCase);
     private long _policyEpoch;
@@ -234,14 +235,16 @@ public sealed class DnsEngine : IDisposable
             }
         }
 
-        // Custom allowlist ALWAYS overrides blocklist, and Shomer+ recovery hosts are NEVER blockable
-        var allow = new HashSet<string>(CriticalRecoveryDomains, StringComparer.OrdinalIgnoreCase);
-        if (st.EffectiveAllowedDomains is not null)
+        // Explicit parent overrides + Shomer+ recovery hosts ALWAYS win over blocklists.
+        // Broad Kosher allowlist parents (e.g. google.com, whatsapp.com) live in _allowlistOnlyAllowed
+        // so they NEVER unblock images.google.com, dns.google.com, youtubei.googleapis.com, or channels.whatsapp.com!
+        var explicitAllow = new HashSet<string>(CriticalRecoveryDomains, StringComparer.OrdinalIgnoreCase);
+        if (st.EffectiveExplicitAllowedDomains is not null)
         {
-            foreach (var raw in st.EffectiveAllowedDomains)
+            foreach (var raw in st.EffectiveExplicitAllowedDomains)
             {
                 var d = NormalizeDomain(raw);
-                if (!string.IsNullOrEmpty(d)) allow.Add(d);
+                if (!string.IsNullOrEmpty(d)) explicitAllow.Add(d);
             }
         }
         if (st.CustomAllowlist is not null)
@@ -249,7 +252,16 @@ public sealed class DnsEngine : IDisposable
             foreach (var raw in st.CustomAllowlist)
             {
                 var d = NormalizeDomain(raw);
-                if (!string.IsNullOrEmpty(d)) allow.Add(d);
+                if (!string.IsNullOrEmpty(d)) explicitAllow.Add(d);
+            }
+        }
+        var allowlistOnlyAllowed = new HashSet<string>(explicitAllow, StringComparer.OrdinalIgnoreCase);
+        if (st.EffectiveAllowedDomains is not null)
+        {
+            foreach (var raw in st.EffectiveAllowedDomains)
+            {
+                var d = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(d)) allowlistOnlyAllowed.Add(d);
             }
         }
         foreach (var critical in CriticalRecoveryDomains)
@@ -257,12 +269,13 @@ public sealed class DnsEngine : IDisposable
             list.Remove(critical);
         }
 
-        bool allowlistOnly = st.EffectiveAllowlistOnly && allow.Count > CriticalRecoveryDomains.Count;
+        bool allowlistOnly = st.EffectiveAllowlistOnly && allowlistOnlyAllowed.Count > CriticalRecoveryDomains.Count;
 
         lock (_lock)
         {
             _blocked = list;
-            _allowed = allow;
+            _allowed = explicitAllow;
+            _allowlistOnlyAllowed = allowlistOnlyAllowed;
             _enforceSafeSearch = st.EnforceSafeSearch;
             _allowlistOnly = allowlistOnly;
             _level = level;
@@ -872,23 +885,27 @@ public sealed class DnsEngine : IDisposable
         if (string.IsNullOrEmpty(clean)) return false;
         if (CriticalRecoveryDomains.Contains(clean)) return false;
 
-        HashSet<string> allowed;
+        HashSet<string> explicitAllowed;
+        HashSet<string> allowlistOnlyAllowed;
         HashSet<string> blocked;
         bool allowlistOnly;
         lock (_lock)
         {
-            allowed = _allowed;
+            explicitAllowed = _allowed;
+            allowlistOnlyAllowed = _allowlistOnlyAllowed;
             blocked = _blocked;
             allowlistOnly = _allowlistOnly;
         }
 
-        // Custom allowlist ALWAYS overrides both policy blocklist and synced HaGeZi/OISD packs
-        if (MatchesDomainSet(clean, allowed)) return false;
+        // Explicit parent overrides ALWAYS win over both policy blocklist and synced HaGeZi/OISD packs
+        if (MatchesDomainSet(clean, explicitAllowed)) return false;
         if (MatchesDomainSet(clean, blocked)) return true;
-        if (allowlistOnly) return true;
 
         var synced = Volatile.Read(ref _syncedPackDomains);
-        return MatchesDomainSet(clean, synced);
+        if (MatchesDomainSet(clean, synced)) return true;
+
+        if (allowlistOnly && !MatchesDomainSet(clean, allowlistOnlyAllowed)) return true;
+        return false;
     }
 
     internal static (string domain, ushort qtype, int questionEnd) ParseQuestion(byte[] buf)

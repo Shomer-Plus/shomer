@@ -476,6 +476,7 @@ public sealed class MainForm : Form
             {
                 if (TryReadStringList(eff, "blockedDomains", out var effBlk)) _state.EffectiveBlockedDomains = effBlk;
                 if (TryReadStringList(eff, "allowedDomains", out var effAlw)) _state.EffectiveAllowedDomains = effAlw;
+                if (TryReadStringList(eff, "explicitAllowedDomains", out var effExp)) _state.EffectiveExplicitAllowedDomains = effExp;
                 if (eff.TryGetProperty("allowlistOnly", out var effOnly) && effOnly.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     _state.EffectiveAllowlistOnly = effOnly.GetBoolean();
             }
@@ -562,6 +563,8 @@ public sealed class MainForm : Form
             _state.LockMode = lm.GetString()!.Trim();
         if (pol.TryGetProperty("guardianPinHash", out var pinHash))
             _state.GuardianPinHash = pinHash.GetString() ?? "";
+        if (pol.TryGetProperty("hasGuardianPin", out var hasPin) && hasPin.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            _state.HasGuardianPin = hasPin.GetBoolean();
 
         if (TryReadStringList(pol, "allowedAppIds", out var apps)) _state.AllowedAppIds = apps;
         if (TryReadStringList(pol, "enabledCategories", out var cats)) _state.EnabledCategories = cats;
