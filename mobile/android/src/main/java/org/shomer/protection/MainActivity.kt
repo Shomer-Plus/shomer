@@ -63,6 +63,8 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_POST_NOTIFICATIONS = 2001
         private const val REQ_VPN_PREPARE = 2002
         private const val SYNC_INTERVAL_MS = 60_000L
+        const val EXTRA_OPEN_UNLOCK_REQUEST = "extra_open_unlock_request"
+        const val EXTRA_UNLOCK_TARGET_PACKAGE = "extra_unlock_target_package"
     }
 
     private lateinit var prefs: ShomerPrefs
@@ -242,6 +244,10 @@ class MainActivity : AppCompatActivity() {
             if (isInitializingProtection) {
                 mainHandler.postDelayed(initStatusPollRunnable, 120L)
             }
+            if (intent?.getBooleanExtra(EXTRA_OPEN_UNLOCK_REQUEST, false) == true) {
+                intent.removeExtra(EXTRA_OPEN_UNLOCK_REQUEST)
+                mainHandler.postDelayed({ showUnlockRequestDialog() }, 250L)
+            }
         } else {
             renderScreen()
         }
@@ -298,6 +304,11 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         if (intent.action == InAppUpdateInstaller.ACTION_INSTALL_SESSION_STATUS) {
             handleInstallSessionStatus(intent)
+            return
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_UNLOCK_REQUEST, false) && prefs.isPaired) {
+            intent.removeExtra(EXTRA_OPEN_UNLOCK_REQUEST)
+            mainHandler.post { showUnlockRequestDialog() }
             return
         }
         if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
@@ -1066,6 +1077,22 @@ class MainActivity : AppCompatActivity() {
                         requestIgnoreBatteryOptimizations()
                     },
                 )
+                if (isXiaomiOrPocoDevice()) {
+                    heroBox.addView(
+                        TextView(this).apply {
+                            text = t(
+                                "מכשירי POCO / Xiaomi: פתח «הפעלה אוטומטית» (Autostart) כדי ש-HyperOS לא יסגור את שומר+",
+                                "POCO / Xiaomi: Open Autostart so HyperOS never kills Shomer+ in background",
+                            )
+                            textSize = 12.5f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(p.brand)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(14), dp(12), dp(4))
+                            setOnClickListener { openXiaomiAutostartSettings() }
+                        },
+                    )
+                }
                 if (openedBatterySettings || isXiaomiOrPocoDevice()) {
                     heroBox.addView(
                         TextView(this).apply {
@@ -1937,6 +1964,21 @@ class MainActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         } catch (_: Exception) {
+        }
+    }
+
+    /** 1-tap MIUI/HyperOS Autostart manager so Xiaomi/POCO never kills Shomer+ overnight. */
+    private fun openXiaomiAutostartSettings() {
+        try {
+            val intent = Intent().apply {
+                component = ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity",
+                )
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            openAppInfoSettings()
         }
     }
 
