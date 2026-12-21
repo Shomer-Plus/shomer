@@ -245,8 +245,10 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.postDelayed(initStatusPollRunnable, 120L)
             }
             if (intent?.getBooleanExtra(EXTRA_OPEN_UNLOCK_REQUEST, false) == true) {
+                val targetPkg = intent.getStringExtra(EXTRA_UNLOCK_TARGET_PACKAGE)
                 intent.removeExtra(EXTRA_OPEN_UNLOCK_REQUEST)
-                mainHandler.postDelayed({ showUnlockRequestDialog() }, 250L)
+                intent.removeExtra(EXTRA_UNLOCK_TARGET_PACKAGE)
+                mainHandler.postDelayed({ showUnlockRequestDialog(targetPkg) }, 250L)
             }
         } else {
             renderScreen()
@@ -307,8 +309,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (intent.getBooleanExtra(EXTRA_OPEN_UNLOCK_REQUEST, false) && prefs.isPaired) {
+            val targetPkg = intent.getStringExtra(EXTRA_UNLOCK_TARGET_PACKAGE)
             intent.removeExtra(EXTRA_OPEN_UNLOCK_REQUEST)
-            mainHandler.post { showUnlockRequestDialog() }
+            intent.removeExtra(EXTRA_UNLOCK_TARGET_PACKAGE)
+            mainHandler.post { showUnlockRequestDialog(targetPkg) }
             return
         }
         if (BuildConfig.DEBUG && !prefs.isPaired && prefs.reloadFromDiskForDebugProvisioning(this)) {
@@ -1771,7 +1775,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showUnlockRequestDialog() {
+    private fun showUnlockRequestDialog(targetPackage: String? = null) {
+        val prefill = if (!targetPackage.isNullOrBlank()) {
+            val friendly = AppGuardMatcher.friendlyAppName(targetPackage, isHe)
+            t("בקשה לפתיחת $friendly", "Request to unblock $friendly")
+        } else {
+            ""
+        }
         ShomerStatusModal.showInput(
             activity = this,
             isHe = isHe,
@@ -1783,6 +1793,7 @@ class MainActivity : AppCompatActivity() {
             ),
             hint = t("לדוגמה: צריך לפתוח אתר לעבודה", "e.g. Need work website unblocked"),
             confirmLabel = t("שלח בקשה", "Submit Request"),
+            initialText = prefill,
             onSubmit = { raw ->
                 val reason = raw.ifBlank { t("בקשת פתיחה", "Policy change request") }
                 submitUnlockRequest(reason)
@@ -1833,7 +1844,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDisconnectAndReset() {
-        if (prefs.lockMode != "unlocked" && prefs.latestRequestStatus != "approved") {
+        // Strict Guardian Lock invariant: never let a generic approved unlock request bypass full device reset
+        if (prefs.lockMode != "unlocked") {
             ShomerStatusModal.showConfirm(
                 activity = this,
                 isHe = isHe,

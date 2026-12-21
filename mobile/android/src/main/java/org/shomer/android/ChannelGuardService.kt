@@ -43,6 +43,7 @@ class ChannelGuardService : AccessibilityService() {
     private var activeOverlayView: View? = null
     private var activeBlockedPackage: String? = null
     private val dismissOverlayRunnable = Runnable { maybeDismissShieldOverlay() }
+    private val delayedHomeRunnable = Runnable { performGlobalAction(GLOBAL_ACTION_HOME) }
     private var cachedDomainGuard: AppGuardMatcher.BrowserDomainGuard? = null
     private var cachedDomainGuardAtMs: Long = 0L
     private var lastSeenPolicyEpoch: Long = 0L
@@ -54,7 +55,7 @@ class ChannelGuardService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         isServiceConnected = false
-        mainHandler.removeCallbacks(dismissOverlayRunnable)
+        mainHandler.removeCallbacksAndMessages(null)
         removeInstantShieldOverlay()
         return super.onUnbind(intent)
     }
@@ -319,9 +320,10 @@ class ChannelGuardService : AccessibilityService() {
         prefs.incrementBlockedCount()
         showBlockingCurtainOverlay(isHe = prefs.isHebrew, blockedPkg = blockedPkg, interactive = true, durationMs = APP_BLOCK_SHIELD_MS)
         if (!isLauncherClick) {
+            mainHandler.removeCallbacks(delayedHomeRunnable)
             performGlobalAction(GLOBAL_ACTION_HOME)
-            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 180L)
-            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 450L)
+            mainHandler.postDelayed(delayedHomeRunnable, 180L)
+            mainHandler.postDelayed(delayedHomeRunnable, 450L)
         }
         try {
             val intent = Intent(this, BlockedAppActivity::class.java).apply {
@@ -392,6 +394,8 @@ class ChannelGuardService : AccessibilityService() {
                 removeInstantShieldOverlay()
             },
             onRequestUnlock = {
+                mainHandler.removeCallbacks(delayedHomeRunnable)
+                mainHandler.removeCallbacks(dismissOverlayRunnable)
                 activeBlockedPackage = null
                 removeInstantShieldOverlay()
                 try {
@@ -644,7 +648,7 @@ class ChannelGuardService : AccessibilityService() {
 
     override fun onDestroy() {
         isServiceConnected = false
-        mainHandler.removeCallbacks(dismissOverlayRunnable)
+        mainHandler.removeCallbacksAndMessages(null)
         removeInstantShieldOverlay()
         super.onDestroy()
     }
