@@ -39,8 +39,27 @@ object AntiBypassPacketInspector {
             }
             6 -> {
                 if (length < 44) return PacketAction.ALLOW
-                proto = packet[6].toInt() and 0xFF
-                transportOffset = 40
+                var nextHdr = packet[6].toInt() and 0xFF
+                var offset = 40
+                var hops = 0
+                while (hops < 8 && (nextHdr == 0 || nextHdr == 43 || nextHdr == 44 || nextHdr == 60)) {
+                    if (nextHdr == 44) {
+                        // Fragment header is fixed 8 bytes
+                        if (offset + 8 > length) return PacketAction.ALLOW
+                        nextHdr = packet[offset].toInt() and 0xFF
+                        offset += 8
+                    } else {
+                        if (offset + 2 > length) return PacketAction.ALLOW
+                        val extLen = ((packet[offset + 1].toInt() and 0xFF) + 1) * 8
+                        if (offset + extLen > length) return PacketAction.ALLOW
+                        nextHdr = packet[offset].toInt() and 0xFF
+                        offset += extLen
+                    }
+                    hops++
+                }
+                if (offset + 4 > length) return PacketAction.ALLOW
+                proto = nextHdr
+                transportOffset = offset
             }
             else -> return PacketAction.ALLOW
         }

@@ -47,6 +47,11 @@ class ChannelGuardService : AccessibilityService() {
     private var cachedDomainGuard: AppGuardMatcher.BrowserDomainGuard? = null
     private var cachedDomainGuardAtMs: Long = 0L
     private var lastSeenPolicyEpoch: Long = 0L
+    private var cachedEffectiveBlockedPackages: Set<String> = emptySet()
+    private var cachedBlockedEpoch: Long = -1L
+    private var lastContentEventPkg: String? = null
+    private var lastContentEventAtMs: Long = 0L
+    private var lastWindowScanAtMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -69,13 +74,21 @@ class ChannelGuardService : AccessibilityService() {
         if (!prefs.isPaired) return
 
         // 1. Instant Offline + Online App-Level & App Store Blocking (YouTube, Netflix, TikTok, Play Store, etc.)
-        //    "Allow Always Wins": explicit parent overrides are subtracted from the effective set.
-        val effectiveBlockedPackages = AppGuardMatcher.effectiveBlockedPackages(
-            syncedBlockedPackages = prefs.blockedAppPackages,
-            allowedAppPackages = prefs.allowedAppPackages,
-            policyLevel = prefs.policyLevel,
-            hideAppStore = prefs.hideAppStore,
-        )
+        //    Cached per policyInvalidationEpoch to prevent per-scroll SharedPreferences churn & ANRs.
+        val currentEpoch = ShomerPrefs.policyInvalidationEpoch
+        val effectiveBlockedPackages = if (cachedBlockedEpoch == currentEpoch && cachedEffectiveBlockedPackages.isNotEmpty()) {
+            cachedEffectiveBlockedPackages
+        } else {
+            val computed = AppGuardMatcher.effectiveBlockedPackages(
+                syncedBlockedPackages = prefs.blockedAppPackages,
+                allowedAppPackages = prefs.allowedAppPackages,
+                policyLevel = prefs.policyLevel,
+                hideAppStore = prefs.hideAppStore,
+            )
+            cachedEffectiveBlockedPackages = computed
+            cachedBlockedEpoch = currentEpoch
+            computed
+        }
 
         // 1a. Pre-Launch Launcher Click Interception: flash instant curtain BEFORE app starts,
         //     WITHOUT arming the window-slam debounce so the real window launch is NEVER swallowed!
@@ -104,15 +117,33 @@ class ChannelGuardService : AccessibilityService() {
                 slamBlockedApp(prefs, pkg, isLauncherClick = false)
                 return
             }
-            val floatingBlocked = findBlockedInInteractiveWindows(
-                blockedPackages = effectiveBlockedPackages,
-                allowedPackages = prefs.allowedAppPackages,
-                policyLevel = prefs.policyLevel,
-            )
-            if (floatingBlocked != null) {
-                slamBlockedApp(prefs, floatingBlocked, isLauncherClick = false)
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val shouldScanAllWindows =
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                    event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                    (nowElapsed - lastWindowScanAtMs) >= 450L
+            if (shouldScanAllWindows) {
+                lastWindowScanAtMs = nowElapsed
+                val floatingBlocked = findBlockedInInteractiveWindows(
+                    blockedPackages = effectiveBlockedPackages,
+                    allowedPackages = prefs.allowedAppPackages,
+                    policyLevel = prefs.policyLevel,
+                )
+                if (floatingBlocked != null) {
+                    slamBlockedApp(prefs, floatingBlocked, isLauncherClick = false)
+                    return
+                }
+            }
+        }
+
+        // Throttle high-frequency scroll TYPE_WINDOW_CONTENT_CHANGED events to prevent Accessibility ANRs
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            val nowMs = SystemClock.elapsedRealtime()
+            if (pkg == lastContentEventPkg && (nowMs - lastContentEventAtMs) < 160L) {
                 return
             }
+            lastContentEventPkg = pkg
+            lastContentEventAtMs = nowMs
         }
 
         // 1c. Zero-Lockout Settings Anti-Tamper Guard (ADR-0027: ONLY when locked + explicit Shomer+ tamper screen)
@@ -121,9 +152,10 @@ class ChannelGuardService : AccessibilityService() {
             if (root != null) {
                 try {
                     val tokens = ArrayList<String>(64)
-                    collectVisibleTextTokens(root, tokens, maxTokens = 120)
+                    collectVisibleTextTokens(root, tokens, maxTokens = 160)
                     if (SettingsTamperGuardMatcher.shouldBlockSettingsTamper(pkg, prefs.lockMode, tokens)) {
-                        triggerBackWithShield(prefs)
+                        flashInstantShieldOverlay(prefs.isHebrew)
+                        performGlobalAction(GLOBAL_ACTION_HOME)
                         return
                     }
                 } finally {
@@ -134,12 +166,11 @@ class ChannelGuardService : AccessibilityService() {
 
         // 2. Browser Guard: Google Tabs (Images/Videos/News/AI/Shopping), Ad-Click Redirects & Sponsored Clicks
         if (AppGuardMatcher.isBrowserOrSearchApp(pkg)) {
-            val isStrictOrKosher = prefs.policyLevel.equals("kosher", true) || prefs.policyLevel.equals("strict", true)
-            val blockImages = prefs.blockGoogleImages || isStrictOrKosher
-            val blockVideos = prefs.blockGoogleVideos || isStrictOrKosher
-            val blockNews = prefs.blockGoogleNews || isStrictOrKosher
-            val blockAiMode = prefs.blockGoogleAiMode || isStrictOrKosher
-            val blockShopping = prefs.blockGoogleShopping || isStrictOrKosher
+            val blockImages = prefs.blockGoogleImages
+            val blockVideos = prefs.blockGoogleVideos
+            val blockNews = prefs.blockGoogleNews
+            val blockAiMode = prefs.blockGoogleAiMode
+            val blockShopping = prefs.blockGoogleShopping
             val blockAds = prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)
             // Gamban-style URL-Bar Domain Guard: blocked domains + YouTube Shorts, ZERO TLS MITM.
             val domainGuard = browserDomainGuard(prefs)
@@ -443,13 +474,19 @@ class ChannelGuardService : AccessibilityService() {
         }
     }
 
-    /** Only auto-dismisses the blocking curtain if the blocked app is actually GONE from foreground! */
+    /** Only auto-dismisses the blocking curtain if the blocked app is GONE from ALL interactive windows (incl. Split-Screen/PiP)! */
     private fun maybeDismissShieldOverlay() {
         val blockedPkg = activeBlockedPackage
         if (blockedPkg != null) {
+            val prefs = ShomerPrefs(this)
             val currentPkg = activeWindowPackage()?.lowercase()
-            if (currentPkg == blockedPkg) {
-                // Blocked app is STILL foreground — kick it Home again and keep curtain up!
+            val stillInAnyWindow = currentPkg == blockedPkg || findBlockedInInteractiveWindows(
+                blockedPackages = setOf(blockedPkg),
+                allowedPackages = prefs.allowedAppPackages,
+                policyLevel = prefs.policyLevel,
+            ) != null
+            if (stillInAnyWindow) {
+                // Blocked app is STILL visible (foreground, split-screen, floating, or PiP) — keep curtain up!
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 mainHandler.postDelayed(dismissOverlayRunnable, 700L)
                 return
@@ -537,7 +574,11 @@ class ChannelGuardService : AccessibilityService() {
         blockShopping: Boolean,
         blockAds: Boolean,
         urlBarBlocked: (String?) -> Boolean = { false },
+        depth: Int = 0,
+        budget: IntArray = intArrayOf(250),
     ): Boolean {
+        if (depth > 24 || budget[0] <= 0) return false
+        budget[0]--
         val text = node.text?.toString()
         val desc = node.contentDescription?.toString()
         val viewId = node.viewIdResourceName ?: ""
@@ -572,9 +613,10 @@ class ChannelGuardService : AccessibilityService() {
 
         val count = node.childCount
         for (i in 0 until count) {
+            if (budget[0] <= 0) break
             val child = node.getChild(i) ?: continue
             try {
-                if (containsBlockedBrowserState(child, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds, urlBarBlocked)) {
+                if (containsBlockedBrowserState(child, blockImages, blockVideos, blockNews, blockAiMode, blockShopping, blockAds, urlBarBlocked, depth + 1, budget)) {
                     return true
                 }
             } finally {
@@ -587,7 +629,11 @@ class ChannelGuardService : AccessibilityService() {
     private fun containsBlockedChannelUi(
         node: AccessibilityNodeInfo,
         blockedLabels: Set<String>,
+        depth: Int = 0,
+        budget: IntArray = intArrayOf(250),
     ): Boolean {
+        if (depth > 24 || budget[0] <= 0) return false
+        budget[0]--
         val text = node.text?.toString()
         val desc = node.contentDescription?.toString()
 
@@ -607,9 +653,10 @@ class ChannelGuardService : AccessibilityService() {
 
         val count = node.childCount
         for (i in 0 until count) {
+            if (budget[0] <= 0) break
             val child = node.getChild(i) ?: continue
             try {
-                if (containsBlockedChannelUi(child, blockedLabels)) return true
+                if (containsBlockedChannelUi(child, blockedLabels, depth + 1, budget)) return true
             } finally {
                 safeRecycle(child)
             }

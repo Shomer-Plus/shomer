@@ -114,9 +114,16 @@ object SettingsTamperGuardMatcher {
         "dns.adguard.com",
         "dns.nextdns.io",
         "private dns provider hostname",
+        "designated private dns",
+        "hostname",
         "שם מארח של ספק dns פרטי",
+        "שם מארח",
         "save",
+        "apply",
+        "ok",
         "שמור",
+        "החל",
+        "אישור",
     )
     fun isMonitoredSystemPackage(packageName: String?): Boolean {
         val pkg = packageName?.trim()?.lowercase() ?: return false

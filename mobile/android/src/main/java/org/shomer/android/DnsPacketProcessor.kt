@@ -112,10 +112,25 @@ object DnsPacketProcessor {
         val version = (packet[0].toInt() ushr 4) and 0x0F
         if (version != 6) return null
 
-        val nextHeader = packet[6].toInt() and 0xFF
-        if (nextHeader != 17) return null // UDP directly after 40-byte IPv6 base header
+        var nextHeader = packet[6].toInt() and 0xFF
+        var udpOffset = 40
+        var hops = 0
+        while (hops < 8 && (nextHeader == 0 || nextHeader == 43 || nextHeader == 44 || nextHeader == 60)) {
+            if (nextHeader == 44) {
+                if (udpOffset + 8 > safeLen) return null
+                nextHeader = packet[udpOffset].toInt() and 0xFF
+                udpOffset += 8
+            } else {
+                if (udpOffset + 2 > safeLen) return null
+                val extLen = ((packet[udpOffset + 1].toInt() and 0xFF) + 1) * 8
+                if (udpOffset + extLen > safeLen) return null
+                nextHeader = packet[udpOffset].toInt() and 0xFF
+                udpOffset += extLen
+            }
+            hops++
+        }
+        if (nextHeader != 17 || safeLen < udpOffset + 8 + 12) return null
 
-        val udpOffset = 40
         val srcPort = readUInt16(packet, udpOffset)
         val dstPort = readUInt16(packet, udpOffset + 2)
         if (dstPort != 53) return null
@@ -298,6 +313,19 @@ object DnsPacketProcessor {
         val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
         response[2] = (0x80 or rdBit).toByte()
         response[3] = 0x80.toByte() // RA=1, RCODE=0 (NOERROR, ANCOUNT=0)
+        response[4] = 0
+        response[5] = if (end > 12) 1 else 0
+        for (i in 6..11) response[i] = 0
+        return response
+    }
+
+    /** Builds a valid TC=1 (Truncated) response when an upstream UDP reply exceeds TUN MTU (1440B). */
+    fun buildTruncatedDnsPayload(queryPayload: ByteArray, questionEndOffset: Int): ByteArray {
+        val end = minOf(questionEndOffset, queryPayload.size).coerceAtLeast(0)
+        val response = queryPayload.copyOf(maxOf(12, end))
+        val rdBit = if (queryPayload.size > 2) (queryPayload[2].toInt() and 0x01) else 0
+        response[2] = (0x82 or rdBit).toByte() // QR=1, TC=1, RD preserved
+        response[3] = 0x80.toByte() // RA=1, RCODE=0
         response[4] = 0
         response[5] = if (end > 12) 1 else 0
         for (i in 6..11) response[i] = 0
