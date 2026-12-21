@@ -125,7 +125,7 @@ export function PolicyDomainSearch({
         )}
       </div>
 
-      <div className="relative mt-3">
+      <div className="relative mt-3" dir="ltr">
         <Search
           className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2"
           style={{ color: "var(--fg-dim)", insetInlineStart: "0.85rem" }}

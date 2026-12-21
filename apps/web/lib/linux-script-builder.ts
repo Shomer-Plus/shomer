@@ -32,10 +32,9 @@ function sanitizeComment(raw: string): string {
 }
 
 export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
-  const isBasic = opts.level === "basic";
-  const primaryDns = isBasic
-    ? "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com"
-    : "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com";
+  // Always enforce adult-safe Cloudflare Family DoT across all Linux levels (never fail open)
+  const primaryDns =
+    "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com";
   const fallbackDns =
     "1.0.0.3#family.cloudflare-dns.com 2606:4700:4700::1003#family.cloudflare-dns.com";
 

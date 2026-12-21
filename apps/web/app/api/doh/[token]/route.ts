@@ -79,9 +79,12 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
     checkAdsFeed,
   };
 
-  // Cap in-memory cache size to prevent unbounded growth
-  if (policyCache.size > 2000) {
-    policyCache.clear();
+  // Evict oldest entries instead of clearing the entire cache (prevents cache-eviction DoS)
+  if (policyCache.size >= 2000) {
+    const oldestKey = policyCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      policyCache.delete(oldestKey);
+    }
   }
   policyCache.set(token, entry);
   return entry;
@@ -190,7 +193,40 @@ export async function POST(
   if (!token || token.length > 200) {
     return NextResponse.json({ error: "Invalid token" }, { status: 400 });
   }
-  const bytes = new Uint8Array(await req.arrayBuffer());
+  // Hard pre-check on Content-Length + bounded stream read to prevent unauthenticated OOM DoS
+  const contentLengthHeader = req.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (!Number.isFinite(declared) || declared < 12 || declared > 4096) {
+      return NextResponse.json({ error: "Invalid DNS payload size" }, { status: 400 });
+    }
+  }
+  const reader = req.body?.getReader();
+  let bytes: Uint8Array;
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > 4096) {
+          await reader.cancel().catch(() => undefined);
+          return NextResponse.json({ error: "Invalid DNS payload size" }, { status: 413 });
+        }
+        chunks.push(value);
+      }
+    }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    bytes = new Uint8Array(await req.arrayBuffer());
+  }
   if (bytes.length < 12 || bytes.length > 4096) {
     return NextResponse.json({ error: "Invalid DNS payload size" }, { status: 400 });
   }

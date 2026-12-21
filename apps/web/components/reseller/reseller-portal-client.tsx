@@ -740,6 +740,7 @@ export function ResellerPortalClient() {
               </div>
 
               <ProvisioningPanel
+                key={selectedHousehold.id}
                 isHe={isHe}
                 household={selectedHousehold}
                 sessions={sessions}

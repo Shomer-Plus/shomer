@@ -56,13 +56,24 @@ export function checkRateLimit(
 }
 
 export function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
+  // Prefer reverse-proxy-overwritten headers (Cloudflare / Render) before X-Forwarded-For
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  const trueClientIp = req.headers.get("true-client-ip")?.trim();
+  if (trueClientIp) return trueClientIp;
   const realIp = req.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
+  // Use the rightmost entry in X-Forwarded-For (appended by the trusted edge proxy),
+  // never the attacker-spoofable leftmost entry.
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost;
+  }
   return "unknown";
 }
 
