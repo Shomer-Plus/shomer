@@ -18,6 +18,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.shomer.protection.BlockedAppActivity
+import org.shomer.protection.MainActivity
+import org.shomer.protection.ShomerBlockScreenView
 import org.shomer.protection.ShomerPrefs
 
 /**
@@ -378,48 +380,34 @@ class ChannelGuardService : AccessibilityService() {
     }
 
     private fun buildShieldView(isHe: Boolean, blockedPkg: String?, interactive: Boolean): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#070A0D"))
-            val pad = (resources.displayMetrics.density * 28).toInt()
-            setPadding(pad, pad, pad, pad)
-            addView(
-                TextView(this@ChannelGuardService).apply {
-                    text = if (isHe) "שומר+ · אפליקציה חסומה" else "Shomer+ · App Blocked"
-                    textSize = 22f
-                    setTextColor(Color.parseColor("#10B981"))
-                    gravity = Gravity.CENTER
-                },
-            )
-            if (interactive) {
-                addView(
-                    TextView(this@ChannelGuardService).apply {
-                        text = if (isHe) {
-                            "הגישה חסומה לפי מדיניות ההגנה שלך"
-                        } else {
-                            "Access is blocked by your Shomer+ protection policy"
+        ShomerBlockScreenView.build(
+            context = this,
+            isHe = isHe,
+            blockedPackage = blockedPkg,
+            policyLevel = ShomerPrefs(this).policyLevel,
+            interactive = interactive,
+            onReturnHome = {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                activeBlockedPackage = null
+                removeInstantShieldOverlay()
+            },
+            onRequestUnlock = {
+                activeBlockedPackage = null
+                removeInstantShieldOverlay()
+                try {
+                    val reqIntent = Intent(this, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_OPEN_UNLOCK_REQUEST, true)
+                        if (!blockedPkg.isNullOrBlank()) {
+                            putExtra(MainActivity.EXTRA_UNLOCK_TARGET_PACKAGE, blockedPkg)
                         }
-                        textSize = 14f
-                        setTextColor(Color.parseColor("#94A3B8"))
-                        gravity = Gravity.CENTER
-                        setPadding(0, (resources.displayMetrics.density * 10).toInt(), 0, (resources.displayMetrics.density * 24).toInt())
-                    },
-                )
-                addView(
-                    Button(this@ChannelGuardService).apply {
-                        text = if (isHe) "חזור למסך הבית" else "Back to Home"
-                        setBackgroundColor(Color.parseColor("#10B981"))
-                        setTextColor(Color.parseColor("#070A0D"))
-                        setOnClickListener {
-                            performGlobalAction(GLOBAL_ACTION_HOME)
-                            activeBlockedPackage = null
-                            removeInstantShieldOverlay()
-                        }
-                    },
-                )
-            }
-        }
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(reqIntent)
+                } catch (_: Exception) {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+            },
+        )
 
     private fun addShieldWindow(
         wm: WindowManager,

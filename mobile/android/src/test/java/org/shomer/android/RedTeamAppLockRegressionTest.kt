@@ -107,4 +107,16 @@ class RedTeamAppLockRegressionTest {
             decision.apkUrl.endsWith("/shomer-release.apk"),
         )
     }
+
+    @Test
+    fun flagshipBlockScreen_friendlyNamesAndPolicyLabels() {
+        assertEquals("ווינר (Winner)", AppGuardMatcher.friendlyAppName("il.co.winner", isHe = true))
+        assertEquals("Winner", AppGuardMatcher.friendlyAppName("il.co.winner", isHe = false))
+        assertEquals("טוטו (Toto)", AppGuardMatcher.friendlyAppName("il.co.toto", isHe = true))
+        assertEquals("Bet365", AppGuardMatcher.friendlyAppName("com.bet365.sports", isHe = true))
+        assertEquals("אפליקציית הימורים", AppGuardMatcher.friendlyAppName("com.unknown.casino.vip", isHe = true))
+        assertEquals("טיקטוק", AppGuardMatcher.friendlyAppName("com.zhiliaoapp.musically", isHe = true))
+        assertEquals("כשר מלא", AppGuardMatcher.friendlyPolicyLevelName("kosher", isHe = true))
+        assertEquals("משפחה", AppGuardMatcher.friendlyPolicyLevelName("family", isHe = true))
+    }
 }

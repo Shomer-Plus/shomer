@@ -643,6 +643,37 @@ object AppGuardMatcher {
         "com.aurora.store",
         "cm.aptoide.pt",
         "com.apkpure.aegon" -> if (isHe) "חנות האפליקציות" else "App Store"
-        else -> if (isHe) "אפליקציה זו" else "This app"
+        "il.co.winner",
+        "il.co.winner.app",
+        "com.winner.app" -> if (isHe) "ווינר (Winner)" else "Winner"
+        "il.co.toto",
+        "il.co.toto.winner" -> if (isHe) "טוטו (Toto)" else "Toto"
+        "com.bet365wrapper.bet365_application",
+        "com.bet365.sports",
+        "com.bet365.games",
+        "com.bet365.casino" -> "Bet365"
+        "com.pyrsoftware.pokerstars.net",
+        "com.pyrsoftware.pokerstars.com",
+        "com.pyrsoftware.pokerstars.uk" -> "PokerStars"
+        "com.ggpoker.android",
+        "com.nsus.ggpoker" -> "GGPoker / 7XL"
+        "org.xbet.client1",
+        "com.onexbet.client" -> "1xBet"
+        "com.stake.app" -> "Stake"
+        "com.polymarket.app" -> "Polymarket"
+        else -> if (GamblingGuardCatalog.isHeuristicGamblingPackage(packageName)) {
+            if (isHe) "אפליקציית הימורים" else "Betting App"
+        } else {
+            if (isHe) "אפליקציה זו" else "This App"
+        }
+    }
+
+    fun friendlyPolicyLevelName(level: String?, isHe: Boolean): String = when (level?.trim()?.lowercase()) {
+        "kosher" -> if (isHe) "כשר מלא" else "Kosher"
+        "strict" -> if (isHe) "מחמיר (ילדים)" else "Strict"
+        "family" -> if (isHe) "משפחה" else "Family"
+        "basic" -> if (isHe) "בסיסי" else "Basic"
+        "custom" -> if (isHe) "מותאם אישית" else "Custom"
+        else -> if (isHe) "הגנת שומר+" else "Shomer+ Protection"
     }
 }

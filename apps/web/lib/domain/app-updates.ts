@@ -27,19 +27,19 @@ export interface ClientUpdateDecision {
 }
 
 export const ANDROID_RELEASE_MANIFEST: AndroidReleaseManifest = {
-  latestVersionCode: 49,
-  minRequiredVersionCode: 48,
-  latestVersionName: "0.0.0.6",
+  latestVersionCode: 50,
+  minRequiredVersionCode: 49,
+  latestVersionName: "0.0.0.7",
   // Both channels point to the full enterprise APK (shomer-release.apk) so legacy standard
   // installs automatically upgrade into full ChannelGuardService + Zero-Open App Lock.
   standardApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.6/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.7/shomer-release.apk",
   enterpriseApkUrl:
-    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.6/shomer-release.apk",
+    "https://github.com/Shomer-Plus/shomer/releases/download/v0.0.0.7/shomer-release.apk",
   releaseNotesHe:
-    "גרסה 0.0.0.6 (Gamban on Steroids + תיקון POCO/HyperOS): תיקון חסימת TikTok/Instagram עם מסך Overlay אינטראקטיבי מלא, שדרוג אוטומטי לגרסה המלאה, 1,040,587 דומיינים (כולל 732,259 דומייני הימורים + Winner/Toto), ותיקון מנגנון העדכון ב-Android 14.",
+    "גרסה 0.0.0.7: מסך חסימה מקצועי חדש (Swiss Monochrome ב-Theme של שומר+), כפתור בקשת פתיחה ישירות ממסך החסימה, וכפתור 1-Tap ל-Autostart במכשירי POCO/Xiaomi.",
   releaseNotesEn:
-    "v0.0.0.6 (Gamban on Steroids + POCO/HyperOS Fix): Fixes TikTok/Instagram app blocking with full interactive overlay curtain, auto-upgrades legacy installs to full APK, unlocks 1,040,587 domains (732,259 gambling + Winner/Toto), and fixes Android 14 BAL updater.",
+    "v0.0.0.7: New executive Swiss Monochrome block screen in Shomer+ system theme, 1-tap Request Unlock directly from block screen, and 1-tap POCO/Xiaomi Autostart helper.",
 };
 
 export function evaluateClientUpdate(
