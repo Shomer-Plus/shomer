@@ -26,6 +26,9 @@ public sealed class AppState
     [JsonPropertyName("systemLockActive")] public bool SystemLockActive { get; set; } = false;
     [JsonPropertyName("lockMode")] public string LockMode { get; set; } = "standard";
     [JsonPropertyName("guardianPinHash")] public string GuardianPinHash { get; set; } = "";
+    [JsonPropertyName("effectiveBlockedDomains")] public List<string> EffectiveBlockedDomains { get; set; } = [];
+    [JsonPropertyName("effectiveAllowedDomains")] public List<string> EffectiveAllowedDomains { get; set; } = [];
+    [JsonPropertyName("effectiveAllowlistOnly")] public bool EffectiveAllowlistOnly { get; set; } = false;
 }
 
 public static class StateStore

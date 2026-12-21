@@ -33,7 +33,8 @@ if (-not $Silent) {
     Write-Host "=== Shomer Emergency Network Reset ===" -ForegroundColor Cyan
 }
 
-# 1. Remove any legacy ShomerProtectionService scheduled task
+# 1. Stop ShomerDnsService (so it does not re-lock DNS) and remove any legacy scheduled task
+sc.exe stop ShomerDnsService 2>$null | Out-Null
 schtasks.exe /Delete /F /TN "ShomerProtectionService" 2>$null | Out-Null
 
 # 2. Reset DNS to automatic DHCP on ALL network adapters (IPv4 & IPv6, Up and Down)
@@ -51,13 +52,15 @@ try {
     if (-not $Silent) { Write-Host "[OK] Removed all Shomer-* Windows Firewall rules (including DoT/DoQ 853)." -ForegroundColor Green }
 } catch {}
 
-# 4. Remove all 5 HKLM browser DoH Group Policy values (Chrome, Edge, Brave, Firefox)
+# 4. Remove all HKLM browser & Windows 11 DoH Group Policy values (Chrome, Edge, Brave, Opera, Firefox)
 reg.exe delete "HKLM\SOFTWARE\Policies\Google\Chrome" /v DnsOverHttpsMode /f 2>$null | Out-Null
 reg.exe delete "HKLM\SOFTWARE\Policies\Microsoft\Edge" /v DnsOverHttpsMode /f 2>$null | Out-Null
 reg.exe delete "HKLM\SOFTWARE\Policies\BraveSoftware\Brave" /v DnsOverHttpsMode /f 2>$null | Out-Null
+reg.exe delete "HKLM\SOFTWARE\Policies\Opera Software\Opera Stable" /v DnsOverHttpsMode /f 2>$null | Out-Null
 reg.exe delete "HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS" /v Enabled /f 2>$null | Out-Null
 reg.exe delete "HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS" /v Locked /f 2>$null | Out-Null
 reg.exe delete "HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS" /f 2>$null | Out-Null
+reg.exe delete "HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" /v EnableAutoDoh /f 2>$null | Out-Null
 if (-not $Silent) { Write-Host "[OK] Removed browser DoH Group Policy overrides." -ForegroundColor Green }
 
 # 5. Flush Windows DNS resolver cache
