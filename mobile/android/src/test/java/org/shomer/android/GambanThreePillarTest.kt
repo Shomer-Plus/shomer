@@ -171,8 +171,9 @@ class GambanThreePillarTest {
         assertFalse(
             AppGuardMatcher.isBlockedBrowserUrl("https://m.youtube.com/watch?v=x", emptySet(), emptySet(), blockShorts = true),
         )
-        // Explicitly allowed sites are NEVER intercepted.
-        assertFalse(AppGuardMatcher.isBlockedBrowserUrl(shorts, emptySet(), setOf("youtube.com"), blockShorts = true))
+        // Even when youtube.com is allowed, /watch stays open while /shorts remains blocked if blockShorts = true.
+        assertFalse(AppGuardMatcher.isBlockedBrowserUrl("https://m.youtube.com/watch?v=x", emptySet(), setOf("youtube.com"), blockShorts = true))
+        assertTrue(AppGuardMatcher.isBlockedBrowserUrl(shorts, emptySet(), setOf("youtube.com"), blockShorts = true))
     }
 
     @Test
