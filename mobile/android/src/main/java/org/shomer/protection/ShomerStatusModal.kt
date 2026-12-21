@@ -202,9 +202,10 @@ object ShomerStatusModal {
         hint: String,
         confirmLabel: String,
         cancelLabel: String? = null,
+        initialText: String = "",
         onSubmit: (String) -> Unit,
     ) {
-        if (activity.isFinishing) return
+        if (activity.isFinishing || activity.isDestroyed) return
         val p = ShomerTheme.palette(activity)
         val txtDir = if (isHe) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
         val container = buildContainer(activity, isHe, p)
@@ -233,6 +234,10 @@ object ShomerStatusModal {
         val dir = if (isHe) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val input = EditText(activity).apply {
             this.hint = hint
+            if (initialText.isNotBlank()) {
+                setText(initialText)
+                setSelection(initialText.length)
+            }
             textSize = 14.5f
             setTextColor(p.textPrimary)
             setHintTextColor(p.textDim)

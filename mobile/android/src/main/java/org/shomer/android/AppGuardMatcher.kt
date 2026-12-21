@@ -254,11 +254,25 @@ object AppGuardMatcher {
         "com.chrome.canary",
         "com.google.android.googlequicksearchbox",
         "com.sec.android.app.sbrowser",
+        "com.sec.android.app.sbrowser.beta",
         "com.mi.globalbrowser",
+        "com.android.browser",
         "org.mozilla.firefox",
+        "org.mozilla.firefox_beta",
+        "org.mozilla.fenix",
+        "org.mozilla.focus",
+        "org.mozilla.klar",
         "com.microsoft.emmx",
         "com.brave.browser",
         "com.opera.browser",
+        "com.duckduckgo.mobile.android",
+        "com.vivaldi.browser",
+        "com.yandex.browser",
+        "com.kiwibrowser.browser",
+        "com.huawei.browser",
+        "com.ecosia.android",
+        "mark.via.gp",
+        "org.cromite.cromite",
     )
 
     private val IMAGES_TAB_LABELS = setOf("images", "תמונות")
@@ -313,9 +327,9 @@ object AppGuardMatcher {
         if (shouldBlockAppPackage(pkg, blockedPackages)) return true
         val level = policyLevel?.trim()?.lowercase() ?: ""
         val gamblingGuardActive = level == "kosher" || level == "strict" || level == "family"
-        // If the parent explicitly allowed the canonical Winner/Bet365 package family, do not override via heuristic
-        val parentAllowedGambling = normalizedAllowed.any { it in GamblingGuardCatalog.EXPLICIT_GAMBLING_PACKAGES }
-        if (gamblingGuardActive && !parentAllowedGambling && GamblingGuardCatalog.isHeuristicGamblingPackage(pkg)) {
+        // Per-package allowlist (line above) already exempts any specifically allowed app;
+        // never disable zero-day gambling heuristics globally because of one allowed package.
+        if (gamblingGuardActive && GamblingGuardCatalog.isHeuristicGamblingPackage(pkg)) {
             return true
         }
         return false
@@ -374,8 +388,12 @@ object AppGuardMatcher {
     fun isUrlBarViewId(viewId: String?): Boolean {
         val id = viewId?.lowercase() ?: return false
         return id.contains("url_bar") ||
+            id.contains("url_view") ||
+            id.contains("url_edit") ||
+            id.contains("url_text") ||
             id.contains("location_bar") ||
             id.contains("omnibox") ||
+            id.contains("omnibar") ||
             id.contains("address_bar") ||
             id.contains("url_field")
     }
@@ -469,17 +487,18 @@ object AppGuardMatcher {
             val host = target.host
             if (critical.isNotEmpty() && (host == critical || host.endsWith(".$critical"))) return false
 
-            val allowDepth = longestSuffixMatch(host, allowed)
-            val blockDepth = longestSuffixMatch(host, blocked)
-            if (blockDepth > 0 && blockDepth > allowDepth) return true
-            if (allowDepth > 0) return false
-
+            // Always enforce YouTube Shorts block even when youtube.com itself is allowed
             if (blockShorts && longestSuffixMatch(host, YOUTUBE_HOSTS) > 0) {
                 val path = target.pathAndQuery
                 if (path.startsWith("/shorts/") || path == "/shorts" || path.startsWith("/shorts?") || path.startsWith("/shorts#")) {
                     return true
                 }
             }
+
+            val allowDepth = longestSuffixMatch(host, allowed)
+            val blockDepth = longestSuffixMatch(host, blocked)
+            if (blockDepth > 0 && blockDepth > allowDepth) return true
+            if (allowDepth > 0) return false
             return false
         }
     }
