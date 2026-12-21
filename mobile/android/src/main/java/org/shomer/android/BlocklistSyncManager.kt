@@ -504,6 +504,12 @@ class BlocklistSyncManager(
                     null
                 }
                 if (existing != null && verifySha256(existing, pack.sha256)) {
+                    // Migrate legacy filename to content-addressed filename before stale-file cleanup
+                    if (candidateFile == legacyFile && !hashedFile.isFile) {
+                        if (!legacyFile.renameTo(hashedFile)) {
+                            writeFileAtomically(hashedFile, existing)
+                        }
+                    }
                     packBytes = existing
                     cacheHits++
                 }

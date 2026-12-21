@@ -76,7 +76,7 @@ class ChannelGuardService : AccessibilityService() {
         // 1. Instant Offline + Online App-Level & App Store Blocking (YouTube, Netflix, TikTok, Play Store, etc.)
         //    Cached per policyInvalidationEpoch to prevent per-scroll SharedPreferences churn & ANRs.
         val currentEpoch = policyInvalidationEpoch
-        val effectiveBlockedPackages = if (cachedBlockedEpoch == currentEpoch && cachedEffectiveBlockedPackages.isNotEmpty()) {
+        val effectiveBlockedPackages = if (cachedBlockedEpoch == currentEpoch) {
             cachedEffectiveBlockedPackages
         } else {
             val computed = AppGuardMatcher.effectiveBlockedPackages(
@@ -166,7 +166,8 @@ class ChannelGuardService : AccessibilityService() {
 
         // 2. Browser Guard: Google Tabs (Images/Videos/News/AI/Shopping), Ad-Click Redirects & Sponsored Clicks
         if (AppGuardMatcher.isBrowserOrSearchApp(pkg)) {
-            val blockImages = prefs.blockGoogleImages
+            val isStrictOrKosher = prefs.policyLevel.equals("kosher", true) || prefs.policyLevel.equals("strict", true)
+            val blockImages = prefs.blockGoogleImages || isStrictOrKosher
             val blockVideos = prefs.blockGoogleVideos
             val blockNews = prefs.blockGoogleNews
             val blockAiMode = prefs.blockGoogleAiMode

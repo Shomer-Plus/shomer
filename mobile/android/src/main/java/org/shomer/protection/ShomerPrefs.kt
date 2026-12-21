@@ -318,7 +318,8 @@ class ShomerPrefs(context: Context) {
             .putLong(KEY_LAST_SYNCED_AT, now)
             .remove(KEY_LATEST_REQUEST_STATUS)
             .remove(KEY_LATEST_REQUEST_REASON)
-            .apply()
+            .commit()
+        org.shomer.android.ChannelGuardService.invalidatePolicyCache()
     }
 
     fun savePolicySync(result: PolicySyncResult) {
@@ -372,7 +373,8 @@ class ShomerPrefs(context: Context) {
         prefs.edit()
             .clear()
             .putString(KEY_SERVER_URL, currentServer)
-            .apply()
+            .commit()
+        org.shomer.android.ChannelGuardService.invalidatePolicyCache()
     }
 
     /**

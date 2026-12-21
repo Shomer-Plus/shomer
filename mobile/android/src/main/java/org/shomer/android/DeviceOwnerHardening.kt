@@ -342,6 +342,15 @@ object DeviceOwnerHardening {
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    dpm.clearUserRestriction(admin, "no_add_clone_profile")
+                } catch (_: Exception) {
+                }
+            }
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             true

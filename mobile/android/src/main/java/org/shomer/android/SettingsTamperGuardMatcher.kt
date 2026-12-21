@@ -105,8 +105,8 @@ object SettingsTamperGuardMatcher {
         "שם מארח של ספק dns פרטי",
     )
 
-    // Zero-Lockout: NEVER include "off"/"כבוי" here because main Network Settings shows "Private DNS: Off"
-    private val PRIVATE_DNS_EDIT_MARKERS: List<String> = listOf(
+    // Zero-Lockout: substring markers for Private DNS edit dialogs (NEVER short 2-letter strings like "ok")
+    private val PRIVATE_DNS_EDIT_SUBSTRING_MARKERS: List<String> = listOf(
         "dns.google",
         "one.one.one.one",
         "cloudflare-dns.com",
@@ -115,9 +115,12 @@ object SettingsTamperGuardMatcher {
         "dns.nextdns.io",
         "private dns provider hostname",
         "designated private dns",
-        "hostname",
         "שם מארח של ספק dns פרטי",
         "שם מארח",
+    )
+
+    // Exact-match button labels so Wi-Fi SSIDs like "BokerTov" or "Nokia_5G" never match "ok"
+    private val PRIVATE_DNS_EDIT_EXACT_BUTTONS: Set<String> = setOf(
         "save",
         "apply",
         "ok",
@@ -161,7 +164,10 @@ object SettingsTamperGuardMatcher {
             if (!mentionsPrivateDns && PRIVATE_DNS_BYPASS_MARKERS.any { normalized.contains(it) }) {
                 mentionsPrivateDns = true
             }
-            if (!hasPrivateDnsEdit && PRIVATE_DNS_EDIT_MARKERS.any { normalized.contains(it) }) {
+            if (!hasPrivateDnsEdit &&
+                (PRIVATE_DNS_EDIT_EXACT_BUTTONS.contains(normalized) ||
+                    PRIVATE_DNS_EDIT_SUBSTRING_MARKERS.any { normalized.contains(it) })
+            ) {
                 hasPrivateDnsEdit = true
             }
             if ((mentionsShomer && hasTamperAction) || (mentionsPrivateDns && hasPrivateDnsEdit)) {

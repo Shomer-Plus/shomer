@@ -114,8 +114,71 @@ class Wave2AndroidHardeningTest {
             SettingsTamperGuardMatcher.shouldBlockSettingsTamper(
                 packageName = "com.android.settings",
                 lockMode = "guardian_pin",
-                visibleTexts = listOf("Network & internet", "Wi-Fi", "Private DNS", "Off"),
+                visibleTexts = listOf("Network & internet", "Wi-Fi", "BokerTov", "Nokia_5G", "Private DNS", "Off"),
             ),
         )
+    }
+
+    @Test
+    fun `Wave 3 non-first IPv6 fragment is NOT falsely dropped as QUIC 443`() {
+        val pkt = ByteArray(40 + 8 + 8)
+        pkt[0] = 0x60.toByte()
+        pkt[6] = 44 // Fragment header
+        pkt[40] = 17 // Next Header = UDP
+        pkt[42] = 0x00
+        pkt[43] = 0x08 // fragOffset = 1 (non-first fragment!)
+        pkt[48 + 2] = (443 ushr 8).toByte()
+        pkt[48 + 3] = (443 and 0xFF).toByte()
+
+        assertEquals(
+            AntiBypassPacketInspector.PacketAction.ALLOW,
+            AntiBypassPacketInspector.inspectIpPacket(pkt, pkt.size),
+        )
+    }
+
+    @Test
+    fun `Wave 3 legacy Wave 1 pack cache migrates safely without being deleted`() {
+        val cacheDir = Files.createTempDirectory("shomer-wave3-legacy").toFile()
+        try {
+            val pack1 = gzipText("winner.co.il\n")
+            val sha1 = BlocklistSyncManager.sha256Hex(pack1)
+            // Seed legacy filename from Wave 1
+            File(cacheDir, "gambling.txt.gz").writeBytes(pack1)
+            val manifest1 = """
+                {
+                  "schemaVersion": 1,
+                  "generatedAt": "2026-12-22T01:00:00Z",
+                  "totalDomains": 1,
+                  "packs": [
+                    {
+                      "category": "gambling",
+                      "fileName": "gambling.txt.gz",
+                      "domainCount": 1,
+                      "gzipBytes": ${pack1.size},
+                      "sha256": "$sha1",
+                      "sourceName": "Test",
+                      "sourceUrl": "https://example.com"
+                    }
+                  ]
+                }
+            """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+
+            val mgr = BlocklistSyncManager(
+                cacheDir = cacheDir,
+                fetcher = BlocklistSyncManager.PackFetcher { url ->
+                    if (url.endsWith("manifest.json")) manifest1 else null
+                },
+            )
+            val res = mgr.syncNow(enabledCategories = setOf("gambling"))
+            assertTrue(res.success)
+            assertEquals(1, res.cacheHits)
+
+            // Verify offline boot STILL finds the migrated pack!
+            val offlineMgr = BlocklistSyncManager(cacheDir = cacheDir)
+            assertEquals(1, offlineMgr.loadFromDiskCache(enabledCategories = setOf("gambling")))
+            assertTrue(offlineMgr.shouldBlockDomain("winner.co.il"))
+        } finally {
+            cacheDir.deleteRecursively()
+        }
     }
 }

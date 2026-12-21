@@ -44,8 +44,11 @@ object AntiBypassPacketInspector {
                 var hops = 0
                 while (hops < 8 && (nextHdr == 0 || nextHdr == 43 || nextHdr == 44 || nextHdr == 60)) {
                     if (nextHdr == 44) {
-                        // Fragment header is fixed 8 bytes
+                        // RFC 8200 §4.5: Fragment header is fixed 8 bytes; non-first fragments lack L4 ports
                         if (offset + 8 > length) return PacketAction.ALLOW
+                        val fragOffset = (((packet[offset + 2].toInt() and 0xFF) shl 8) or
+                            (packet[offset + 3].toInt() and 0xFF)) ushr 3
+                        if (fragOffset != 0) return PacketAction.ALLOW
                         nextHdr = packet[offset].toInt() and 0xFF
                         offset += 8
                     } else {

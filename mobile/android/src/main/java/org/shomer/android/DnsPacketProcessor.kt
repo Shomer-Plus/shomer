@@ -118,6 +118,9 @@ object DnsPacketProcessor {
         while (hops < 8 && (nextHeader == 0 || nextHeader == 43 || nextHeader == 44 || nextHeader == 60)) {
             if (nextHeader == 44) {
                 if (udpOffset + 8 > safeLen) return null
+                val fragOffset = (((packet[udpOffset + 2].toInt() and 0xFF) shl 8) or
+                    (packet[udpOffset + 3].toInt() and 0xFF)) ushr 3
+                if (fragOffset != 0) return null
                 nextHeader = packet[udpOffset].toInt() and 0xFF
                 udpOffset += 8
             } else {
