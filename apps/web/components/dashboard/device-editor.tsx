@@ -1787,7 +1787,7 @@ export function DeviceEditor({
                   he: "השהיית זמן חכמה (48 שעות)",
                   en: "Smart 48-Hour Time Delay",
                   subHe:
-                    "למי שמתקין לעצמו בלי שותף — בקשת הסרה או הקלה בסינון תיכנס לתוקף רק אחרי 48 שעות, מה ששובר דחפים רגעי́ים.",
+                    "למי שמתקין לעצמו בלי שותף — בקשת הסרה או הקלה בסינון תיכנס לתוקף רק אחרי 48 שעות, מה ששובר דחפים רגעיים.",
                   subEn:
                     "Perfect for self-control — any unlock request waits 48 hours before taking effect.",
                 },

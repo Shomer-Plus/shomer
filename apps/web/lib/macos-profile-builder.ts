@@ -302,7 +302,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
   <key>PayloadOrganization</key>
   <string>Shomer Community</string>
   <key>PayloadRemovalDisallowed</key>
-  <${hasRemovalPassword ? "true" : "false"}/>
+  <${hasRemovalPassword || Boolean(opts.supervisedMode) ? "true" : "false"}/>
   <key>PayloadScope</key>
   <string>System</string>
   <key>PayloadType</key>

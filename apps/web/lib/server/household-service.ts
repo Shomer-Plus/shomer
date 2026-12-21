@@ -68,6 +68,10 @@ export interface HouseholdService {
   listDevices(familyId: string): Promise<PublicDevice[]>;
   getDevice(familyId: string, deviceId: string): Promise<PublicDevice | null>;
   verifyDevicePin(familyId: string, deviceId: string, pin: string): Promise<boolean>;
+  verifyDevicePinByToken(
+    deviceToken: string,
+    pin: string
+  ): Promise<{ deviceId: string; valid: boolean } | null>;
   deleteDevice(familyId: string, deviceId: string, guardianPin?: string): Promise<boolean>;
   createPairingCode(
     familyId: string,
@@ -245,6 +249,16 @@ export function createHouseholdService(storage: StorageAdapter): HouseholdServic
       if (!found) return false;
       if (!found.policy.guardianPinHash) return true;
       return verifySecret(pin, found.policy.guardianPinHash);
+    },
+
+    async verifyDevicePinByToken(deviceToken, pin) {
+      const db = await storage.read();
+      const tokenHash = sha256(deviceToken);
+      const found = db.devices.find((d) => d.deviceTokenHash === tokenHash);
+      if (!found) return null;
+      const hash = found.policy.guardianPinHash;
+      if (!hash) return { deviceId: found.id, valid: true };
+      return { deviceId: found.id, valid: verifySecret(pin, hash) };
     },
 
     async deleteDevice(familyId, deviceId, guardianPin) {

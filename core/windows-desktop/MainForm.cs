@@ -317,6 +317,10 @@ public sealed class MainForm : Form
                     break;
 
                 case "switch_account":
+                    if (!GuardianPinGate.PromptAndVerifyPin(this, _state, GuardianPinGate.ProtectedAction.DisableProtection))
+                    {
+                        break;
+                    }
                     if (!_state.SystemLockActive || _state.AllowRemoteUninstall)
                     {
                         _syncTimer.Stop();
@@ -387,6 +391,14 @@ public sealed class MainForm : Form
             string authTab = payload.GetProperty("authTab").GetString() ?? "email";
             string rawServer = payload.TryGetProperty("serverUrl", out var sv) ? (sv.GetString() ?? "") : "";
             string server = string.IsNullOrWhiteSpace(rawServer) ? StateStore.DefaultServerUrl : rawServer.Trim().TrimEnd('/');
+            if (!Uri.TryCreate(server, UriKind.Absolute, out var serverUri) ||
+                (!string.Equals(serverUri.Scheme, "https", StringComparison.OrdinalIgnoreCase) &&
+                 !(string.Equals(serverUri.Scheme, "http", StringComparison.OrdinalIgnoreCase) &&
+                   (string.Equals(serverUri.Host, "localhost", StringComparison.OrdinalIgnoreCase) || serverUri.Host == "127.0.0.1"))))
+            {
+                PostToWeb(new { type = "login_error", message = _state.Lang == "he" ? "כתובת שרת חייבת להשתמש ב-HTTPS מאובטח." : "Server URL must use HTTPS." });
+                return;
+            }
             string devName = (payload.GetProperty("deviceName").GetString() ?? Environment.MachineName).Trim();
 
             string endpoint = authTab == "email" ? $"{server}/api/sync/login-pair" : $"{server}/api/sync/pair";
@@ -460,6 +472,14 @@ public sealed class MainForm : Form
             var prevCategories = string.Join(",", _state.EnabledCategories ?? []);
             if (root.TryGetProperty("policyVersion", out var pv)) _state.PolicyVersion = pv.GetInt32();
             if (root.TryGetProperty("policy", out var pol)) ApplyPolicyJson(pol);
+            if (root.TryGetProperty("effectiveDnsFilter", out var eff))
+            {
+                if (TryReadStringList(eff, "blockedDomains", out var effBlk)) _state.EffectiveBlockedDomains = effBlk;
+                if (TryReadStringList(eff, "allowedDomains", out var effAlw)) _state.EffectiveAllowedDomains = effAlw;
+                if (TryReadStringList(eff, "explicitAllowedDomains", out var effExp)) _state.EffectiveExplicitAllowedDomains = effExp;
+                if (eff.TryGetProperty("allowlistOnly", out var effOnly) && effOnly.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    _state.EffectiveAllowlistOnly = effOnly.GetBoolean();
+            }
             _state.IsAdmin = InstallerOps.IsAdministrator();
             _state.DnsEndpoint = (!_state.IsPaused && _dns.ListeningPort > 0) ? $"127.0.0.1:{_dns.ListeningPort}" : "";
             StateStore.Save(_state);
@@ -543,6 +563,8 @@ public sealed class MainForm : Form
             _state.LockMode = lm.GetString()!.Trim();
         if (pol.TryGetProperty("guardianPinHash", out var pinHash))
             _state.GuardianPinHash = pinHash.GetString() ?? "";
+        if (pol.TryGetProperty("hasGuardianPin", out var hasPin) && hasPin.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            _state.HasGuardianPin = hasPin.GetBoolean();
 
         if (TryReadStringList(pol, "allowedAppIds", out var apps)) _state.AllowedAppIds = apps;
         if (TryReadStringList(pol, "enabledCategories", out var cats)) _state.EnabledCategories = cats;
@@ -569,6 +591,9 @@ public sealed class MainForm : Form
         {
             try
             {
+                // Release local DNS port & stop sync timer BEFORE spawning elevated instance (prevents port/DNS handoff race)
+                _syncTimer.Stop();
+                _dns.Stop();
                 string target = InstallerOps.GetCurrentExePath();
                 Process.Start(new ProcessStartInfo(target, "--enable-lock")
                 {
@@ -580,6 +605,8 @@ public sealed class MainForm : Form
             }
             catch (Exception ex)
             {
+                _dns.Start(tryPort53: false);
+                _syncTimer.Start();
                 PostToWeb(new { type = "system_lock_error", message = ex.Message });
             }
             return;

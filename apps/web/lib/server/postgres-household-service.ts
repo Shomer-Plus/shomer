@@ -308,42 +308,75 @@ export function createPostgresHouseholdService(pool: Pool): HouseholdService {
       return verifySecret(pin, hash);
     },
 
-    async deleteDevice(familyId, deviceId, guardianPin) {
+    async verifyDevicePinByToken(deviceToken, pin) {
       await ready();
-      const existing = await pool.query<DeviceRow>(
+      const tokenHash = sha256(deviceToken);
+      const res = await pool.query<DeviceRow>(
         `SELECT id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at
          FROM devices
-         WHERE family_id = $1 AND id = $2`,
-        [familyId, deviceId]
+         WHERE device_token_hash = $1`,
+        [tokenHash]
       );
-      if (!existing.rows[0]) {
-        return false;
-      }
-      const device = rowToFamilyDevice(existing.rows[0]);
-      assertGuardianPinIfLocked(device.policy, guardianPin, "delete this locked device");
+      const row = res.rows[0];
+      if (!row) return null;
+      const hash = row.policy.guardianPinHash;
+      if (!hash) return { deviceId: row.id, valid: true };
+      return { deviceId: row.id, valid: verifySecret(pin, hash) };
+    },
 
-      const cooldown = checkTimeDelayCooldown(device.policy, device.policy.unlockAvailableAt);
-      if (cooldown) {
-        if (cooldown.startedNow) {
-          const updatedPolicy: DevicePolicy = {
-            ...device.policy,
-            unlockAvailableAt: cooldown.unlockAvailableAt,
-          };
-          await pool.query(
-            `UPDATE devices
-             SET unlock_available_at = $1, policy = $2::jsonb
-             WHERE family_id = $3 AND id = $4`,
-            [new Date(cooldown.unlockAvailableAt), JSON.stringify(updatedPolicy), familyId, deviceId]
-          );
+    async deleteDevice(familyId, deviceId, guardianPin) {
+      await ready();
+      const client = await pool.connect();
+      let cooldownError: ServiceError | null = null;
+      let deleted = false;
+      try {
+        await client.query("BEGIN");
+        const existing = await client.query<DeviceRow>(
+          `SELECT id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at
+           FROM devices
+           WHERE family_id = $1 AND id = $2
+           FOR UPDATE`,
+          [familyId, deviceId]
+        );
+        if (!existing.rows[0]) {
+          await client.query("COMMIT");
+          return false;
         }
-        throw cooldown.error;
-      }
+        const device = rowToFamilyDevice(existing.rows[0]);
+        assertGuardianPinIfLocked(device.policy, guardianPin, "delete this locked device");
 
-      const res = await pool.query(
-        `DELETE FROM devices WHERE family_id = $1 AND id = $2`,
-        [familyId, deviceId]
-      );
-      return (res.rowCount ?? 0) > 0;
+        const cooldown = checkTimeDelayCooldown(device.policy, device.policy.unlockAvailableAt);
+        if (cooldown) {
+          if (cooldown.startedNow) {
+            const updatedPolicy: DevicePolicy = {
+              ...device.policy,
+              unlockAvailableAt: cooldown.unlockAvailableAt,
+            };
+            await client.query(
+              `UPDATE devices
+               SET unlock_available_at = $1, policy = $2::jsonb
+               WHERE family_id = $3 AND id = $4`,
+              [new Date(cooldown.unlockAvailableAt), JSON.stringify(updatedPolicy), familyId, deviceId]
+            );
+          }
+          await client.query("COMMIT");
+          cooldownError = cooldown.error;
+        } else {
+          const res = await client.query(
+            `DELETE FROM devices WHERE family_id = $1 AND id = $2`,
+            [familyId, deviceId]
+          );
+          await client.query("COMMIT");
+          deleted = (res.rowCount ?? 0) > 0;
+        }
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw err;
+      } finally {
+        client.release();
+      }
+      if (cooldownError) throw cooldownError;
+      return deleted;
     },
 
     async createPairingCode(familyId, deviceName, platform) {
@@ -369,65 +402,82 @@ export function createPostgresHouseholdService(pool: Pool): HouseholdService {
 
     async createPairingCodeForDevice(familyId, deviceId, guardianPin) {
       await ready();
-      const devRes = await pool.query<DeviceRow>(
-        `SELECT id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at
-         FROM devices
-         WHERE family_id = $1 AND id = $2`,
-        [familyId, deviceId]
-      );
-      if (!devRes.rows[0]) {
-        throw new ServiceError("Device not found.", "DEVICE_NOT_FOUND", 404);
-      }
-      const dev = rowToFamilyDevice(devRes.rows[0]);
-      assertGuardianPinIfLocked(
-        dev.policy,
-        guardianPin,
-        "generate a pairing code for this locked device"
-      );
-
-      const cooldown = checkTimeDelayCooldown(dev.policy, dev.policy.unlockAvailableAt);
-      if (cooldown) {
-        if (cooldown.startedNow) {
-          const updatedPolicy: DevicePolicy = {
-            ...dev.policy,
-            unlockAvailableAt: cooldown.unlockAvailableAt,
-          };
-          await pool.query(
-            `UPDATE devices
-             SET unlock_available_at = $1, policy = $2::jsonb
-             WHERE family_id = $3 AND id = $4`,
-            [new Date(cooldown.unlockAvailableAt), JSON.stringify(updatedPolicy), familyId, deviceId]
-          );
-        }
-        throw cooldown.error;
-      }
-
-      if (dev.policy.lockMode === "time_delay" && dev.policy.unlockAvailableAt) {
-        const clearedPolicy: DevicePolicy = {
-          ...dev.policy,
-          unlockAvailableAt: null,
-        };
-        await pool.query(
-          `UPDATE devices
-           SET unlock_available_at = NULL, policy = $1::jsonb
-           WHERE family_id = $2 AND id = $3`,
-          [JSON.stringify(clearedPolicy), familyId, deviceId]
+      const client = await pool.connect();
+      let cooldownError: ServiceError | null = null;
+      let created: PairingCodeRecord | null = null;
+      try {
+        await client.query("BEGIN");
+        const devRes = await client.query<DeviceRow>(
+          `SELECT id, family_id, name, platform, device_token_hash, policy_version, policy, unlock_available_at, created_at, last_synced_at
+           FROM devices
+           WHERE family_id = $1 AND id = $2
+           FOR UPDATE`,
+          [familyId, deviceId]
         );
-      }
+        if (!devRes.rows[0]) {
+          await client.query("COMMIT");
+          throw new ServiceError("Device not found.", "DEVICE_NOT_FOUND", 404);
+        }
+        const dev = rowToFamilyDevice(devRes.rows[0]);
+        assertGuardianPinIfLocked(
+          dev.policy,
+          guardianPin,
+          "generate a pairing code for this locked device"
+        );
 
-      await pool.query(
-        `DELETE FROM pairing_codes WHERE family_id = $1 AND expires_at <= NOW()`,
-        [familyId]
-      );
-      const code = randomPairingCode();
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-      const res = await pool.query<PairingCodeRow>(
-        `INSERT INTO pairing_codes (code, family_id, device_name, platform, target_device_id, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING code, family_id, device_name, platform, target_device_id, expires_at`,
-        [code, familyId, dev.name, dev.platform, dev.id, expiresAt]
-      );
-      return rowToPairingCode(res.rows[0]);
+        const cooldown = checkTimeDelayCooldown(dev.policy, dev.policy.unlockAvailableAt);
+        if (cooldown) {
+          if (cooldown.startedNow) {
+            const updatedPolicy: DevicePolicy = {
+              ...dev.policy,
+              unlockAvailableAt: cooldown.unlockAvailableAt,
+            };
+            await client.query(
+              `UPDATE devices
+               SET unlock_available_at = $1, policy = $2::jsonb
+               WHERE family_id = $3 AND id = $4`,
+              [new Date(cooldown.unlockAvailableAt), JSON.stringify(updatedPolicy), familyId, deviceId]
+            );
+          }
+          await client.query("COMMIT");
+          cooldownError = cooldown.error;
+        } else {
+          if (dev.policy.lockMode === "time_delay" && dev.policy.unlockAvailableAt) {
+            const clearedPolicy: DevicePolicy = {
+              ...dev.policy,
+              unlockAvailableAt: null,
+            };
+            await client.query(
+              `UPDATE devices
+               SET unlock_available_at = NULL, policy = $1::jsonb
+               WHERE family_id = $2 AND id = $3`,
+              [JSON.stringify(clearedPolicy), familyId, deviceId]
+            );
+          }
+
+          await client.query(
+            `DELETE FROM pairing_codes WHERE family_id = $1 AND expires_at <= NOW()`,
+            [familyId]
+          );
+          const code = randomPairingCode();
+          const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+          const res = await client.query<PairingCodeRow>(
+            `INSERT INTO pairing_codes (code, family_id, device_name, platform, target_device_id, expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING code, family_id, device_name, platform, target_device_id, expires_at`,
+            [code, familyId, dev.name, dev.platform, dev.id, expiresAt]
+          );
+          await client.query("COMMIT");
+          created = rowToPairingCode(res.rows[0]);
+        }
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw err;
+      } finally {
+        client.release();
+      }
+      if (cooldownError) throw cooldownError;
+      return created!;
     },
 
     async pairDevice(code) {
@@ -683,7 +733,8 @@ export function createPostgresHouseholdService(pool: Pool): HouseholdService {
         `SELECT id, family_id, device_id, device_name, reason, status, created_at, resolved_at
          FROM guardian_requests
          WHERE family_id = $1
-         ORDER BY created_at DESC`,
+         ORDER BY created_at DESC
+         LIMIT 100`,
         [familyId]
       );
       return res.rows.map(rowToGuardianRequest);
@@ -702,8 +753,19 @@ export function createPostgresHouseholdService(pool: Pool): HouseholdService {
         throw new ServiceError("Invalid device token.", "INVALID_DEVICE_TOKEN", 401);
       }
       const device = devRes.rows[0];
+      const pendingCountRes = await pool.query<{ cnt: string }>(
+        `SELECT COUNT(*)::text AS cnt FROM guardian_requests WHERE device_id = $1 AND status = 'pending'`,
+        [device.id]
+      );
+      if (Number(pendingCountRes.rows[0]?.cnt ?? "0") >= 10) {
+        throw new ServiceError(
+          "Too many pending unlock requests for this device.",
+          "TOO_MANY_PENDING_REQUESTS",
+          429
+        );
+      }
       const reqId = `req_${crypto.randomBytes(6).toString("hex")}`;
-      const cleanReason = reason.trim() || "Policy change request";
+      const cleanReason = (reason.trim() || "Policy change request").slice(0, 500);
 
       const res = await pool.query<GuardianRequestRow>(
         `INSERT INTO guardian_requests (id, family_id, device_id, device_name, reason, status)

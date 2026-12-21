@@ -66,7 +66,7 @@ export function parseDnsQueryWire(buf: Uint8Array): ParsedDnsWireQuery | null {
   // Reject responses (QR bit == 1)
   if ((buf[2] & 0x80) !== 0) return null;
   const qdCount = (buf[4] << 8) | buf[5];
-  if (qdCount < 1) return null;
+  if (qdCount !== 1) return null;
 
   const labels: string[] = [];
   let pos = 12;
