@@ -70,12 +70,21 @@ class ShomerVpnService : VpnService() {
 
         // Sinkhole routes for hardcoded public DNS / DoH resolvers (never includes 1.1.1.3 / 94.140.14.15 / 185.228.168.168)
         private val SINKHOLE_PUBLIC_DNS_IPV4 = listOf(
-            "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112",
+            "8.8.8.8", "8.8.4.4",
+            "1.1.1.1", "1.0.0.1", "1.1.1.2", "1.0.0.2",
+            "104.16.248.249", "104.16.249.249", // Cloudflare DoH bootstrap IPs
+            "9.9.9.9", "149.112.112.112",
             "208.67.222.222", "208.67.220.220",
+            "94.140.14.14", "94.140.15.15", // AdGuard unfiltered
+            "76.76.2.0", "194.242.2.2", "185.222.222.222", // ControlD / Mullvad / DNS.SB
         )
         private val SINKHOLE_PUBLIC_DNS_IPV6 = listOf(
             "2001:4860:4860::8888", "2001:4860:4860::8844",
             "2606:4700:4700::1111", "2606:4700:4700::1001",
+            "2606:4700:4700::1112", "2606:4700:4700::1002",
+            "2606:4700::6810:f8f9", "2606:4700::6810:f9f9", // Cloudflare DoH IPv6
+            "2620:fe::fe", "2620:fe::9", // Quad9 IPv6
+            "2620:119:35::35", "2620:119:53::53", // OpenDNS IPv6
         )
 
         private const val UPSTREAM_TIMEOUT_MS = 1500
@@ -305,15 +314,20 @@ class ShomerVpnService : VpnService() {
 
             prefs.savePolicySync(synced)
             val rawBlocked = DnsPacketProcessor.normalizeDomainSet(synced.blockedDomains.toSet())
-            val newBlocked = if (synced.policy.enforceSafeSearch || !synced.policy.level.equals("custom", true)) {
+            val offlineGambling = if (synced.policy.level.lowercase() in setOf("kosher", "strict", "family")) {
+                GamblingGuardCatalog.OFFLINE_GAMBLING_DOMAINS
+            } else {
+                emptySet()
+            }
+            val newBlocked = (if (synced.policy.enforceSafeSearch || !synced.policy.level.equals("custom", true)) {
                 rawBlocked + DnsPacketProcessor.GOOGLE_AD_AND_SHOPPING_DOMAINS
             } else {
                 rawBlocked
-            }
+            }) + offlineGambling
             val newAllowed = DnsPacketProcessor.normalizeDomainSet(synced.allowedDomains.toSet())
             val newUpstreams = synced.upstreamDns.ifEmpty { ShomerPrefs.DEFAULT_UPSTREAM_DNS }
             val newSafeSearch = synced.policy.enforceSafeSearch
-            val newAllowlistOnly = synced.allowlistOnly
+            val newAllowlistOnly = synced.allowlistOnly && newAllowed.isNotEmpty()
             val newFilteringMode = synced.policy.filteringMode
             val newCustomProxyUrl = synced.policy.customProxyUrl ?: ""
 
@@ -439,11 +453,16 @@ class ShomerVpnService : VpnService() {
         } else {
             defaultFallbackBlocklistForLevel(prefs.policyLevel)
         }
-        val newBlocked = if (prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)) {
+        val offlineGambling = if (prefs.policyLevel.lowercase() in setOf("kosher", "strict", "family")) {
+            GamblingGuardCatalog.OFFLINE_GAMBLING_DOMAINS
+        } else {
+            emptySet()
+        }
+        val newBlocked = (if (prefs.enforceSafeSearch || !prefs.policyLevel.equals("custom", true)) {
             baseBlocked + DnsPacketProcessor.GOOGLE_AD_AND_SHOPPING_DOMAINS
         } else {
             baseBlocked
-        }
+        }) + offlineGambling
         val newAllowed = DnsPacketProcessor.normalizeDomainSet(prefs.allowedDomains)
         val newUpstreams = prefs.upstreamDns
         val newSafeSearch = prefs.enforceSafeSearch

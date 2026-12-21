@@ -24,7 +24,7 @@ export async function GET() {
       database,
       dbConnected: dbHealth.connected,
       ...(dbHealth.latencyMs !== undefined ? { dbLatencyMs: dbHealth.latencyMs } : {}),
-      ...(dbHealth.error ? { dbError: dbHealth.error } : {}),
+      ...(dbHealth.error ? { dbError: "Database unavailable" } : {}),
       installerReady: installerBytes > 0,
       installerBytes,
       timestamp: new Date().toISOString(),

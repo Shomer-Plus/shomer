@@ -201,6 +201,17 @@ export function ServiceBrandIcon({
           <path fill="#FF3A44" d="M13.4 12l3.4 3.4-11.9 6.2c-.5.3-1 .3-1.3.1L13.4 12z" />
         </svg>
       );
+    case "gambling_betting":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <rect width="18" height="18" x="3" y="3" rx="4" fill="#E11D48" />
+          <circle cx="8.5" cy="8.5" r="1.5" fill="#FFF" />
+          <circle cx="15.5" cy="8.5" r="1.5" fill="#FFF" />
+          <circle cx="12" cy="12" r="1.5" fill="#FFF" />
+          <circle cx="8.5" cy="15.5" r="1.5" fill="#FFF" />
+          <circle cx="15.5" cy="15.5" r="1.5" fill="#FFF" />
+        </svg>
+      );
     case "news_portals":
     default:
       return (

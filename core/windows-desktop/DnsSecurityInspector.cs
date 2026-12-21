@@ -105,6 +105,7 @@ public static class DnsSecurityInspector
         if (a == 172 && b >= 16 && b <= 31) return true;
         if (a == 192 && b == 168) return true;
         if (a == 100 && b >= 64 && b <= 127) return true;
+        if (a >= 224) return true; // Multicast (224.0.0.0/4) & Reserved (240.0.0.0/4)
         return false;
     }
 
@@ -144,20 +145,30 @@ public static class DnsSecurityInspector
         // fc00::/7 (Unique Local Address — fc00:: through fdff::)
         if ((b[0] & 0xFE) == 0xFC) return true;
 
-        // fe80::/10 (Link-local unicast — fe80:: through febf::)
-        if (b[0] == 0xFE && (b[1] & 0xC0) == 0x80) return true;
+        // fe80::/10 (Link-local unicast) & fec0::/10 (Deprecated site-local) & ff00::/8 (Multicast)
+        if (b[0] == 0xFE && ((b[1] & 0xC0) == 0x80 || (b[1] & 0xC0) == 0xC0)) return true;
+        if (b[0] == 0xFF) return true;
 
-        // ::ffff:0:0/96 (IPv4-mapped IPv6 — e.g. ::ffff:127.0.0.1, ::ffff:10.0.0.1, ::ffff:192.168.1.1)
-        bool isIpv4Mapped = true;
+        // 64:ff9b::/96 (RFC 6052 NAT64 well-known prefix embedding private IPv4)
+        if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B &&
+            b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0 &&
+            b[8] == 0 && b[9] == 0 && b[10] == 0 && b[11] == 0)
+        {
+            string nat64Ipv4 = $"{b[12]}.{b[13]}.{b[14]}.{b[15]}";
+            return IsPrivateOrReservedIpv4(nat64Ipv4);
+        }
+
+        // ::/96 (IPv4-compatible IPv6, e.g. ::127.0.0.1) & ::ffff:0:0/96 (IPv4-mapped IPv6)
+        bool first10Zero = true;
         for (int i = 0; i < 10; i++)
         {
             if (b[i] != 0)
             {
-                isIpv4Mapped = false;
+                first10Zero = false;
                 break;
             }
         }
-        if (isIpv4Mapped && b[10] == 0xFF && b[11] == 0xFF)
+        if (first10Zero && ((b[10] == 0xFF && b[11] == 0xFF) || (b[10] == 0x00 && b[11] == 0x00)))
         {
             string mappedIpv4 = $"{b[12]}.{b[13]}.{b[14]}.{b[15]}";
             return IsPrivateOrReservedIpv4(mappedIpv4);

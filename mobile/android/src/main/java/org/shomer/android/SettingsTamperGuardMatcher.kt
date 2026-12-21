@@ -24,11 +24,16 @@ object SettingsTamperGuardMatcher {
         "com.android.settings",
         "com.samsung.android.settings",
         "com.miui.securitycenter",
+        "com.miui.permcenter",
+        "com.miui.powerkeeper",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
         "com.miui.packageinstaller",
         "com.samsung.android.packageinstaller",
         "com.android.vpndialogs",
+        "com.android.systemui",
+        "com.google.android.permissioncontroller",
+        "com.android.permissioncontroller",
     )
 
     private val SHOMER_IDENTITY_MARKERS: List<String> = listOf(
@@ -63,20 +68,33 @@ object SettingsTamperGuardMatcher {
         "בטל הפעלה",
         "מנהל מכשיר",
         "device admin",
-        // Accessibility disable
+        // Accessibility disable (Hebrew & English, Stock AOSP + MIUI/HyperOS + Samsung)
         "use shomer+",
         "stop shomer+",
+        "turn off",
         "השתמש ב-shomer+",
+        "השתמש ב-שומר+",
+        "שימוש ב-שומר+",
         "עצור את shomer+",
         "הפסק את shomer+",
+        "להפסיק",
+        "לעצור",
+        "עצור",
+        "הפסק",
+        "כיבוי",
         "accessibility",
         "נגישות",
-        // VPN disconnect / forget
+        // VPN disconnect / forget / Android 13-15 delete
         "disconnect",
         "forget vpn",
+        "delete vpn",
+        "always-on vpn",
+        "block connections without vpn",
         "התנתק",
         "נתק",
         "מחק פרופיל vpn",
+        "מחיקת vpn",
+        "vpn מופעל תמיד",
         "שכח vpn",
     )
 
@@ -87,6 +105,7 @@ object SettingsTamperGuardMatcher {
         "שם מארח של ספק dns פרטי",
     )
 
+    // Zero-Lockout: NEVER include "off"/"כבוי" here because main Network Settings shows "Private DNS: Off"
     private val PRIVATE_DNS_EDIT_MARKERS: List<String> = listOf(
         "dns.google",
         "one.one.one.one",
@@ -94,8 +113,8 @@ object SettingsTamperGuardMatcher {
         "dns.quad9.net",
         "dns.adguard.com",
         "dns.nextdns.io",
-        "off",
-        "כבוי",
+        "private dns provider hostname",
+        "שם מארח של ספק dns פרטי",
         "save",
         "שמור",
     )

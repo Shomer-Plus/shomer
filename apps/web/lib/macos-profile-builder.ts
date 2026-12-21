@@ -261,8 +261,8 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
         <key>DNSProtocol</key>
         <string>HTTPS</string>${serverAddressesBlock}
         <key>ServerURL</key>
-        <string>${escapeXml(dohServerUrl)}</string>${prohibitDisablementXml}
-      </dict>
+        <string>${escapeXml(dohServerUrl)}</string>
+      </dict>${prohibitDisablementXml}
       <key>PayloadDescription</key>
       <string>Shomer Encrypted DNS-over-HTTPS Protection for macOS</string>
       <key>PayloadDisplayName</key>

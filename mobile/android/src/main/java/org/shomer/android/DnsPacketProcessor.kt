@@ -200,11 +200,12 @@ object DnsPacketProcessor {
         }
 
         if (allowlistOnly) {
-            // In Default-Deny Kosher mode, explicit sub-blocks (e.g. images.google.com,
-            // encrypted-tbn0.gstatic.com, channels.whatsapp.com) still block even if a parent
-            // domain is in the Kosher allowlist. Everything else is blocked unless in normalizedAllowed.
-            if (matchesAnySuffix(domain, normalizedBlocked)) return true
-            return !matchesAnySuffix(domain, normalizedAllowed)
+            // In Default-Deny Kosher mode, longest-suffix match wins (equal-length explicit allowlist
+            // beats parent block, while more-specific sub-blocks like images.google.com beat google.com).
+            val allowDepth = longestMatchingSuffixLength(domain, normalizedAllowed)
+            val blockDepth = longestMatchingSuffixLength(domain, normalizedBlocked)
+            if (blockDepth > 0 && blockDepth > allowDepth) return true
+            return allowDepth == 0
         }
 
         if (normalizedBlocked.isEmpty()) return false
