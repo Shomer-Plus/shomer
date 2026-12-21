@@ -479,10 +479,19 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         );
       }
 
+      const resellerRes = await pool.query<{ status: string }>(
+        `SELECT status FROM resellers WHERE id = $1`,
+        [fam.reseller_id]
+      );
+      if (resellerRes.rows[0]?.status !== "active") {
+        throw new ServiceError("Reseller account is suspended.", "RESELLER_SUSPENDED", 403);
+      }
+
       const id = `prov_${crypto.randomBytes(6).toString("hex")}`;
       const rawToken = `shmr_prov_${crypto.randomBytes(18).toString("hex")}`;
       const enforcementMode = defaultEnforcementModeForPlatform(input.platform);
-      const ttlMinutes = typeof input.ttlMinutes === "number" ? input.ttlMinutes : 30;
+      const rawTtl = typeof input.ttlMinutes === "number" && Number.isFinite(input.ttlMinutes) ? input.ttlMinutes : 30;
+      const ttlMinutes = Math.min(1440, rawTtl);
       const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString();
       const deviceName = input.deviceName?.trim() || `${input.platform.toUpperCase()} Device`;
 
@@ -581,6 +590,27 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
           );
         }
 
+        // Prevent cross-tenant enrollment if household detached from reseller or reseller was suspended
+        const tenantCheck = await client.query<{ reseller_id: string | null; reseller_status: string | null }>(
+          `SELECT f.reseller_id, r.status AS reseller_status
+           FROM families f
+           LEFT JOIN resellers r ON r.id = f.reseller_id
+           WHERE f.id = $1`,
+          [row.household_id]
+        );
+        const tenant = tenantCheck.rows[0];
+        if (!tenant || tenant.reseller_id !== row.reseller_id || tenant.reseller_status !== "active") {
+          await client.query(`UPDATE provisioning_sessions SET status = 'expired' WHERE id = $1`, [
+            row.id,
+          ]);
+          await client.query("COMMIT");
+          throw new ServiceError(
+            "Provisioning session is no longer authorized for this household.",
+            "FORBIDDEN_TENANT",
+            403
+          );
+        }
+
         const deviceId = `dev_${crypto.randomBytes(6).toString("hex")}`;
         const deviceToken = `shmr_tok_${crypto.randomBytes(20).toString("hex")}`;
         const devicePlatform: DevicePlatform = devicePlatformForProvisioning(row.platform);
@@ -647,7 +677,14 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         `UPDATE families SET reseller_id = NULL WHERE id = $1 AND reseller_id IS NOT NULL`,
         [householdId]
       );
-      return (res.rowCount ?? 0) > 0;
+      if ((res.rowCount ?? 0) > 0) {
+        await pool.query(
+          `UPDATE provisioning_sessions SET status = 'expired' WHERE household_id = $1 AND status = 'pending'`,
+          [householdId]
+        );
+        return true;
+      }
+      return false;
     },
   };
 }

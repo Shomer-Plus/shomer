@@ -60,7 +60,7 @@ export function HonestProtectionMatrix() {
       aria-label={isHe ? "שקיפות מלאה: מה שומר+ חוסם בכל מכשיר" : "Full Transparency Matrix"}
       className="mx-auto max-w-[1040px] px-5 pb-16 sm:px-8"
     >
-      <div className="rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8">
+      <div className="rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-6 sm:p-8">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-[#a3e635]">
             <ShieldCheck className="h-5 w-5" />

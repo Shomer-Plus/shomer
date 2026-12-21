@@ -188,8 +188,8 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
         <key>DNSProtocol</key>
         <string>HTTPS</string>
         <key>ServerURL</key>
-        <string>${escapeXml(dohServerUrl)}</string>${prohibitDisablementXml}
-      </dict>
+        <string>${escapeXml(dohServerUrl)}</string>
+      </dict>${prohibitDisablementXml}
       <key>PayloadDescription</key>
       <string>Shomer Encrypted On-Device Family DNS</string>
       <key>PayloadDisplayName</key>
