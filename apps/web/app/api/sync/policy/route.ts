@@ -9,6 +9,7 @@ import {
   resolveBlockedAndroidPackages,
 } from "@/lib/domain/services-catalog";
 import { getHouseholdService, ServiceError } from "@/lib/server/household-service";
+import { enforceRateLimit, parseJsonBody } from "@/lib/server/http-utils";
 
 function extractBearerToken(req: Request): string {
   const auth = req.headers.get("authorization") ?? "";
@@ -50,6 +51,9 @@ export async function GET(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const limited = enforceRateLimit(req, "sync-policy-patch", 30, 60_000);
+  if (limited) return limited;
+
   const token = extractBearerToken(req);
   if (!token) {
     return NextResponse.json(
@@ -57,15 +61,9 @@ export async function PATCH(req: Request) {
       { status: 401 }
     );
   }
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON body.", code: "INVALID_JSON" },
-      { status: 400 }
-    );
-  }
+  const parsed = await parseJsonBody<Record<string, unknown>>(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   try {
     const patch =
       body && typeof body === "object" && !Array.isArray(body) && "patch" in body
