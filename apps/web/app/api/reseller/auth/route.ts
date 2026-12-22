@@ -46,7 +46,8 @@ export async function POST(req: Request) {
         contactEmail: typeof body.contactEmail === "string" ? body.contactEmail : "",
         adminEmail: typeof body.adminEmail === "string" ? body.adminEmail : "",
         adminPassword: typeof body.adminPassword === "string" ? body.adminPassword : "",
-        seatQuota: typeof body.seatQuota === "number" ? body.seatQuota : 10,
+        // Never trust client-supplied seatQuota on public self-registration
+        seatQuota: 10,
       });
       return attachOperatorCookie(noStoreJson({ ok: true, reseller, operator }, 201), operator.id);
     }

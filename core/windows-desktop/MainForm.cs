@@ -76,7 +76,7 @@ public sealed class MainForm : Form
         Load += async (_, _) => await InitWebViewAsync();
         FormClosing += (_, e) =>
         {
-            if (!_exiting && e.CloseReason == CloseReason.UserClosing && !string.IsNullOrEmpty(_state.DeviceToken) && _initialMode == "dashboard")
+            if (!_exiting && e.CloseReason == CloseReason.UserClosing && !string.IsNullOrEmpty(_state.DeviceToken) && _initialMode != "uninstall")
             {
                 e.Cancel = true;
                 Hide();
