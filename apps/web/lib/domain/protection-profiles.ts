@@ -70,6 +70,14 @@ export const GOOGLE_NO_IMAGES_DOMAINS: readonly string[] = [
   "imgs.search.brave.com",
   "s.yimg.com",
   "sp.yimg.com",
+  // Visual search & unfiltered GIF platforms
+  "lens.google.com",
+  "giphy.com",
+  "gph.is",
+  "tenor.com",
+  "yandex.net",
+  "yastatic.net",
+  "avatars.mds.yandex.net",
 ] as const;
 
 export const UNFILTERED_SEARCH_ENGINE_DOMAINS: readonly string[] = [

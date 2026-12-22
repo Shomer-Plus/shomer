@@ -150,16 +150,19 @@ public sealed class DnsEngine : IDisposable
     {
         var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            // Adult & explicit (always blocked in every level)
-            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com",
+            // Adult & explicit (always blocked in every level) + stranger cam platforms
+            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com", "fansly.com",
             "redtube.com", "youporn.com", "chaturbate.com", "brazzers.com", "spankbang.com",
             "eporner.com", "stripchat.com", "camsoda.com", "livejasmin.com",
+            "ometv.chat", "ome.tv", "azarlive.com", "azar.live", "monkey.app", "chatroulette.com",
+            "omegle.com", "camsurf.com", "shagle.com",
             // Anti-bypass: DoH canary & Private Relay & public DoH bootstrap domains (1-to-1 with Web DOH_BYPASS_DOMAINS)
             "use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com",
             "canary.mask.apple-dns.net", "dns.google", "dns.google.com",
             "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
             "one.one.one.one", "dns.quad9.net", "doh.opendns.com", "dns.adguard.com",
-            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.mullvad.net"
+            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.mullvad.net",
+            "sky.rethinkdns.com", "max.rethinkdns.com", "dns.controld.com", "doh.dns.sb", "doh.libredns.gr", "dns.yandex.ru"
         };
 
         string level = (st.Level ?? "kosher").Trim().ToLowerInvariant();
@@ -213,10 +216,28 @@ public sealed class DnsEngine : IDisposable
         {
             list.Add("images.google.com");
             list.Add("images.google.co.il");
+            list.Add("lens.google.com");
             list.Add("encrypted-tbn0.gstatic.com");
             list.Add("encrypted-tbn1.gstatic.com");
             list.Add("encrypted-tbn2.gstatic.com");
             list.Add("encrypted-tbn3.gstatic.com");
+            list.Add("giphy.com");
+            list.Add("tenor.com");
+        }
+        if (level is "kosher" or "business" or "strict" or "family")
+        {
+            list.Add("translate.goog");
+            list.Add("web.archive.org");
+            list.Add("archive.ph");
+            list.Add("archive.is");
+            list.Add("archive.today");
+            list.Add("yewtu.be");
+            list.Add("invidious.io");
+            list.Add("piped.video");
+            list.Add("plainproxy.com");
+            list.Add("yandex.com");
+            list.Add("yandex.ru");
+            list.Add("ya.ru");
         }
 
         // Optional external OSS blocklists in AppContext.BaseDirectory/lists/*.txt

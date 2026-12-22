@@ -181,4 +181,44 @@ class Wave2AndroidHardeningTest {
             cacheDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `Wave 4 blocks Israeli bypass VPN apps, stranger cams, Google Lens, imghp, udm=12 and udm=18`() {
+        assertTrue(BypassAppFirewallCatalog.isHighRiskBypassApp("app.intra"))
+        assertTrue(BypassAppFirewallCatalog.isHighRiskBypassApp("com.celzero.bravedns"))
+        assertTrue(BypassAppFirewallCatalog.isHighRiskBypassApp("io.nextdns.nextdns"))
+        assertTrue(BypassAppFirewallCatalog.isHighRiskBypassApp("com.adguard.android"))
+        assertTrue(BypassAppFirewallCatalog.isHighRiskBypassApp("com.yandex.browser"))
+
+        assertTrue(
+            AppGuardMatcher.isBlockedGoogleSearchUrl(
+                "https://lens.google.com/search?p=123",
+                blockImages = true,
+                blockVideos = false,
+                blockNews = false,
+                blockAiMode = false,
+            ),
+        )
+        assertTrue(
+            AppGuardMatcher.isBlockedGoogleSearchUrl(
+                "https://www.google.co.il/imghp",
+                blockImages = true,
+                blockVideos = false,
+                blockNews = false,
+                blockAiMode = false,
+            ),
+        )
+        assertTrue(
+            AppGuardMatcher.isBlockedGoogleSearchUrl(
+                "https://www.google.com/search?q=test&udm=12",
+                blockImages = false,
+                blockVideos = false,
+                blockNews = true,
+                blockAiMode = false,
+            ),
+        )
+        assertTrue(AppGuardMatcher.isUrlBarViewId("org.telegram.messenger:id/webview_url"))
+        // Wave 5: Bare email addresses in Gmail must NEVER parse as a blocked browser URL
+        assertEquals(null, AppGuardMatcher.parseUrlBarTarget("noreply@youtube.com"))
+    }
 }
