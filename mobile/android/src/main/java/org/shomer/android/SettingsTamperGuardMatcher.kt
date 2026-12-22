@@ -31,7 +31,6 @@ object SettingsTamperGuardMatcher {
         "com.miui.packageinstaller",
         "com.samsung.android.packageinstaller",
         "com.android.vpndialogs",
-        "com.android.systemui",
         "com.google.android.permissioncontroller",
         "com.android.permissioncontroller",
     )

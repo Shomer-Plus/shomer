@@ -1389,7 +1389,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startInAppUpdate(decision: AppUpdateEvaluator.Decision) {
         if (isDownloadingUpdate) return
-        if (!InAppUpdateInstaller.canInstallPackages(this)) {
+        if (!DeviceOwnerHardening.isDeviceOwner(this) && !InAppUpdateInstaller.canInstallPackages(this)) {
             Toast.makeText(
                 this,
                 t(
