@@ -3,6 +3,7 @@ interface Bucket {
   resetAt: number;
 }
 
+const MAX_BUCKETS = 10_000;
 const buckets = new Map<string, Bucket>();
 let lastPrune = Date.now();
 
@@ -31,6 +32,12 @@ export function checkRateLimit(
 
   const existing = buckets.get(key);
   if (!existing || existing.resetAt <= now) {
+    if (!existing && buckets.size >= MAX_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey !== undefined) {
+        buckets.delete(oldestKey);
+      }
+    }
     buckets.set(key, { count: 1, resetAt: now + opts.windowMs });
     return {
       allowed: true,
@@ -56,10 +63,24 @@ export function checkRateLimit(
 }
 
 export function getClientIp(req: Request): string {
+  // Only trust Cloudflare-specific headers when explicitly deployed behind Cloudflare;
+  // otherwise an attacker on Render/direct hosting could spoof CF-Connecting-IP per request.
+  if (process.env.TRUSTED_PROXY === "cloudflare") {
+    const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+    if (cfIp) return cfIp;
+    const trueClientIp = req.headers.get("true-client-ip")?.trim();
+    if (trueClientIp) return trueClientIp;
+  }
+  // Use the rightmost entry in X-Forwarded-For (appended by the trusted edge proxy),
+  // never the attacker-spoofable leftmost entry.
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const parts = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost;
   }
   const realIp = req.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;

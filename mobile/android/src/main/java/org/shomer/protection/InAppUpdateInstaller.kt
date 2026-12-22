@@ -69,7 +69,11 @@ object InAppUpdateInstaller {
         var conn: HttpURLConnection? = null
 
         while (redirects < MAX_REDIRECTS) {
-            conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val parsedUrl = URL(currentUrl)
+            if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                throw IllegalStateException("Refusing insecure non-HTTPS APK update URL")
+            }
+            conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
                 useCaches = false
@@ -102,6 +106,9 @@ object InAppUpdateInstaller {
                 throw IllegalStateException("Download failed with HTTP ${activeConn.responseCode}")
             }
             val totalBytes = activeConn.contentLengthLong
+            if (totalBytes > 0 && updatesDir.usableSpace < totalBytes + (5L * 1024L * 1024L)) {
+                throw IllegalStateException("Insufficient storage space to download update APK")
+            }
             var downloaded = 0L
             var lastPercent = -1
 
@@ -130,6 +137,9 @@ object InAppUpdateInstaller {
                     }
                     output.flush()
                 }
+            }
+            if (totalBytes > 0 && downloaded != totalBytes) {
+                throw IllegalStateException("Incomplete APK download ($downloaded of $totalBytes bytes)")
             }
         } catch (e: Exception) {
             tmpFile.delete()

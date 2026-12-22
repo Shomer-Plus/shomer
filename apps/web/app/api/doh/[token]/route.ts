@@ -21,6 +21,8 @@ import {
   triggerCommunityFeedWarmup,
 } from "@/lib/server/community-doh-cache";
 import { getHouseholdService } from "@/lib/server/household-service";
+import { enforceRateLimit } from "@/lib/server/http-utils";
+import { levelBaselineCategories } from "@/lib/domain/services-catalog";
 
 interface CachedDohPolicy {
   expiresAt: number;
@@ -44,6 +46,9 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
   const now = Date.now();
   const cached = policyCache.get(token);
   if (cached && cached.expiresAt > now) {
+    // True LRU recency refresh
+    policyCache.delete(token);
+    policyCache.set(token, cached);
     return cached;
   }
 
@@ -51,18 +56,23 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
   let checkAdultFeed = true;
   let checkGamblingFeed = true;
   let checkAdsFeed = true;
+  let foundDevice = false;
   try {
     const service = getHouseholdService();
     const synced =
       (await service.getPolicyByDeviceToken(token)) ??
       (token.startsWith("dev_") ? await service.getPolicyByDeviceId(token) : null);
     if (synced) {
+      foundDevice = true;
       filter = deriveEffectiveDnsFilter(synced.policy, new Date(now));
       const lvl = synced.policy.level;
-      const cats = new Set(synced.policy.enabledCategories ?? []);
-      checkAdultFeed = true;
-      checkGamblingFeed = lvl !== "basic" || cats.has("gambling");
-      checkAdsFeed = lvl !== "custom" || cats.has("ads_trackers");
+      const effectiveCats = new Set([
+        ...levelBaselineCategories(lvl),
+        ...(synced.policy.enabledCategories ?? []),
+      ]);
+      checkAdultFeed = effectiveCats.has("adult");
+      checkGamblingFeed = effectiveCats.has("gambling");
+      checkAdsFeed = effectiveCats.has("ads_trackers");
     } else {
       filter = deriveEffectiveDnsFilter({ level: "family", enforceSafeSearch: true }, new Date(now));
     }
@@ -79,11 +89,16 @@ async function resolveFilterForToken(token: string): Promise<CachedDohPolicy> {
     checkAdsFeed,
   };
 
-  // Cap in-memory cache size to prevent unbounded growth
-  if (policyCache.size > 2000) {
-    policyCache.clear();
+  // Only cache valid devices so random unauthenticated tokens cannot evict real households
+  if (foundDevice) {
+    if (policyCache.size >= 2000) {
+      const oldestKey = policyCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        policyCache.delete(oldestKey);
+      }
+    }
+    policyCache.set(token, entry);
   }
-  policyCache.set(token, entry);
   return entry;
 }
 
@@ -186,11 +201,47 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ token: string }> }
 ) {
+  const limited = enforceRateLimit(req, "doh-query", 600, 60_000);
+  if (limited) return limited;
+
   const { token } = await context.params;
   if (!token || token.length > 200) {
     return NextResponse.json({ error: "Invalid token" }, { status: 400 });
   }
-  const bytes = new Uint8Array(await req.arrayBuffer());
+  // Hard pre-check on Content-Length + bounded stream read to prevent unauthenticated OOM DoS
+  const contentLengthHeader = req.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (!Number.isFinite(declared) || declared < 12 || declared > 4096) {
+      return NextResponse.json({ error: "Invalid DNS payload size" }, { status: 400 });
+    }
+  }
+  const reader = req.body?.getReader();
+  let bytes: Uint8Array;
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > 4096) {
+          await reader.cancel().catch(() => undefined);
+          return NextResponse.json({ error: "Invalid DNS payload size" }, { status: 413 });
+        }
+        chunks.push(value);
+      }
+    }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    bytes = new Uint8Array(await req.arrayBuffer());
+  }
   if (bytes.length < 12 || bytes.length > 4096) {
     return NextResponse.json({ error: "Invalid DNS payload size" }, { status: 400 });
   }
@@ -212,6 +263,12 @@ export async function GET(
       { ok: true, protocol: "RFC 8484 DNS-over-HTTPS", service: "shomer-doh" },
       { status: 200 }
     );
+  }
+  const limited = enforceRateLimit(req, "doh-query", 600, 60_000);
+  if (limited) return limited;
+
+  if (dnsParam.length > 5500 || !/^[A-Za-z0-9_-]+$/.test(dnsParam)) {
+    return NextResponse.json({ error: "Invalid base64url dns parameter" }, { status: 400 });
   }
   try {
     const padded = dnsParam.replace(/-/g, "+").replace(/_/g, "/");

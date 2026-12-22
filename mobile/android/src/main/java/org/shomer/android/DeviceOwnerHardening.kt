@@ -23,8 +23,12 @@ object DeviceOwnerHardening {
     private val CHROMIUM_BROWSER_PACKAGES: List<String> = listOf(
         "com.android.chrome",
         "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
         "com.microsoft.emmx",
         "com.brave.browser",
+        "com.vivaldi.browser",
+        "org.cromite.cromite",
     )
 
     private val SOCIAL_AND_VIDEO_PACKAGES: List<String> = listOf(
@@ -81,6 +85,15 @@ object DeviceOwnerHardening {
             dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             dpm.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                dpm.addUserRestriction(admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    dpm.addUserRestriction(admin, "no_add_clone_profile")
+                } catch (_: Exception) {
+                }
+            }
             dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
             if (lockFactoryReset) {
                 dpm.addUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
@@ -123,9 +136,13 @@ object DeviceOwnerHardening {
             .toSet()
 
         val applied = try {
+            val store = context.applicationContext.getSharedPreferences(SUSPENSION_PREFS, Context.MODE_PRIVATE)
+            val hiddenNow = HashSet<String>(store.getStringSet("hidden_packages", emptySet()) ?: emptySet())
             for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
                 try {
-                    dpm.setApplicationHidden(admin, storePkg, hideAppStore && storePkg !in normalizedAllowed)
+                    val hide = hideAppStore && storePkg !in normalizedAllowed
+                    dpm.setApplicationHidden(admin, storePkg, hide)
+                    if (hide) hiddenNow.add(storePkg) else hiddenNow.remove(storePkg)
                 } catch (_: Exception) {
                 }
             }
@@ -135,9 +152,11 @@ object DeviceOwnerHardening {
                     (pkg in normalizedBlocked || (hideDistractionApps && pkg in SOCIAL_AND_VIDEO_PACKAGES))
                 try {
                     dpm.setApplicationHidden(admin, pkg, shouldHide)
+                    if (shouldHide) hiddenNow.add(pkg) else hiddenNow.remove(pkg)
                 } catch (_: Exception) {
                 }
             }
+            store.edit().putStringSet("hidden_packages", hiddenNow).apply()
             true
         } catch (_: Exception) {
             false
@@ -248,6 +267,7 @@ object DeviceOwnerHardening {
         blockVideos: Boolean,
         blockShopping: Boolean,
         blockAiMode: Boolean,
+        blockNews: Boolean = false,
     ): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return false
@@ -265,10 +285,30 @@ object DeviceOwnerHardening {
             "*://*.doubleclick.net/*",
         )
         if (blockImages || isStrictOrKosher) {
-            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=isch*", "*://*.google.*/*udm=2*", "*://images.google.*/*"))
+            urlBlocklist.addAll(
+                listOf(
+                    "*://*.google.*/*tbm=isch*",
+                    "*://*.google.*/*udm=2*",
+                    "*://images.google.*/*",
+                    "*://lens.google.com/*",
+                    "*://*.google.*/imghp*",
+                ),
+            )
+        }
+        if (blockVideos || isStrictOrKosher || normLevel == "family") {
+            urlBlocklist.addAll(
+                listOf(
+                    "*://*.youtube.com/shorts/*",
+                    "*://youtube.com/shorts/*",
+                    "*://m.youtube.com/shorts/*",
+                ),
+            )
         }
         if (blockVideos || isStrictOrKosher) {
             urlBlocklist.addAll(listOf("*://*.google.*/*tbm=vid*", "*://*.google.*/*udm=7*", "*://*.google.*/*udm=39*"))
+        }
+        if (blockNews || normLevel == "kosher") {
+            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=nws*", "*://*.google.*/*udm=12*", "*://news.google.*/*"))
         }
         if (blockShopping || isStrictOrKosher) {
             urlBlocklist.addAll(listOf("*://*.google.*/*tbm=shop*", "*://*.google.*/*udm=28*", "*://shopping.google.*/*"))
@@ -281,8 +321,14 @@ object DeviceOwnerHardening {
             putBoolean("ForceGoogleSafeSearch", enforceSafeSearch)
             putInt("ForceYouTubeRestrict", if (blockVideos || isStrictOrKosher) 2 else 1)
             putString("DnsOverHttpsMode", "off")
+            putBoolean("BuiltInDnsClientEnabled", false)
             putBoolean("QuicAllowed", false)
-            putInt("IncognitoModeAvailability", if (isStrictOrKosher) 1 else 0)
+            putBoolean("BrowserGuestModeEnabled", false)
+            putInt("DeveloperToolsAvailability", 2)
+            putInt("IncognitoModeAvailability", if (isStrictOrKosher || normLevel == "family" || enforceSafeSearch) 1 else 0)
+            if (isStrictOrKosher) {
+                putBoolean("AllowDeletingBrowserHistory", false)
+            }
             putString("URLBlocklist", urlBlocklist.joinToString(prefix = "[\"", postfix = "\"]", separator = "\",\""))
         }
 
@@ -317,9 +363,12 @@ object DeviceOwnerHardening {
             for (pkg in CHROMIUM_BROWSER_PACKAGES) {
                 try { dpm.setApplicationRestrictions(admin, pkg, Bundle()) } catch (_: Exception) {}
             }
-            for (pkg in SOCIAL_AND_VIDEO_PACKAGES) {
+            val store = context.applicationContext.getSharedPreferences(SUSPENSION_PREFS, Context.MODE_PRIVATE)
+            val previouslyHidden = store.getStringSet("hidden_packages", emptySet())?.toSet() ?: emptySet()
+            for (pkg in (SOCIAL_AND_VIDEO_PACKAGES + previouslyHidden).distinct()) {
                 try { dpm.setApplicationHidden(admin, pkg, false) } catch (_: Exception) {}
             }
+            store.edit().remove("hidden_packages").apply()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 dpm.setGlobalPrivateDnsModeOpportunistic(admin)
@@ -333,6 +382,15 @@ object DeviceOwnerHardening {
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_VPN)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_USER)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADD_MANAGED_PROFILE)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    dpm.clearUserRestriction(admin, "no_add_clone_profile")
+                } catch (_: Exception) {
+                }
+            }
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             true

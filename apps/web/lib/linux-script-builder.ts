@@ -32,10 +32,9 @@ function sanitizeComment(raw: string): string {
 }
 
 export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
-  const isBasic = opts.level === "basic";
-  const primaryDns = isBasic
-    ? "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com"
-    : "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com";
+  // Always enforce adult-safe Cloudflare Family DoT across all Linux levels (never fail open)
+  const primaryDns =
+    "1.1.1.3#family.cloudflare-dns.com 2606:4700:4700::1113#family.cloudflare-dns.com";
   const fallbackDns =
     "1.0.0.3#family.cloudflare-dns.com 2606:4700:4700::1003#family.cloudflare-dns.com";
 
@@ -95,9 +94,10 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     "}",
     "",
     "remove_hosts_block() {",
-    '  if [ -f "$HOSTS_FILE" ] && grep -Fq "$HOSTS_BEGIN" "$HOSTS_FILE"; then',
+    '  if [ -f "$HOSTS_FILE" ] && grep -Fq "$HOSTS_BEGIN" "$HOSTS_FILE" && grep -Fq "$HOSTS_END" "$HOSTS_FILE"; then',
     '    local tmp_hosts',
     '    tmp_hosts="$(mktemp)"',
+    '    trap \'rm -f "$tmp_hosts"\' RETURN',
     '    awk -v start="$HOSTS_BEGIN" -v end="$HOSTS_END" \'',
     "      $0 == start { skip = 1; next }",
     "      $0 == end { skip = 0; next }",
@@ -131,10 +131,14 @@ export function generateLinuxSetupScript(opts: LinuxScriptOptions): string {
     "}",
     "",
     "verify_dns_resolution() {",
+    "  if command -v systemctl >/dev/null 2>&1 && ! systemctl is-active --quiet systemd-resolved; then",
+    "    return 1",
+    "  fi",
     "  if command -v resolvectl >/dev/null 2>&1; then",
     "    if resolvectl query cloudflare.com >/dev/null 2>&1; then",
     "      return 0",
     "    fi",
+    "    return 1",
     "  fi",
     "  if command -v getent >/dev/null 2>&1; then",
     "    if getent ahosts cloudflare.com >/dev/null 2>&1; then",

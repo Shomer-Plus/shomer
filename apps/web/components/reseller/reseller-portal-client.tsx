@@ -165,26 +165,30 @@ export function ResellerPortalClient() {
           }
         : { action: "login", email, password };
 
-    const res = await fetch("/api/reseller/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      operator?: OperatorPrincipal;
-    };
-    if (!res.ok || !data.operator) {
-      setError(data.error ?? (isHe ? "שגיאת התחברות" : "Authentication failed"));
-      return;
-    }
-    setOperator(data.operator);
-    await loadSummary();
     try {
-      if (!window.localStorage.getItem(RESELLER_TOUR_STORAGE_KEY)) {
-        setTourOpen(true);
+      const res = await fetch("/api/reseller/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        operator?: OperatorPrincipal;
+      };
+      if (!res.ok || !data.operator) {
+        setError(data.error ?? (isHe ? "שגיאת התחברות" : "Authentication failed"));
+        return;
       }
-    } catch {}
+      setOperator(data.operator);
+      await loadSummary();
+      try {
+        if (!window.localStorage.getItem(RESELLER_TOUR_STORAGE_KEY)) {
+          setTourOpen(true);
+        }
+      } catch {}
+    } catch {
+      setError(isHe ? "שגיאת חיבור לשרת. נסה שוב." : "Connection error. Please try again.");
+    }
   };
 
   const handleLogout = async () => {
@@ -222,6 +226,8 @@ export function ResellerPortalClient() {
       setCustPassword("");
       setAddCustomerOpen(false);
       await loadSummary();
+    } catch {
+      setError(isHe ? "שגיאת חיבור לשרת. נסה שוב." : "Connection error. Please try again.");
     } finally {
       setCreating(false);
     }
@@ -740,6 +746,7 @@ export function ResellerPortalClient() {
               </div>
 
               <ProvisioningPanel
+                key={selectedHousehold.id}
                 isHe={isHe}
                 household={selectedHousehold}
                 sessions={sessions}
@@ -798,6 +805,14 @@ export function ResellerPortalClient() {
             ? "הלקוח יקבל חשבון שומר+ פרטי ויוכל להתחבר לניהול המכשירים שלו."
             : "Creates a dedicated Household under your shop with full customer privacy."}
         </p>
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[13px] text-red-400"
+          >
+            {error}
+          </div>
+        )}
         <form onSubmit={handleCreateHousehold} className="space-y-4">
           <div className="space-y-1.5">
             <label className="block text-[13px] font-medium" style={{ color: "var(--fg-muted)" }}>

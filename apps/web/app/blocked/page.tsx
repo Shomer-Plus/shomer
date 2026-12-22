@@ -4,8 +4,9 @@ import { Navbar } from "@/components/navbar";
 import { BlockedClient } from "@/components/blocked-client";
 
 export const metadata: Metadata = {
-  title: "אתר חסום | שומר+ (Shomer+)",
+  title: "אתר חסום",
   description: "הגישה לאתר זה נחסמה על ידי מערכת ההגנה של שומר+.",
+  robots: { index: false, follow: false },
 };
 
 export default function BlockedPage() {

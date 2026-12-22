@@ -193,10 +193,12 @@ object ShomerApiClient {
             response.optJSONArray("allowedAppPackages")
                 ?: response.optJSONObject("policy")?.optJSONArray("allowedAppPackages"),
         )
+        val isStrictOrKosher = policy.level.equals("kosher", true) || policy.level.equals("strict", true)
+        val isKosher = policy.level.equals("kosher", true)
         val googleTabsObj = response.optJSONObject("googleTabGuard")
-        val blockGoogleVideos = googleTabsObj?.optBoolean("blockVideos", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
-        val blockGoogleNews = googleTabsObj?.optBoolean("blockNews", policy.level.equals("kosher", true)) ?: false
-        val blockGoogleAiMode = googleTabsObj?.optBoolean("blockAiMode", policy.level.equals("kosher", true) || policy.level.equals("strict", true)) ?: false
+        val blockGoogleVideos = googleTabsObj?.optBoolean("blockVideos", isStrictOrKosher) ?: isStrictOrKosher
+        val blockGoogleNews = googleTabsObj?.optBoolean("blockNews", isKosher) ?: isKosher
+        val blockGoogleAiMode = googleTabsObj?.optBoolean("blockAiMode", isStrictOrKosher) ?: isStrictOrKosher
         val blockGoogleShopping = googleTabsObj?.optBoolean("blockShopping", true) ?: true
         return PolicySyncResult(
             deviceId = deviceId,

@@ -20,8 +20,10 @@ class ShomerBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != Intent.ACTION_USER_UNLOCKED &&
             action != Intent.ACTION_MY_PACKAGE_REPLACED &&
-            action != "android.intent.action.QUICKBOOT_POWERON"
+            action != "android.intent.action.QUICKBOOT_POWERON" &&
+            action != "com.htc.intent.action.QUICKBOOT_POWERON"
         ) {
             return
         }
@@ -32,7 +34,7 @@ class ShomerBootReceiver : BroadcastReceiver() {
         // Re-arm 15-minute unattended WorkManager progressive sync after reboot / app update
         org.shomer.protection.ProgressiveSyncScheduler.schedule(context)
 
-        // Only start VPN if user already granted VPN consent
+        // Only start VPN if user already granted VPN consent; never fail silently on Android 12-15 FGS restrictions
         if (VpnService.prepare(context) == null) {
             try {
                 val svcIntent = Intent(context, ShomerVpnService::class.java).apply {
@@ -42,7 +44,10 @@ class ShomerBootReceiver : BroadcastReceiver() {
                 Log.i(TAG, "Auto-started ShomerVpnService after $action")
             } catch (e: Exception) {
                 Log.w(TAG, "Could not auto-start ShomerVpnService on $action: ${e.message}")
+                ShomerVpnService.showProtectionStoppedAlert(context)
             }
+        } else {
+            ShomerVpnService.showProtectionStoppedAlert(context)
         }
     }
 }

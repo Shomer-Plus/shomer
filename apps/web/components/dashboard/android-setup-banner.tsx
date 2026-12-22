@@ -181,8 +181,8 @@ export function AndroidSetupBanner({ isHe }: AndroidSetupBannerProps) {
                   </div>
                   <p style={{ color: "var(--fg-muted)" }} className="leading-relaxed">
                     {isHe
-                      ? "1. במכשיר אנדרואיד חדש (או לאחר איפוס להגדרות יצרן), הקישו 6 פעמים על מסך הפתיחה («ברוכים הבאים»). 2. חברו ל-Wi-Fi וסרקו את קוד ה-QR הזה. 3. שומר+ יותקן אוטומטית כ-Device Owner — מתקין את רישיון ה-CA בשקט, מעלים את Play Store ו-GetApps ומונע הסרה בלי אף הגדרה ידנית."
-                      : "1. On a new or factory-reset Android phone, tap 6 times on the Welcome screen. 2. Connect to Wi-Fi and scan this QR code. 3. Shomer+ installs silently as Device Owner — auto-trusting the CA license, hiding Play Store & GetApps, and locking uninstall with zero manual settings."}
+                      ? "1. במכשיר אנדרואיד חדש (או לאחר איפוס להגדרות יצרן), הקישו 6 פעמים על מסך הפתיחה («ברוכים הבאים»). 2. חברו ל-Wi-Fi וסרקו את קוד ה-QR הזה. 3. שומר+ יותקן אוטומטית כ-Device Owner — מפעיל סינון DNS/VPN נקי (ללא תעודות CA), מעלים את Play Store ו-GetApps ומונע הסרה בלי אף הגדרה ידנית."
+                      : "1. On a new or factory-reset Android phone, tap 6 times on the Welcome screen. 2. Connect to Wi-Fi and scan this QR code. 3. Shomer+ installs silently as Device Owner — enabling clean DNS/VPN protection (zero CA certs), hiding Play Store & GetApps, and locking uninstall with zero manual settings."}
                   </p>
                 </div>
               </div>

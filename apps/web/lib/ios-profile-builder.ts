@@ -154,7 +154,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
 
   const trimmedPin = opts.guardianPin.trim();
   const hasRemovalPassword = opts.lockProfileRemoval && trimmedPin.length >= 4;
-  const prohibitDisablement = Boolean(opts.supervisedMode || hasRemovalPassword);
+  const prohibitDisablement = Boolean(opts.supervisedMode);
   const dohServerUrl = resolveIosDohServerUrl(opts);
   const prohibitDisablementXml = prohibitDisablement
     ? "\n        <key>ProhibitDisablement</key>\n        <true/>"
@@ -188,8 +188,8 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
         <key>DNSProtocol</key>
         <string>HTTPS</string>
         <key>ServerURL</key>
-        <string>${escapeXml(dohServerUrl)}</string>${prohibitDisablementXml}
-      </dict>
+        <string>${escapeXml(dohServerUrl)}</string>
+      </dict>${prohibitDisablementXml}
       <key>PayloadDescription</key>
       <string>Shomer Encrypted On-Device Family DNS</string>
       <key>PayloadDisplayName</key>
@@ -252,7 +252,7 @@ ${removalPasswordBlock}
   <key>PayloadOrganization</key>
   <string>Shomer Community</string>
   <key>PayloadRemovalDisallowed</key>
-  <${hasRemovalPassword ? "true" : "false"}/>
+  <${hasRemovalPassword || Boolean(opts.supervisedMode) ? "true" : "false"}/>
   <key>PayloadType</key>
   <string>Configuration</string>
   <key>PayloadUUID</key>

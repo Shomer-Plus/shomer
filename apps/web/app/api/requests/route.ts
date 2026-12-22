@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService } from "@/lib/server/household-service";
-import { enforceRateLimit, errorToResponse, parseJsonBody } from "@/lib/server/http-utils";
+import {
+  enforceGuardianPinRateLimit,
+  enforceRateLimit,
+  errorToResponse,
+  parseJsonBody,
+} from "@/lib/server/http-utils";
 
 export async function POST(req: Request) {
   const session = await getCurrentSession();
@@ -28,6 +33,10 @@ export async function POST(req: Request) {
       { error: "Invalid request payload.", code: "INVALID_PAYLOAD" },
       { status: 400 }
     );
+  }
+  if (typeof body.guardianPin === "string" && body.guardianPin.trim().length > 0) {
+    const pinLimited = enforceGuardianPinRateLimit(`family:${session.familyId}`);
+    if (pinLimited) return pinLimited;
   }
   try {
     const resolved = await getHouseholdService().resolveUnlockRequest(

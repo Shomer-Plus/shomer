@@ -216,7 +216,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
   const trimmedPin = (opts.guardianPin ?? "").trim();
   const hasRemovalPassword =
     (opts.lockProfileRemoval ?? true) && trimmedPin.length >= 4;
-  const prohibitDisablement = Boolean(opts.supervisedMode || hasRemovalPassword);
+  const prohibitDisablement = Boolean(opts.supervisedMode);
   const prohibitDisablementXml = prohibitDisablement
     ? "\n        <key>ProhibitDisablement</key>\n        <true/>"
     : "";
@@ -261,8 +261,8 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
         <key>DNSProtocol</key>
         <string>HTTPS</string>${serverAddressesBlock}
         <key>ServerURL</key>
-        <string>${escapeXml(dohServerUrl)}</string>${prohibitDisablementXml}
-      </dict>
+        <string>${escapeXml(dohServerUrl)}</string>
+      </dict>${prohibitDisablementXml}
       <key>PayloadDescription</key>
       <string>Shomer Encrypted DNS-over-HTTPS Protection for macOS</string>
       <key>PayloadDisplayName</key>
@@ -275,7 +275,10 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
       <string>${dnsUuid}</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
-    </dict>
+    </dict>${
+      opts.supervisedMode === false
+        ? ""
+        : `
     <dict>
       <key>PayloadDisplayName</key>
       <string>Shomer Web Content Filter</string>
@@ -291,7 +294,8 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
       <string>BuiltIn</string>
       <key>AutoFilterEnabled</key>
       <true/>${webFilterExtraBlocks ? `\n${webFilterExtraBlocks}` : ""}
-    </dict>${removalPasswordBlock}
+    </dict>`
+    }${removalPasswordBlock}
   </array>
   <key>PayloadDescription</key>
   <string>Shomer Encrypted DNS &amp; Web Content Protection Profile for macOS</string>
@@ -302,7 +306,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
   <key>PayloadOrganization</key>
   <string>Shomer Community</string>
   <key>PayloadRemovalDisallowed</key>
-  <${hasRemovalPassword ? "true" : "false"}/>
+  <${hasRemovalPassword || Boolean(opts.supervisedMode) ? "true" : "false"}/>
   <key>PayloadScope</key>
   <string>System</string>
   <key>PayloadType</key>

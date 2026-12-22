@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { signMobileConfigIfConfigured } from "@/lib/server/apple-profile-signer";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService } from "@/lib/server/household-service";
-import { enforceRateLimit, errorToResponse } from "@/lib/server/http-utils";
+import {
+  enforceGuardianPinRateLimit,
+  enforceRateLimit,
+  errorToResponse,
+} from "@/lib/server/http-utils";
 import { generateIosMobileConfig } from "@/lib/ios-profile-builder";
 
 export async function GET(
@@ -39,7 +43,15 @@ export async function GET(
     const rawPin = url.searchParams.get("pin") ?? req.headers.get("x-guardian-pin") ?? "";
     const pin = rawPin.trim();
 
+    if (device.policy.lockMode === "guardian_pin" && device.policy.hasGuardianPin && pin.length === 0) {
+      return NextResponse.json(
+        { error: "Guardian PIN is required to download a profile for a PIN-locked device.", code: "GUARDIAN_PIN_REQUIRED" },
+        { status: 403 }
+      );
+    }
     if (pin.length > 0 && device.policy.hasGuardianPin) {
+      const pinLimited = enforceGuardianPinRateLimit(id);
+      if (pinLimited) return pinLimited;
       const valid = await service.verifyDevicePin(session.familyId, id, pin);
       if (!valid) {
         return NextResponse.json(
@@ -49,11 +61,7 @@ export async function GET(
       }
     }
 
-    const rawDohToken =
-      url.searchParams.get("dohToken") ??
-      req.headers.get("x-doh-token") ??
-      device.id;
-    const dohToken = rawDohToken.trim();
+    const dohToken = device.id;
     const dohOrigin =
       process.env.NEXT_PUBLIC_APP_URL?.trim() ||
       (url.protocol === "https:" ? url.origin : undefined);
@@ -69,7 +77,7 @@ export async function GET(
       customAllowlist: device.policy.customAllowlist ?? [],
       dohToken,
       dohOrigin,
-      supervisedMode: device.policy.lockMode !== "unlocked",
+      supervisedMode: url.searchParams.get("supervised") === "true",
     });
 
     const { payload, signed } = signMobileConfigIfConfigured(xml);

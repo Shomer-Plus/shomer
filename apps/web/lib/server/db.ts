@@ -7,12 +7,18 @@ declare global {
 const schemaPromises = new WeakMap<Pool, Promise<void>>();
 
 export function createPool(connectionString: string): Pool {
-  return new Pool({
+  const pool = new Pool({
     connectionString,
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+    statement_timeout: 10_000,
   });
+  // Prevent unhandled EventEmitter 'error' from crashing Node.js when Neon/Render drops idle sockets
+  pool.on("error", (err) => {
+    console.error("[shomer-db] Idle pool client error:", err.message);
+  });
+  return pool;
 }
 
 export function getDbPool(connectionString: string = process.env.DATABASE_URL ?? ""): Pool {
@@ -136,12 +142,18 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_family_id ON sessions(family_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_devices_family_id ON devices(family_id);
 CREATE INDEX IF NOT EXISTS idx_pairing_codes_family_id ON pairing_codes(family_id);
 CREATE INDEX IF NOT EXISTS idx_guardian_requests_family_device ON guardian_requests(family_id, device_id);
+CREATE INDEX IF NOT EXISTS idx_guardian_requests_device_created ON guardian_requests(device_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_guardian_requests_device_pending ON guardian_requests(device_id) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_guardian_requests_family_created ON guardian_requests(family_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_families_reseller_id ON families(reseller_id);
 CREATE INDEX IF NOT EXISTS idx_operators_reseller_id ON operators(reseller_id);
 CREATE INDEX IF NOT EXISTS idx_provisioning_sessions_reseller ON provisioning_sessions(reseller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_provisioning_sessions_household_status ON provisioning_sessions(household_id, status);
+CREATE INDEX IF NOT EXISTS idx_provisioning_sessions_reseller_household ON provisioning_sessions(reseller_id, household_id, created_at DESC);
 `;
 
 const SCHEMA_ADVISORY_LOCK_ID = 742910384;
@@ -168,6 +180,9 @@ export function ensureSchema(pool: Pool): Promise<void> {
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'devices' AND column_name = 'enforcement_mode'
           )
+          AND to_regclass('public.idx_guardian_requests_device_created') IS NOT NULL
+          AND to_regclass('public.idx_provisioning_sessions_household_status') IS NOT NULL
+          AND to_regclass('public.idx_sessions_expires_at') IS NOT NULL
         ) AS ready
       `);
       if (!check.rows[0]?.ready) {

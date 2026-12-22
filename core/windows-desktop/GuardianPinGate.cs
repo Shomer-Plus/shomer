@@ -1,5 +1,7 @@
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace ShomerDesktop;
 
@@ -130,7 +132,39 @@ public static class GuardianPinGate
         }
 
         return string.Equals(state.LockMode?.Trim(), GuardianPinLockMode, StringComparison.OrdinalIgnoreCase)
-               && !string.IsNullOrWhiteSpace(state.GuardianPinHash);
+               && (!string.IsNullOrWhiteSpace(state.GuardianPinHash) || state.HasGuardianPin);
+    }
+
+    private static readonly HttpClient VerifyPinHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+
+    private static bool VerifyPinAgainstServer(string candidatePin, AppState state)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePin) ||
+            string.IsNullOrWhiteSpace(state.DeviceToken) ||
+            string.IsNullOrWhiteSpace(state.ServerUrl))
+        {
+            return false;
+        }
+        try
+        {
+            string url = $"{state.ServerUrl.TrimEnd('/')}/api/sync/verify-pin";
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", state.DeviceToken);
+            req.Content = new StringContent(
+                JsonSerializer.Serialize(new { pin = candidatePin.Trim() }),
+                Encoding.UTF8,
+                "application/json");
+            using var resp = VerifyPinHttp.Send(req);
+            if (!resp.IsSuccessStatusCode) return false;
+            using var stream = resp.Content.ReadAsStream();
+            using var doc = JsonDocument.Parse(stream);
+            return doc.RootElement.TryGetProperty("valid", out var v) && v.ValueKind == JsonValueKind.True;
+        }
+        catch
+        {
+            // Fail closed when online PIN verification cannot be reached
+            return false;
+        }
     }
 
     /// <summary>
@@ -222,7 +256,10 @@ public static class GuardianPinGate
             return false;
         }
 
-        if (VerifyPin(pinBox.Text, state.GuardianPinHash))
+        bool verified = !string.IsNullOrWhiteSpace(state.GuardianPinHash)
+            ? VerifyPin(pinBox.Text, state.GuardianPinHash)
+            : VerifyPinAgainstServer(pinBox.Text, state);
+        if (verified)
         {
             return true;
         }

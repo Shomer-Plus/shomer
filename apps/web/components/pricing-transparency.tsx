@@ -134,13 +134,13 @@ export function PricingTransparency() {
             </div>
 
             <div className="mt-7">
-              <a
-                href="#platforms"
+              <Link
+                href="/#platforms"
                 className="t3-btn-ghost flex w-full items-center justify-center gap-2 py-2.5 text-[14px]"
               >
                 <HeartHandshake className="h-4 w-4" />
                 <span>{isHe ? "בחירת מכשיר והתחלה בחינם" : "Pick a Device & Start Free"}</span>
-              </a>
+              </Link>
             </div>
           </div>
         </div>

@@ -25,13 +25,19 @@ import {
   type PublicFamily,
 } from "./household-types";
 
+const MAX_SECRET_LENGTH = 128;
+
 export function hashSecret(value: string): string {
+  if (value.length > MAX_SECRET_LENGTH) {
+    throw new ServiceError("Secret exceeds maximum allowed length.", "SECRET_TOO_LONG", 400);
+  }
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(value, salt, 32).toString("hex");
   return `${salt}:${derived}`;
 }
 
 export function verifySecret(value: string, stored: string): boolean {
+  if (value.length > MAX_SECRET_LENGTH) return false;
   const [salt, expected] = stored.split(":");
   if (!salt || !expected) return false;
   const actual = crypto.scryptSync(value, salt, 32);
@@ -324,11 +330,27 @@ function parseHhMmToMinutes(value: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
-function scheduleDurationMinutes(startTime: string, endTime: string): number {
-  const start = parseHhMmToMinutes(startTime);
-  const end = parseHhMmToMinutes(endTime);
-  if (start === end) return 24 * 60;
-  return end > start ? end - start : 24 * 60 - start + end;
+function isMinuteCovered(minute: number, start: number, end: number): boolean {
+  if (start === end) return false;
+  return start < end ? minute >= start && minute < end : minute >= start || minute < end;
+}
+
+/** Exact set-theoretic check: returns true iff every minute covered by `cur` is also covered by `next`. */
+function scheduleCoversAllMinutes(
+  next: { startTime: string; endTime: string },
+  cur: { startTime: string; endTime: string }
+): boolean {
+  const curStart = parseHhMmToMinutes(cur.startTime);
+  const curEnd = parseHhMmToMinutes(cur.endTime);
+  const nextStart = parseHhMmToMinutes(next.startTime);
+  const nextEnd = parseHhMmToMinutes(next.endTime);
+  if (nextStart === nextEnd) return false;
+  for (let m = 0; m < 1440; m += 1) {
+    if (isMinuteCovered(m, curStart, curEnd) && !isMinuteCovered(m, nextStart, nextEnd)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): boolean {
@@ -343,10 +365,11 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
     return true;
   }
   if (patch.level !== undefined && patch.level !== current.level) {
-    if (LEVEL_STRICTNESS[patch.level] < LEVEL_STRICTNESS[current.level]) {
+    if (patch.level === "custom") {
+      // Switching to custom clears baseline level categories (e.g. family/basic -> custom)
       return true;
     }
-    if (patch.level === "custom" && LEVEL_STRICTNESS[current.level] >= 3) {
+    if (LEVEL_STRICTNESS[patch.level] < LEVEL_STRICTNESS[current.level]) {
       return true;
     }
   }
@@ -357,6 +380,12 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
   if (patch.allowRemoteUninstall === true && !current.allowRemoteUninstall) return true;
   if (patch.allowKosherTube === true && !current.allowKosherTube) return true;
   if (isFilteringModeLoosening(current.filteringMode, patch.filteringMode)) return true;
+  if (
+    patch.customProxyUrl !== undefined &&
+    (patch.customProxyUrl ?? null) !== (current.customProxyUrl ?? null)
+  ) {
+    return true;
+  }
   if (patch.delayHours !== undefined && patch.delayHours < current.delayHours) return true;
   if (patch.schedules !== undefined && (current.schedules?.length ?? 0) > 0) {
     const nextById = new Map(patch.schedules.map((s) => [s.id, s]));
@@ -373,12 +402,9 @@ export function isPolicyLoosening(current: DevicePolicy, patch: PolicyPatch): bo
       if (cur.days.some((d) => !nextDays.has(d))) {
         return true;
       }
-      // Narrowing the active time window
-      if (
-        (next.startTime !== cur.startTime || next.endTime !== cur.endTime) &&
-        scheduleDurationMinutes(next.startTime, next.endTime) <
-          scheduleDurationMinutes(cur.startTime, cur.endTime)
-      ) {
+      // Exact minute-coverage check: expanding a window (superset) is tightening;
+      // narrowing, shifting, or setting startTime === endTime is loosening.
+      if (!scheduleCoversAllMinutes(next, cur)) {
         return true;
       }
     }
@@ -606,6 +632,7 @@ export const FORBIDDEN_DEVICE_SELF_PATCH_FIELDS: readonly string[] = [
   "allowRemoteUninstall",
   "hideAppStore",
   "schedules",
+  "profilePreset",
 ] as const;
 
 /**

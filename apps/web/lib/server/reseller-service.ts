@@ -400,7 +400,12 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         }
 
         const countRes = await client.query<{ used: string }>(
-          `SELECT COUNT(*)::text AS used FROM families WHERE reseller_id = $1`,
+          `SELECT COALESCE(SUM(GREATEST(1, dc.cnt)), 0)::text AS used
+           FROM families f
+           LEFT JOIN (
+             SELECT family_id, COUNT(*)::int AS cnt FROM devices GROUP BY family_id
+           ) dc ON dc.family_id = f.id
+           WHERE f.reseller_id = $1`,
           [reseller.id]
         );
         const usedSeats = Number(countRes.rows[0]?.used ?? 0);
@@ -479,10 +484,19 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         );
       }
 
+      const resellerRes = await pool.query<{ status: string }>(
+        `SELECT status FROM resellers WHERE id = $1`,
+        [fam.reseller_id]
+      );
+      if (resellerRes.rows[0]?.status !== "active") {
+        throw new ServiceError("Reseller account is suspended.", "RESELLER_SUSPENDED", 403);
+      }
+
       const id = `prov_${crypto.randomBytes(6).toString("hex")}`;
       const rawToken = `shmr_prov_${crypto.randomBytes(18).toString("hex")}`;
       const enforcementMode = defaultEnforcementModeForPlatform(input.platform);
-      const ttlMinutes = typeof input.ttlMinutes === "number" ? input.ttlMinutes : 30;
+      const rawTtl = typeof input.ttlMinutes === "number" && Number.isFinite(input.ttlMinutes) ? input.ttlMinutes : 30;
+      const ttlMinutes = Math.min(1440, rawTtl);
       const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString();
       const deviceName = input.deviceName?.trim() || `${input.platform.toUpperCase()} Device`;
 
@@ -558,6 +572,40 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
           throw new ServiceError("Invalid provisioning token.", "INVALID_PROVISIONING_TOKEN", 400);
         }
 
+        // Enforce reseller seat quota under FOR UPDATE lock when enrolling an additional device into a household
+        const resLock = await client.query<ResellerRow>(
+          `SELECT id, name, slug, contact_email, seat_quota, status, created_at
+           FROM resellers WHERE id = $1 FOR UPDATE`,
+          [row.reseller_id]
+        );
+        const lockedReseller = resLock.rows[0] ? rowToReseller(resLock.rows[0]) : null;
+        if (!lockedReseller || lockedReseller.status !== "active") {
+          throw new ServiceError("Reseller account is suspended or inactive.", "RESELLER_SUSPENDED", 403);
+        }
+        const householdDevRes = await client.query<{ cnt: string }>(
+          `SELECT COUNT(*)::text AS cnt FROM devices WHERE family_id = $1`,
+          [row.household_id]
+        );
+        if (Number(householdDevRes.rows[0]?.cnt ?? 0) >= 1) {
+          const usedRes = await client.query<{ used: string }>(
+            `SELECT COALESCE(SUM(GREATEST(1, dc.cnt)), 0)::text AS used
+             FROM families f
+             LEFT JOIN (
+               SELECT family_id, COUNT(*)::int AS cnt FROM devices GROUP BY family_id
+             ) dc ON dc.family_id = f.id
+             WHERE f.reseller_id = $1`,
+            [lockedReseller.id]
+          );
+          const usedSeats = Number(usedRes.rows[0]?.used ?? 0);
+          if (!canAllocateSeat({ status: lockedReseller.status, seatQuota: lockedReseller.seatQuota, usedSeats })) {
+            throw new ServiceError(
+              "Reseller seat quota exceeded or account suspended.",
+              "SEAT_QUOTA_EXCEEDED",
+              402
+            );
+          }
+        }
+
         const tokenState = evaluateProvisioningTokenState({
           status: row.status,
           expiresAt: toIso(row.expires_at),
@@ -578,6 +626,27 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
             "This provisioning session has expired.",
             "PROVISIONING_EXPIRED",
             410
+          );
+        }
+
+        // Prevent cross-tenant enrollment if household detached from reseller or reseller was suspended
+        const tenantCheck = await client.query<{ reseller_id: string | null; reseller_status: string | null }>(
+          `SELECT f.reseller_id, r.status AS reseller_status
+           FROM families f
+           LEFT JOIN resellers r ON r.id = f.reseller_id
+           WHERE f.id = $1`,
+          [row.household_id]
+        );
+        const tenant = tenantCheck.rows[0];
+        if (!tenant || tenant.reseller_id !== row.reseller_id || tenant.reseller_status !== "active") {
+          await client.query(`UPDATE provisioning_sessions SET status = 'expired' WHERE id = $1`, [
+            row.id,
+          ]);
+          await client.query("COMMIT");
+          throw new ServiceError(
+            "Provisioning session is no longer authorized for this household.",
+            "FORBIDDEN_TENANT",
+            403
           );
         }
 
@@ -647,7 +716,14 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         `UPDATE families SET reseller_id = NULL WHERE id = $1 AND reseller_id IS NOT NULL`,
         [householdId]
       );
-      return (res.rowCount ?? 0) > 0;
+      if ((res.rowCount ?? 0) > 0) {
+        await pool.query(
+          `UPDATE provisioning_sessions SET status = 'expired' WHERE household_id = $1 AND status = 'pending'`,
+          [householdId]
+        );
+        return true;
+      }
+      return false;
     },
   };
 }

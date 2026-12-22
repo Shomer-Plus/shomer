@@ -389,11 +389,13 @@ export function DeviceEditor({
       if (!customBlocklist.includes(domain)) {
         setCustomBlocklist((prev) => [...prev, domain]);
       }
+      setCustomAllowlist((prev) => prev.filter((d) => d !== domain));
       setBlockInput("");
     } else {
       if (!customAllowlist.includes(domain)) {
         setCustomAllowlist((prev) => [...prev, domain]);
       }
+      setCustomBlocklist((prev) => prev.filter((d) => d !== domain));
       setAllowInput("");
     }
   };
@@ -838,14 +840,60 @@ export function DeviceEditor({
             <span>{isHe ? "קוד חיבור" : "Pairing Code"}</span>
           </button>
 
-          <a
-            href={downloadHref}
-            download
-            className="t3-btn-ghost inline-flex items-center gap-2 px-4 py-2 text-[13px]"
-          >
-            <Download className="h-4 w-4" />
-            <span>{downloadLabel}</span>
-          </a>
+          {(device.platform === "ios" || device.platform === "macos") && isGuardianLocked ? (
+            <button
+              type="button"
+              onClick={async () => {
+                const pin = window.prompt(
+                  isHe
+                    ? "הזן קוד שותף (Guardian PIN) להורדת הפרופיל:"
+                    : "Enter Guardian PIN to download profile:"
+                );
+                if (!pin || !pin.trim()) return;
+                try {
+                  const res = await fetch(downloadHref, {
+                    headers: { "x-guardian-pin": pin.trim() },
+                  });
+                  if (!res.ok) {
+                    setStatusMsg({
+                      type: "err",
+                      text: isHe
+                        ? "קוד שותף שגוי — לא ניתן להוריד את הפרופיל."
+                        : "Invalid Guardian PIN — cannot download profile.",
+                    });
+                    return;
+                  }
+                  const blob = await res.blob();
+                  const blobUrl = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = blobUrl;
+                  a.download = `shomer-${device.platform}-${device.id}.mobileconfig`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  URL.revokeObjectURL(blobUrl);
+                } catch {
+                  setStatusMsg({
+                    type: "err",
+                    text: isHe ? "שגיאה בהורדת הפרופיל." : "Failed to download profile.",
+                  });
+                }
+              }}
+              className="t3-btn-ghost inline-flex items-center gap-2 px-4 py-2 text-[13px] cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              <span>{downloadLabel}</span>
+            </button>
+          ) : (
+            <a
+              href={downloadHref}
+              download
+              className="t3-btn-ghost inline-flex items-center gap-2 px-4 py-2 text-[13px]"
+            >
+              <Download className="h-4 w-4" />
+              <span>{downloadLabel}</span>
+            </a>
+          )}
 
           <button
             type="button"
@@ -1787,7 +1835,7 @@ export function DeviceEditor({
                   he: "השהיית זמן חכמה (48 שעות)",
                   en: "Smart 48-Hour Time Delay",
                   subHe:
-                    "למי שמתקין לעצמו בלי שותף — בקשת הסרה או הקלה בסינון תיכנס לתוקף רק אחרי 48 שעות, מה ששובר דחפים רגעי́ים.",
+                    "למי שמתקין לעצמו בלי שותף — בקשת הסרה או הקלה בסינון תיכנס לתוקף רק אחרי 48 שעות, מה ששובר דחפים רגעיים.",
                   subEn:
                     "Perfect for self-control — any unlock request waits 48 hours before taking effect.",
                 },
@@ -2001,7 +2049,7 @@ export function DeviceEditor({
             ) : (
               <Check className="h-4 w-4 shrink-0" />
             )}
-            <span className="truncate">{statusMsg.text}</span>
+            <span className="leading-snug">{statusMsg.text}</span>
           </div>
         )}
         <button
@@ -2192,7 +2240,8 @@ export function DeviceEditor({
           {isGuardianLocked && (
             <input
               type="password"
-              dir={isHe ? "rtl" : "ltr"}
+              dir="ltr"
+              inputMode="numeric"
               autoFocus
               required
               value={deletePin}

@@ -30,10 +30,16 @@ public static class InstallerOps
     [
         new FirewallRuleSpec(DoTBlockRuleName, "Outbound", "TCP", 853, null, "Block"),
         new FirewallRuleSpec(DoTBlockUdpRuleName, "Outbound", "UDP", 853, null, "Block"),
-        new FirewallRuleSpec("Shomer-Block-External-DNS-UDP53", "Outbound", "UDP", 53, "0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
+        // Carve out Cloudflare Family (1.0.0.3 & 1.1.1.3) because WFP Block rules ALWAYS override Allow rules
+        new FirewallRuleSpec("Shomer-Block-External-DNS-UDP53", "Outbound", "UDP", 53, "0.0.0.1-1.0.0.2,1.0.0.4-1.1.1.2,1.1.1.4-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
         new FirewallRuleSpec("Shomer-Block-External-DNS-TCP53", "Outbound", "TCP", 53, "0.0.0.1-126.255.255.255,128.0.0.0-255.255.255.255", "Block"),
         new FirewallRuleSpec("Shomer-Block-External-DNS-IPv6-UDP53", "Outbound", "UDP", 53, "2000::/3,fc00::/7,fe80::/10", "Block"),
         new FirewallRuleSpec("Shomer-Block-External-DNS-IPv6-TCP53", "Outbound", "TCP", 53, "2000::/3,fc00::/7,fe80::/10", "Block"),
+        // Block direct-IP unfiltered public DoH resolvers over TCP/UDP 443 (keeps Shomer upstreams 1.1.1.3 / 94.140.14.15 open)
+        new FirewallRuleSpec("Shomer-Block-DoH-IPv4-TCP443", "Outbound", "TCP", 443, "1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4,9.9.9.9,149.112.112.112,208.67.222.222,208.67.220.220,94.140.14.14,94.140.15.15", "Block"),
+        new FirewallRuleSpec("Shomer-Block-DoH-IPv4-UDP443", "Outbound", "UDP", 443, "1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4,9.9.9.9,149.112.112.112,208.67.222.222,208.67.220.220,94.140.14.14,94.140.15.15", "Block"),
+        new FirewallRuleSpec("Shomer-Block-DoH-IPv6-TCP443", "Outbound", "TCP", 443, "2606:4700:4700::1111,2606:4700:4700::1001,2001:4860:4860::8888,2001:4860:4860::8844,2620:fe::fe,2620:fe::9", "Block"),
+        new FirewallRuleSpec("Shomer-Block-DoH-IPv6-UDP443", "Outbound", "UDP", 443, "2606:4700:4700::1111,2606:4700:4700::1001,2001:4860:4860::8888,2001:4860:4860::8844,2620:fe::fe,2620:fe::9", "Block"),
     ];
 
     public static string BuildFirewallRuleCommand(FirewallRuleSpec rule)
@@ -139,22 +145,31 @@ public static class InstallerOps
         // Back up original DNS settings before changing anything
         BackupAdapterDns();
 
-        // Disable DoH in Chrome, Edge, Brave, and Firefox
+        // Disable DoH in Chrome, Edge, Brave, Opera, Firefox & Windows 11 native Auto-DoH
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Google\Chrome"" /v DnsOverHttpsMode /t REG_SZ /d off /f");
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Microsoft\Edge"" /v DnsOverHttpsMode /t REG_SZ /d off /f");
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\BraveSoftware\Brave"" /v DnsOverHttpsMode /t REG_SZ /d off /f");
+        RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Opera Software\Opera Stable"" /v DnsOverHttpsMode /t REG_SZ /d off /f");
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /v Enabled /t REG_DWORD /d 0 /f");
         RunHidden("reg", @"add ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /v Locked /t REG_DWORD /d 1 /f");
+        RunHidden("reg", @"add ""HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters"" /v EnableAutoDoh /t REG_DWORD /d 0 /f");
 
-        // Pin active adapters to 127.0.0.1, block outbound DoT/DoQ (TCP/UDP 853) & rogue external DNS (53), flush DNS cache
+        string dnsServersArg = dns.IsIpv6Running ? "('127.0.0.1','::1')" : "('127.0.0.1')";
+
+        // Pin active adapters to 127.0.0.1 (and ::1 if IPv6 listener is up), block rogue DNS/DoT/DoH, flush DNS cache
         string lockScript =
             "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { " +
-            "  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses ('127.0.0.1') -ErrorAction SilentlyContinue " +
+            $"  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses {dnsServersArg} -ErrorAction SilentlyContinue " +
             "}; " +
             BuildApplyFirewallRulesScript() + "; " +
             "ipconfig /flushdns | Out-Null";
 
-        RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{lockScript}\"");
+        bool applied = RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{lockScript}\"");
+        if (!applied)
+        {
+            RestoreNetworkSettings(forceElevateIfNeeded: false);
+            return (false, "Failed to apply OS DNS/Firewall lock cleanly. Network settings were rolled back.");
+        }
         return (true, "System-Wide OS Lock enabled on 127.0.0.1:53.");
     }
 
@@ -206,16 +221,19 @@ public static class InstallerOps
             return false;
         }
 
-        // 1. Delete legacy scheduled task if present
+        // 1. Stop ShomerDnsService (if running) and delete legacy scheduled task
+        RunHidden("sc.exe", "stop ShomerDnsService");
         RunHidden("schtasks", "/Delete /F /TN \"ShomerProtectionService\"");
 
-        // 2. Remove all 5 HKLM browser DoH Group Policy values
+        // 2. Remove all HKLM browser & Windows 11 DoH Group Policy values
         RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\Google\Chrome"" /v DnsOverHttpsMode /f");
         RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\Microsoft\Edge"" /v DnsOverHttpsMode /f");
         RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\BraveSoftware\Brave"" /v DnsOverHttpsMode /f");
+        RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\Opera Software\Opera Stable"" /v DnsOverHttpsMode /f");
         RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /v Enabled /f");
         RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /v Locked /f");
         RunHidden("reg", @"delete ""HKLM\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"" /f");
+        RunHidden("reg", @"delete ""HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters"" /v EnableAutoDoh /f");
 
         // 3. Reset DNS to DHCP on ALL network adapters (IPv4 & IPv6, Up and Down), remove all Shomer-* firewall rules, flush DNS
         string restoreScript =
@@ -225,8 +243,7 @@ public static class InstallerOps
             BuildRemoveAllShomerFirewallRulesScript() + "; " +
             "ipconfig /flushdns | Out-Null";
 
-        RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{restoreScript}\"");
-        return true;
+        return RunHidden("powershell", $"-NoProfile -ExecutionPolicy Bypass -Command \"{restoreScript}\"");
     }
 
     public static void StopOtherInstances()
@@ -280,7 +297,7 @@ public static class InstallerOps
         StateStore.Clear();
     }
 
-    private static void RunHidden(string exe, string args)
+    private static bool RunHidden(string exe, string args)
     {
         try
         {
@@ -290,8 +307,12 @@ public static class InstallerOps
                 CreateNoWindow = true,
                 UseShellExecute = false
             });
-            p?.WaitForExit(CommandTimeoutMs);
+            if (p is null) return false;
+            return p.WaitForExit(CommandTimeoutMs) && p.ExitCode == 0;
         }
-        catch { }
+        catch
+        {
+            return false;
+        }
     }
 }

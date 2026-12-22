@@ -202,7 +202,49 @@ class GambanMathematicalProofTest {
             SettingsTamperGuardMatcher.shouldBlockSettingsTamper(
                 packageName = "com.android.settings",
                 lockMode = "locked",
-                visibleTexts = listOf("DNS פרטי", "כבוי", "שמור"),
+                visibleTexts = listOf("DNS פרטי", "שם מארח של ספק DNS פרטי", "שמור"),
+            ),
+        )
+        // Zero-Lockout Pentest Fix: Network Settings showing "Private DNS: Off" MUST NEVER lock user out!
+        assertFalse(
+            SettingsTamperGuardMatcher.shouldBlockSettingsTamper(
+                packageName = "com.android.settings",
+                lockMode = "locked",
+                visibleTexts = listOf("Network & internet", "Private DNS", "Off", "Wi-Fi"),
+            ),
+        )
+        // Hebrew Accessibility stop dialog & Android 14 Delete VPN MUST be blocked when locked
+        assertTrue(
+            SettingsTamperGuardMatcher.shouldBlockSettingsTamper(
+                packageName = "com.android.settings",
+                lockMode = "locked",
+                visibleTexts = listOf("להפסיק את שומר+?", "עצור"),
+            ),
+        )
+        assertTrue(
+            SettingsTamperGuardMatcher.shouldBlockSettingsTamper(
+                packageName = "com.android.settings",
+                lockMode = "locked",
+                visibleTexts = listOf("Shomer+ Protection", "Delete VPN"),
+            ),
+        )
+        // Firefox & DuckDuckGo URL bars MUST be recognized
+        assertTrue(AppGuardMatcher.isUrlBarViewId("org.mozilla.firefox:id/mozac_browser_toolbar_url_view"))
+        assertTrue(AppGuardMatcher.isUrlBarViewId("com.duckduckgo.mobile.android:id/omnibarTextInput"))
+        // YouTube Shorts MUST remain blocked even when youtube.com is explicitly allowed
+        val ytAllowedGuard = AppGuardMatcher.BrowserDomainGuard(
+            blockedDomains = emptySet(),
+            allowedDomains = setOf("youtube.com"),
+        )
+        assertTrue(ytAllowedGuard.isBlocked("https://www.youtube.com/shorts/abc123", blockShorts = true))
+        assertFalse(ytAllowedGuard.isBlocked("https://www.youtube.com/watch?v=abc123", blockShorts = true))
+        // Per-package allowlist must NEVER disable zero-day gambling heuristics globally
+        assertTrue(
+            AppGuardMatcher.shouldBlockAppPackageWithHeuristics(
+                packageName = "com.newclone.bet365.il",
+                blockedPackages = emptySet(),
+                allowedPackages = setOf("com.polymarket.app"),
+                policyLevel = "family",
             ),
         )
         // Zero-Lockout: general Settings screens MUST NEVER be blocked

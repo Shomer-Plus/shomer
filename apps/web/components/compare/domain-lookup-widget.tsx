@@ -25,7 +25,7 @@ export function DomainLookupWidget() {
       aria-label={isHe ? "בדיקת שקיפות דומיין" : "Domain Transparency Lookup"}
       className="mx-auto max-w-5xl px-6 py-10"
     >
-      <div className="rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8">
+      <div className="rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-6 sm:p-8">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-[#a3e635]">
             <ShieldCheck className="h-5 w-5" />

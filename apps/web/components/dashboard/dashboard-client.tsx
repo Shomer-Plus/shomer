@@ -142,6 +142,35 @@ export function DashboardClient() {
   }, []);
 
   useEffect(() => {
+    const enrollToken = new URLSearchParams(window.location.search).get("enroll")?.trim();
+    if (enrollToken) {
+      fetch("/api/sync/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: enrollToken }),
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setBannerError(
+              data.error ??
+                (isHe
+                  ? "קישור הצימוד פג תוקף או כבר נוצל."
+                  : "Enrollment link expired or already used.")
+            );
+          }
+          // Strip ?enroll= from URL after consuming
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("enroll");
+          window.history.replaceState({}, "", cleanUrl.toString());
+        })
+        .catch(() => {
+          setBannerError(
+            isHe ? "שגיאת חיבור בהפעלת קישור הצימוד." : "Connection error completing enrollment."
+          );
+        });
+    }
+
     fetch("/api/auth")
       .then((r) => r.json())
       .then((data) => {
@@ -280,14 +309,40 @@ export function DashboardClient() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data.code === "TIME_DELAY_COOLDOWN" && data.unlockAvailableAt) {
+          const untilFormatted = new Date(String(data.unlockAvailableAt)).toLocaleString(
+            isHe ? "he-IL" : "en-US",
+            { dateStyle: "short", timeStyle: "short" }
+          );
+          const msg = isHe
+            ? `המכשיר במצב המתנת שיקול דעת — האישור יתאפשר לאחר ${untilFormatted}.`
+            : `Time-delay cooldown active — approval available after ${untilFormatted}.`;
+          const targetReq = requests.find((r) => r.id === requestId);
+          if (targetReq) {
+            setDevices((prev) =>
+              prev.map((d) =>
+                d.id === targetReq.deviceId
+                  ? { ...d, policy: { ...d.policy, unlockAvailableAt: String(data.unlockAvailableAt) } }
+                  : d
+              )
+            );
+          }
+          if (pendingRequestAuth) setRequestPinError(msg);
+          else setBannerError(msg);
+          return;
+        }
         const msg =
           data.code === "GUARDIAN_PIN_REQUIRED"
             ? isHe
               ? "קוד שותף שגוי או חסר — נדרש קוד תקין לאישור הבקשה."
               : (data.error ?? "Valid Guardian PIN is required.")
-            : isHe
-              ? "לא ניתן לעדכן את סטטוס הבקשה. נסה שוב."
-              : (data.error ?? "Failed to resolve request.");
+            : data.code === "RATE_LIMITED"
+              ? isHe
+                ? "בוצעו יותר מדי ניסיונות. נסה שוב בעוד מספר דקות."
+                : "Too many attempts. Please try again shortly."
+              : isHe
+                ? "לא ניתן לעדכן את סטטוס הבקשה. נסה שוב."
+                : (data.error ?? "Failed to resolve request.");
         if (pendingRequestAuth) {
           setRequestPinError(msg);
         } else {
@@ -298,6 +353,22 @@ export function DashboardClient() {
       setRequests((prev) =>
         prev.map((r) => (r.id === requestId ? data.request : r))
       );
+      if (decision === "approved" && data.request?.deviceId) {
+        setDevices((prev) =>
+          prev.map((d) =>
+            d.id === data.request.deviceId
+              ? {
+                  ...d,
+                  policy: {
+                    ...d.policy,
+                    allowRemoteUninstall: true,
+                    unlockAvailableAt: null,
+                  },
+                }
+              : d
+          )
+        );
+      }
       setPendingRequestAuth(null);
       setRequestPin("");
       setRequestPinError(null);
@@ -718,11 +789,10 @@ export function DashboardClient() {
                 )
               }
               onDeleted={(id) => {
-                setDevices((prev) => {
-                  const rest = prev.filter((d) => d.id !== id);
-                  setSelectedId(rest[0]?.id ?? null);
-                  return rest;
-                });
+                const rest = devices.filter((d) => d.id !== id);
+                setDevices(rest);
+                setRequests((prev) => prev.filter((r) => r.deviceId !== id));
+                setSelectedId((cur) => (cur === id ? (rest[0]?.id ?? null) : cur));
               }}
             />
           ) : (

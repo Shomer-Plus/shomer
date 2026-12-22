@@ -22,9 +22,14 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
       try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved === "he" || saved === "en") {
-          setLocaleState(saved);
+        const urlLang = new URLSearchParams(window.location.search).get("lang");
+        if (urlLang === "he" || urlLang === "en") {
+          setLocaleState(urlLang);
+        } else {
+          const saved = window.localStorage.getItem(STORAGE_KEY);
+          if (saved === "he" || saved === "en") {
+            setLocaleState(saved);
+          }
         }
       } catch {
         // Ignore storage errors (private browsing / disabled storage)

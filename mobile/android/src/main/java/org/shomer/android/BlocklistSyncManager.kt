@@ -4,13 +4,15 @@ import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.Collections
+import java.util.Arrays
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.GZIPInputStream
@@ -196,8 +198,12 @@ class BlocklistSyncManager(
             for (hop in 0..MAX_REDIRECTS) {
                 var conn: HttpURLConnection? = null
                 try {
+                    val parsedUrl = URL(currentUrl)
+                    if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                        return null
+                    }
                     // Always bypass local proxy so VPN/proxy mode never loops back into itself
-                    conn = (URL(currentUrl).openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+                    conn = (parsedUrl.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
                         requestMethod = "GET"
                         instanceFollowRedirects = false
                         connectTimeout = connectTimeoutMs
@@ -265,7 +271,60 @@ class BlocklistSyncManager(
         val error: String? = null,
     )
 
-    private val domainSetRef = AtomicReference<Set<String>>(emptySet())
+    /**
+     * Ultra-compact, zero-GC sorted 64-bit FNV-1a domain hash set.
+     * 1.26M domains occupy ~10.1 MB of primitive LongArray (vs ~420 MB peak HashSet<String> heap),
+     * preventing OutOfMemoryError crashes on 3-4 GB RAM Android phones while providing < 1us O(log n) lookups.
+     */
+    internal class CompactDomainHashSet(private val sortedHashes: LongArray) {
+        val size: Int get() = sortedHashes.size
+        fun isEmpty(): Boolean = sortedHashes.isEmpty()
+        fun containsExact(domain: String): Boolean {
+            if (sortedHashes.isEmpty()) return false
+            val h = fnv1a64(domain)
+            return Arrays.binarySearch(sortedHashes, h) >= 0
+        }
+
+        companion object {
+            val EMPTY = CompactDomainHashSet(LongArray(0))
+
+            fun fnv1a64(s: String): Long {
+                var h = -3750763034362895579L // 0xcbf29ce484222325
+                for (i in 0 until s.length) {
+                    h = h xor (s[i].code.toLong() and 0xFFL)
+                    h *= 1099511628211L // 0x100000001b3
+                }
+                return h
+            }
+        }
+    }
+
+    private class PrimitiveLongHashBuilder(initialCapacity: Int = 1024) {
+        private var buf = LongArray(initialCapacity.coerceAtLeast(16))
+        private var count = 0
+
+        fun add(hash: Long) {
+            if (count >= buf.size) {
+                buf = buf.copyOf(buf.size + (buf.size ushr 1).coerceAtLeast(1024))
+            }
+            buf[count++] = hash
+        }
+
+        fun buildDeduplicated(): CompactDomainHashSet {
+            if (count == 0) return CompactDomainHashSet.EMPTY
+            val slice = buf.copyOf(count)
+            Arrays.sort(slice)
+            var unique = 1
+            for (i in 1 until slice.size) {
+                if (slice[i] != slice[i - 1]) {
+                    slice[unique++] = slice[i]
+                }
+            }
+            return CompactDomainHashSet(if (unique == slice.size) slice else slice.copyOf(unique))
+        }
+    }
+
+    private val domainSetRef = AtomicReference<CompactDomainHashSet>(CompactDomainHashSet.EMPTY)
 
     @Volatile
     var lastSyncedManifest: BlocklistManifest? = null
@@ -274,8 +333,6 @@ class BlocklistSyncManager(
     @Volatile
     var lastSyncedAtMs: Long = 0L
         private set
-
-    fun currentDomains(): Set<String> = domainSetRef.get()
 
     fun domainCount(): Int = domainSetRef.get().size
 
@@ -290,7 +347,7 @@ class BlocklistSyncManager(
     }
 
     /**
-     * Lock-free O(labels) lookup against the currently loaded atomic domain snapshot (< 0.1ms).
+     * Lock-free O(labels * log N) lookup against the currently loaded atomic primitive hash snapshot (< 0.1ms).
      * Respects explicit [normalizedAllowed] overrides and [criticalServerHost] exemption.
      */
     fun shouldBlockDomain(
@@ -300,14 +357,53 @@ class BlocklistSyncManager(
     ): Boolean {
         val snapshot = domainSetRef.get()
         if (snapshot.isEmpty()) return false
-        return DnsPacketProcessor.shouldBlockDomain(
-            rawDomain = rawDomain,
-            normalizedBlocked = snapshot,
-            normalizedAllowed = normalizedAllowed,
-            criticalServerHost = criticalServerHost,
-            allowlistOnly = false,
-        )
+        val domain = rawDomain.trim().trimEnd('.').lowercase(Locale.US)
+        if (domain.isEmpty()) return false
+        if (domain == criticalServerHost || domain.endsWith(".$criticalServerHost")) return false
+        if (domain in SAFETY_MUST_ALLOW || domain.removePrefix("www.") in SAFETY_MUST_ALLOW) return false
+
+        // Explicit parent allowlist ALWAYS wins over community blocklists
+        if (normalizedAllowed.isNotEmpty()) {
+            var cand = domain
+            while (true) {
+                if (cand in normalizedAllowed) return false
+                val dot = cand.indexOf('.')
+                if (dot == -1) break
+                cand = cand.substring(dot + 1)
+            }
+        }
+
+        // Suffix walk against compact sorted hash table
+        var candidate = domain
+        while (true) {
+            if (snapshot.containsExact(candidate)) return true
+            val dot = candidate.indexOf('.')
+            if (dot == -1) break
+            candidate = candidate.substring(dot + 1)
+        }
+        return false
     }
+
+    private fun streamGzipHashesInto(input: InputStream, builder: PrimitiveLongHashBuilder) {
+        GZIPInputStream(input).use { gzis ->
+            BufferedReader(InputStreamReader(gzis, StandardCharsets.UTF_8)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val normalized = normalizeDomainLine(line)
+                    if (normalized != null &&
+                        normalized !in SAFETY_MUST_ALLOW &&
+                        normalized.removePrefix("www.") !in SAFETY_MUST_ALLOW
+                    ) {
+                        builder.add(CompactDomainHashSet.fnv1a64(normalized))
+                    }
+                    line = reader.readLine()
+                }
+            }
+        }
+    }
+
+    private fun contentAddressedFile(pack: BlocklistPackEntry): File =
+        File(cacheDir, "${pack.fileName}.${pack.sha256.take(12)}")
 
     /**
      * Loads previously verified packs from [cacheDir] on offline boot.
@@ -323,9 +419,9 @@ class BlocklistSyncManager(
         } ?: return 0
 
         val selected = manifest.packs.filter { it.category in enabledCategories }
-        val merged = HashSet<String>()
+        val builder = PrimitiveLongHashBuilder(minOf(manifest.totalDomains.coerceAtLeast(16), 1_500_000))
         for (pack in selected) {
-            val packFile = File(cacheDir, pack.fileName)
+            val packFile = contentAddressedFile(pack).takeIf { it.isFile } ?: File(cacheDir, pack.fileName)
             if (!packFile.isFile) continue
             val bytes = try {
                 packFile.readBytes()
@@ -334,25 +430,27 @@ class BlocklistSyncManager(
             }
             if (!verifySha256(bytes, pack.sha256)) continue
             try {
-                merged.addAll(decompressGzipDomains(bytes))
+                streamGzipHashesInto(ByteArrayInputStream(bytes), builder)
             } catch (_: Exception) {
                 continue
             }
         }
 
-        if (merged.isNotEmpty()) {
-            domainSetRef.set(Collections.unmodifiableSet(merged))
+        val compact = builder.buildDeduplicated()
+        if (!compact.isEmpty()) {
+            domainSetRef.set(compact)
             lastSyncedManifest = manifest
         }
-        return merged.size
+        return compact.size
     }
 
     /**
      * Fetches `manifest.json` + required gzipped packs from [releaseBaseUrl], verifies every SHA-256
-     * checksum, persists verified packs to [cacheDir], and atomically swaps the in-memory domain set.
+     * checksum, persists verified packs to [cacheDir] under content-addressed filenames, commits
+     * `manifest.json` LAST, and atomically swaps the compact primitive hash snapshot.
      *
-     * On any fetch, parse, decompression, or SHA-256 mismatch error, the existing in-memory domain
-     * set remains untouched (fail-safe).
+     * On any fetch, parse, decompression, or SHA-256 mismatch error, both the existing in-memory
+     * domain set and the existing on-disk `manifest.json` remain untouched (fail-safe).
      */
     fun syncNow(
         enabledCategories: Set<String> = DEFAULT_CATEGORIES,
@@ -383,21 +481,35 @@ class BlocklistSyncManager(
         }
 
         val selectedPacks = manifest.packs.filter { it.category in enabledCategories }
-        val merged = HashSet<String>(minOf(manifest.totalDomains.coerceAtLeast(16), 1_500_000))
+        val builder = PrimitiveLongHashBuilder(minOf(manifest.totalDomains.coerceAtLeast(16), 1_500_000))
         var cacheHits = 0
         var loadedPacks = 0
+        val activePackFileNames = HashSet<String>()
 
         for (pack in selectedPacks) {
-            val cachedFile = File(cacheDir, pack.fileName)
+            val hashedFile = contentAddressedFile(pack)
+            val legacyFile = File(cacheDir, pack.fileName)
+            activePackFileNames.add(hashedFile.name)
             var packBytes: ByteArray? = null
 
-            if (cachedFile.isFile) {
+            val candidateFile = when {
+                hashedFile.isFile -> hashedFile
+                legacyFile.isFile -> legacyFile
+                else -> null
+            }
+            if (candidateFile != null) {
                 val existing = try {
-                    cachedFile.readBytes()
+                    candidateFile.readBytes()
                 } catch (_: Exception) {
                     null
                 }
                 if (existing != null && verifySha256(existing, pack.sha256)) {
+                    // Migrate legacy filename to content-addressed filename before stale-file cleanup
+                    if (candidateFile == legacyFile && !hashedFile.isFile) {
+                        if (!legacyFile.renameTo(hashedFile)) {
+                            writeFileAtomically(hashedFile, existing)
+                        }
+                    }
                     packBytes = existing
                     cacheHits++
                 }
@@ -421,12 +533,12 @@ class BlocklistSyncManager(
                         error = "sha256_mismatch:${pack.fileName}",
                     )
                 }
-                writeFileAtomically(cachedFile, downloaded)
+                writeFileAtomically(hashedFile, downloaded)
                 packBytes = downloaded
             }
 
-            val domains = try {
-                decompressGzipDomains(packBytes)
+            try {
+                streamGzipHashesInto(ByteArrayInputStream(packBytes), builder)
             } catch (_: Exception) {
                 return SyncResult(
                     success = false,
@@ -436,20 +548,35 @@ class BlocklistSyncManager(
                     error = "gzip_decode_failed:${pack.fileName}",
                 )
             }
-            merged.addAll(domains)
             loadedPacks++
         }
 
+        val compact = builder.buildDeduplicated()
+        // Commit manifest.json LAST so partial failures never invalidate previous offline packs
         writeFileAtomically(File(cacheDir, MANIFEST_FILE_NAME), manifestBytes)
 
+        // Clean up unreferenced stale pack files
+        try {
+            cacheDir.listFiles()?.forEach { file ->
+                if (file.isFile &&
+                    file.name != MANIFEST_FILE_NAME &&
+                    !file.name.endsWith(".tmp") &&
+                    file.name !in activePackFileNames
+                ) {
+                    file.delete()
+                }
+            }
+        } catch (_: Exception) {
+        }
+
         // Single atomic reference swap — readers never observe partial state
-        domainSetRef.set(Collections.unmodifiableSet(merged))
+        domainSetRef.set(compact)
         lastSyncedManifest = manifest
         lastSyncedAtMs = nowMs
 
         return SyncResult(
             success = true,
-            loadedDomains = merged.size,
+            loadedDomains = compact.size,
             loadedPacks = loadedPacks,
             cacheHits = cacheHits,
             manifestGeneratedAt = manifest.generatedAt,
@@ -460,9 +587,19 @@ class BlocklistSyncManager(
         val parent = target.parentFile
         if (parent != null && !parent.exists()) parent.mkdirs()
         val tmp = File(parent, "${target.name}.tmp")
-        tmp.writeBytes(data)
+        FileOutputStream(tmp).use { fos ->
+            fos.write(data)
+            fos.flush()
+            try {
+                fos.fd.sync()
+            } catch (_: Exception) {
+            }
+        }
         if (!tmp.renameTo(target)) {
-            target.writeBytes(data)
+            FileOutputStream(target).use { fos ->
+                fos.write(data)
+                fos.flush()
+            }
             tmp.delete()
         }
     }

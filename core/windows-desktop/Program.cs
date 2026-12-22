@@ -147,7 +147,9 @@ internal static class Program
             bool isAdmin = InstallerOps.IsAdministrator();
             dns.Start(tryPort53: isAdmin);
 
-            if (isAdmin && dns.ListeningPort == 53 && !state.IsPaused)
+            // Anti-Lockout Contract: only lock OS DNS in interactive/user-initiated sessions
+            // (never under raw SCM without ServiceBase handshake, where Error 1053 TerminateProcess skips teardown!)
+            if (Environment.UserInteractive && isAdmin && dns.ListeningPort == 53 && !state.IsPaused)
             {
                 var (lockOk, _) = await InstallerOps.EnableSystemWideLockAsync(dns);
                 if (lockOk)
@@ -237,11 +239,21 @@ internal static class Program
                     state.LockMode = lm.GetString()!.Trim();
                 if (pol.TryGetProperty("guardianPinHash", out var ph))
                     state.GuardianPinHash = ph.GetString() ?? "";
+                if (pol.TryGetProperty("hasGuardianPin", out var hp) && hp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    state.HasGuardianPin = hp.GetBoolean();
 
                 if (TryReadPolicyStringList(pol, "allowedAppIds", out var apps)) state.AllowedAppIds = apps;
                 if (TryReadPolicyStringList(pol, "enabledCategories", out var cats)) state.EnabledCategories = cats;
                 if (TryReadPolicyStringList(pol, "customBlocklist", out var blk)) state.CustomBlocklist = blk;
                 if (TryReadPolicyStringList(pol, "customAllowlist", out var alw)) state.CustomAllowlist = alw;
+            }
+            if (root.TryGetProperty("effectiveDnsFilter", out var eff))
+            {
+                if (TryReadPolicyStringList(eff, "blockedDomains", out var effBlk)) state.EffectiveBlockedDomains = effBlk;
+                if (TryReadPolicyStringList(eff, "allowedDomains", out var effAlw)) state.EffectiveAllowedDomains = effAlw;
+                if (TryReadPolicyStringList(eff, "explicitAllowedDomains", out var effExp)) state.EffectiveExplicitAllowedDomains = effExp;
+                if (eff.TryGetProperty("allowlistOnly", out var effOnly) && effOnly.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    state.EffectiveAllowlistOnly = effOnly.GetBoolean();
             }
 
             StateStore.Save(state);

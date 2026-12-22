@@ -21,13 +21,16 @@ public sealed class DnsEngine : IDisposable
     private CancellationTokenSource? _cts;
     private HashSet<string> _blocked = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _allowlistOnlyAllowed = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _syncedPackDomains = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CacheEntry> _dnsCache = new(StringComparer.OrdinalIgnoreCase);
     private long _policyEpoch;
     private string[]? _ossListDomains;
     private bool _enforceSafeSearch = true;
+    private bool _allowlistOnly = false;
     private string _level = "kosher";
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _inflightLimiter = new(256, 256);
     internal Func<byte[], string, CancellationToken, Task<byte[]?>>? UpstreamForwarderOverride { get; set; }
 
     private static readonly HttpClient DohHttp = new(new SocketsHttpHandler
@@ -67,14 +70,27 @@ public sealed class DnsEngine : IDisposable
             "twitch.tv", "youtube.com", "youtu.be", "ytimg.com", "googlevideo.com",
             "ggpht.com", "youtubei.googleapis.com", "netflix.com", "disneyplus.com"
         ],
+        ["video"] = [
+            "twitch.tv", "youtube.com", "youtu.be", "ytimg.com", "googlevideo.com",
+            "ggpht.com", "youtubei.googleapis.com", "netflix.com", "disneyplus.com"
+        ],
         ["vpn"] = [
             "nordvpn.com", "expressvpn.com", "protonvpn.com", "surfshark.com",
             "cyberghostvpn.com", "hidemyass.com", "croxyproxy.com", "proxysite.com",
             "hide.me", "psiphon.ca", "torproject.org", "blockaway.net", "plainproxies.com"
         ],
+        ["bypass"] = [
+            "nordvpn.com", "expressvpn.com", "protonvpn.com", "surfshark.com",
+            "cyberghostvpn.com", "hidemyass.com", "croxyproxy.com", "proxysite.com",
+            "hide.me", "psiphon.ca", "torproject.org", "blockaway.net", "plainproxies.com"
+        ],
         ["gambling"] = [
-            "bet365.com", "pokerstars.com", "draftkings.com", "fanduel.com",
-            "888casino.com", "williamhill.com", "betway.com", "stake.com"
+            "winner.co.il", "toto.org.il", "winnerline.co.il", "7xl.com", "ggpoker.co.il",
+            "bet365.com", "1xbet.com", "pokerstars.com", "ggpoker.com", "draftkings.com",
+            "fanduel.com", "888casino.com", "888sport.com", "888poker.com", "betmgm.com",
+            "williamhill.com", "ladbrokes.com", "paddypower.com", "betfair.com",
+            "betway.com", "unibet.com", "bwin.com", "stake.com", "roobet.com",
+            "bc.game", "rollbit.com", "polymarket.com", "kalshi.com"
         ],
         ["gaming"] = [
             "steampowered.com", "store.steampowered.com", "epicgames.com",
@@ -91,8 +107,16 @@ public sealed class DnsEngine : IDisposable
         ["www.google.com"] = [216, 239, 38, 120],
         ["google.co.il"] = [216, 239, 38, 120],
         ["www.google.co.il"] = [216, 239, 38, 120],
+        ["google.co.uk"] = [216, 239, 38, 120],
+        ["www.google.co.uk"] = [216, 239, 38, 120],
+        ["youtube.com"] = [216, 239, 38, 120],
+        ["www.youtube.com"] = [216, 239, 38, 120],
+        ["m.youtube.com"] = [216, 239, 38, 120],
+        ["youtubei.googleapis.com"] = [216, 239, 38, 120],
         ["bing.com"] = [204, 79, 197, 220],
         ["www.bing.com"] = [204, 79, 197, 220],
+        ["duckduckgo.com"] = [52, 149, 246, 39],
+        ["www.duckduckgo.com"] = [52, 149, 246, 39],
     };
 
     public int ListeningPort { get; private set; }
@@ -126,14 +150,19 @@ public sealed class DnsEngine : IDisposable
     {
         var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            // Adult & explicit (always blocked in every level)
-            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com",
+            // Adult & explicit (always blocked in every level) + stranger cam platforms
+            "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "onlyfans.com", "fansly.com",
             "redtube.com", "youporn.com", "chaturbate.com", "brazzers.com", "spankbang.com",
             "eporner.com", "stripchat.com", "camsoda.com", "livejasmin.com",
-            // Anti-bypass: DoH canary & Private Relay & public DoH bootstrap domains
+            "ometv.chat", "ome.tv", "azarlive.com", "azar.live", "monkey.app", "chatroulette.com",
+            "omegle.com", "camsurf.com", "shagle.com",
+            // Anti-bypass: DoH canary & Private Relay & public DoH bootstrap domains (1-to-1 with Web DOH_BYPASS_DOMAINS)
             "use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com",
-            "dns.google", "dns.quad9.net", "doh.opendns.com", "dns.adguard.com",
-            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org"
+            "canary.mask.apple-dns.net", "dns.google", "dns.google.com",
+            "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
+            "one.one.one.one", "dns.quad9.net", "doh.opendns.com", "dns.adguard.com",
+            "dns.adguard-dns.com", "dns.nextdns.io", "doh.cleanbrowsing.org", "dns.mullvad.net",
+            "sky.rethinkdns.com", "max.rethinkdns.com", "dns.controld.com", "doh.dns.sb", "doh.libredns.gr", "dns.yandex.ru"
         };
 
         string level = (st.Level ?? "kosher").Trim().ToLowerInvariant();
@@ -187,10 +216,28 @@ public sealed class DnsEngine : IDisposable
         {
             list.Add("images.google.com");
             list.Add("images.google.co.il");
+            list.Add("lens.google.com");
             list.Add("encrypted-tbn0.gstatic.com");
             list.Add("encrypted-tbn1.gstatic.com");
             list.Add("encrypted-tbn2.gstatic.com");
             list.Add("encrypted-tbn3.gstatic.com");
+            list.Add("giphy.com");
+            list.Add("tenor.com");
+        }
+        if (level is "kosher" or "business" or "strict" or "family")
+        {
+            list.Add("translate.goog");
+            list.Add("web.archive.org");
+            list.Add("archive.ph");
+            list.Add("archive.is");
+            list.Add("archive.today");
+            list.Add("yewtu.be");
+            list.Add("invidious.io");
+            list.Add("piped.video");
+            list.Add("plainproxy.com");
+            list.Add("yandex.com");
+            list.Add("yandex.ru");
+            list.Add("ya.ru");
         }
 
         // Optional external OSS blocklists in AppContext.BaseDirectory/lists/*.txt
@@ -199,14 +246,43 @@ public sealed class DnsEngine : IDisposable
             list.Add(d);
         }
 
-        // Custom allowlist ALWAYS overrides blocklist, and Shomer+ recovery hosts are NEVER blockable
-        var allow = new HashSet<string>(CriticalRecoveryDomains, StringComparer.OrdinalIgnoreCase);
+        // Merge server-computed effectiveDnsFilter (21 services, 11 categories, schedules, fullLockActive, 50+ Google Image hosts)
+        if (st.EffectiveBlockedDomains is not null)
+        {
+            foreach (var raw in st.EffectiveBlockedDomains)
+            {
+                var d = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(d)) list.Add(d);
+            }
+        }
+
+        // Explicit parent overrides + Shomer+ recovery hosts ALWAYS win over blocklists.
+        // Broad Kosher allowlist parents (e.g. google.com, whatsapp.com) live in _allowlistOnlyAllowed
+        // so they NEVER unblock images.google.com, dns.google.com, youtubei.googleapis.com, or channels.whatsapp.com!
+        var explicitAllow = new HashSet<string>(CriticalRecoveryDomains, StringComparer.OrdinalIgnoreCase);
+        if (st.EffectiveExplicitAllowedDomains is not null)
+        {
+            foreach (var raw in st.EffectiveExplicitAllowedDomains)
+            {
+                var d = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(d)) explicitAllow.Add(d);
+            }
+        }
         if (st.CustomAllowlist is not null)
         {
             foreach (var raw in st.CustomAllowlist)
             {
                 var d = NormalizeDomain(raw);
-                if (!string.IsNullOrEmpty(d)) allow.Add(d);
+                if (!string.IsNullOrEmpty(d)) explicitAllow.Add(d);
+            }
+        }
+        var allowlistOnlyAllowed = new HashSet<string>(explicitAllow, StringComparer.OrdinalIgnoreCase);
+        if (st.EffectiveAllowedDomains is not null)
+        {
+            foreach (var raw in st.EffectiveAllowedDomains)
+            {
+                var d = NormalizeDomain(raw);
+                if (!string.IsNullOrEmpty(d)) allowlistOnlyAllowed.Add(d);
             }
         }
         foreach (var critical in CriticalRecoveryDomains)
@@ -214,11 +290,15 @@ public sealed class DnsEngine : IDisposable
             list.Remove(critical);
         }
 
+        bool allowlistOnly = st.EffectiveAllowlistOnly && allowlistOnlyAllowed.Count > CriticalRecoveryDomains.Count;
+
         lock (_lock)
         {
             _blocked = list;
-            _allowed = allow;
+            _allowed = explicitAllow;
+            _allowlistOnlyAllowed = allowlistOnlyAllowed;
             _enforceSafeSearch = st.EnforceSafeSearch;
+            _allowlistOnly = allowlistOnly;
             _level = level;
         }
         Interlocked.Increment(ref _policyEpoch);
@@ -468,10 +548,16 @@ public sealed class DnsEngine : IDisposable
     private async Task HandleAsync(UdpClient udp, byte[] req, IPEndPoint ep, CancellationToken ct)
     {
         if (req.Length < 12) return;
+        if (!_inflightLimiter.Wait(0)) return;
 
         try
         {
             var (domain, qtype, questionEnd) = ParseQuestion(req);
+            if (string.IsNullOrEmpty(domain) || qtype == 0)
+            {
+                // Drop malformed / QR=1 / QDCOUNT=0 packets before cache or upstream forwarding
+                return;
+            }
 
             // Instant local health-check responder (used by VerifySelfQueryAsync)
             if (domain.Equals("shomer-health.local", StringComparison.OrdinalIgnoreCase))
@@ -584,6 +670,10 @@ public sealed class DnsEngine : IDisposable
             }
             catch { }
         }
+        finally
+        {
+            _inflightLimiter.Release();
+        }
     }
 
     private static async Task SafeSendAsync(UdpClient udp, byte[] data, IPEndPoint ep)
@@ -642,11 +732,20 @@ public sealed class DnsEngine : IDisposable
         {
             using var fallbackUdp = new UdpClient();
             DisableUdpConnReset(fallbackUdp);
-            await fallbackUdp.SendAsync(req, req.Length, new IPEndPoint(IPAddress.Parse(fallbackIp), 53));
+            var expectedEp = new IPEndPoint(IPAddress.Parse(fallbackIp), 53);
+            await fallbackUdp.SendAsync(req, req.Length, expectedEp);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(2));
             var recv = await fallbackUdp.ReceiveAsync(timeoutCts.Token);
-            if (recv.Buffer.Length >= 12) return recv.Buffer;
+            if (recv.Buffer.Length >= 12 &&
+                recv.RemoteEndPoint.Address.Equals(expectedEp.Address) &&
+                recv.RemoteEndPoint.Port == 53 &&
+                recv.Buffer[0] == req[0] &&
+                recv.Buffer[1] == req[1] &&
+                (recv.Buffer[2] & 0x80) != 0)
+            {
+                return recv.Buffer;
+            }
         }
         catch { }
 
@@ -785,19 +884,19 @@ public sealed class DnsEngine : IDisposable
         int questionEnd,
         byte[] upstreamAnswer)
     {
-        if (IsExplicitlyAllowed(domain))
-        {
-            return (upstreamAnswer, new DnsSecurityInspector.SecurityVerdict(false, "allowlisted"));
-        }
-
+        // Keep DNS Rebinding Shield active even for explicitly allowlisted domains
+        bool explicitlyAllowed = IsExplicitlyAllowed(domain);
         var records = DnsSecurityInspector.ExtractResponseRecords(upstreamAnswer);
-        var verdict = DnsSecurityInspector.EvaluateResponse(domain, records, IsBlocked);
+        var verdict = DnsSecurityInspector.EvaluateResponse(
+            domain,
+            records,
+            d => !explicitlyAllowed && IsBlocked(d));
         if (verdict.Blocked)
         {
             return (BuildNxDomain(req, questionEnd), verdict);
         }
 
-        return (upstreamAnswer, verdict);
+        return (upstreamAnswer, explicitlyAllowed ? new DnsSecurityInspector.SecurityVerdict(false, "allowlisted") : verdict);
     }
 
     internal bool IsBlocked(string domain)
@@ -807,20 +906,27 @@ public sealed class DnsEngine : IDisposable
         if (string.IsNullOrEmpty(clean)) return false;
         if (CriticalRecoveryDomains.Contains(clean)) return false;
 
-        HashSet<string> allowed;
+        HashSet<string> explicitAllowed;
+        HashSet<string> allowlistOnlyAllowed;
         HashSet<string> blocked;
+        bool allowlistOnly;
         lock (_lock)
         {
-            allowed = _allowed;
+            explicitAllowed = _allowed;
+            allowlistOnlyAllowed = _allowlistOnlyAllowed;
             blocked = _blocked;
+            allowlistOnly = _allowlistOnly;
         }
 
-        // Custom allowlist ALWAYS overrides both policy blocklist and synced HaGeZi/OISD packs
-        if (MatchesDomainSet(clean, allowed)) return false;
+        // Explicit parent overrides ALWAYS win over both policy blocklist and synced HaGeZi/OISD packs
+        if (MatchesDomainSet(clean, explicitAllowed)) return false;
         if (MatchesDomainSet(clean, blocked)) return true;
 
         var synced = Volatile.Read(ref _syncedPackDomains);
-        return MatchesDomainSet(clean, synced);
+        if (MatchesDomainSet(clean, synced)) return true;
+
+        if (allowlistOnly && !MatchesDomainSet(clean, allowlistOnlyAllowed)) return true;
+        return false;
     }
 
     internal static (string domain, ushort qtype, int questionEnd) ParseQuestion(byte[] buf)
@@ -886,10 +992,11 @@ public sealed class DnsEngine : IDisposable
     internal static byte[] BuildServFail(byte[] req)
     {
         var resp = (byte[])req.Clone();
-        if (resp.Length >= 4)
+        if (resp.Length >= 12)
         {
             resp[2] = (byte)(resp[2] | 0x80); // QR = 1
             resp[3] = (byte)((resp[3] & 0xF0) | 0x82); // RA = 1, RCODE = 2 (SERVFAIL)
+            for (int i = 6; i < 12; i++) resp[i] = 0; // Zero ANCOUNT/NSCOUNT/ARCOUNT
         }
         return resp;
     }

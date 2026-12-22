@@ -185,7 +185,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             style={{ color: "var(--fg)" }}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] md:hidden cursor-pointer"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-subtle)] lg:hidden cursor-pointer"
             aria-label={mobileMenuOpen ? (isHe ? "סגור תפריט" : "Close menu") : (isHe ? "פתח תפריט" : "Open menu")}
             aria-expanded={mobileMenuOpen}
           >
@@ -204,7 +204,7 @@ export function Navbar() {
             transition={{ duration: 0.2 }}
             aria-label={isHe ? "תפריט מובייל" : "Mobile navigation"}
             style={{ borderTop: "1px solid var(--border)" }}
-            className="overflow-hidden px-5 pb-5 pt-3 md:hidden"
+            className="overflow-hidden px-5 pb-5 pt-3 lg:hidden"
           >
             <div className="flex flex-col gap-1">
               <Link

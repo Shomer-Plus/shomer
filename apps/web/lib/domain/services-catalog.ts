@@ -361,7 +361,6 @@ export const SERVICES_CATALOG: readonly ServiceDefinition[] = [
     nameHe: "ערוצי וואטסאפ (לינקים)",
     nameEn: "WhatsApp Channel Links",
     domains: [
-      "whatsapp.com/channel",
       "channels.whatsapp.com",
     ],
   },
@@ -699,6 +698,21 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     "porn.com",
     "xxx.com",
     "brazzers.com",
+    // Stranger video-chat / cam platforms (major Israeli teen bypass vector)
+    "ometv.chat",
+    "ome.tv",
+    "azarlive.com",
+    "azar.live",
+    "monkey.app",
+    "monkey.cool",
+    "chatroulette.com",
+    "omegle.com",
+    "omegleweb.com",
+    "chathub.cam",
+    "camsurf.com",
+    "shagle.com",
+    "flingster.com",
+    "emeraldchat.com",
   ],
   dating: [
     "tinder.com",
@@ -711,11 +725,32 @@ export const CATALOG_CATEGORY_DOMAINS: Readonly<Record<CategoryId, readonly stri
     "match.com",
   ],
   bypass: [
+    // Google Translate web proxy & web archive / YouTube mirror bypasses
+    "translate.goog",
+    "web.archive.org",
+    "archive.ph",
+    "archive.is",
+    "archive.today",
+    "archive.md",
+    "archive.li",
+    "archive.vn",
+    "yewtu.be",
+    "invidious.io",
+    "invidious.nerdvpn.de",
+    "invidious.jing.rocks",
+    "inv.nadeko.net",
+    "piped.video",
+    "pipedapi.kavin.rocks",
     "croxyproxy.com",
+    "croxyproxy.rocks",
+    "croxyproxy.net",
+    "croxy.network",
+    "croxy.org",
     "proxysite.com",
     "hide.me",
     "kproxy.com",
     "blockaway.net",
+    "plainproxy.com",
     "plainproxies.com",
     "hidester.com",
     "12ft.io",
@@ -930,7 +965,7 @@ export function levelBaselineCategories(rawLevel?: string): CategoryId[] {
     return ["adult", "gambling", "social", "video", "gaming", "dating", "bypass", "ads_trackers"];
   }
   if (level === "family") {
-    return ["adult", "gambling", "dating", "ads_trackers"];
+    return ["adult", "gambling", "dating", "bypass", "ads_trackers"];
   }
   if (level === "basic") {
     return ["adult", "ads_trackers"];

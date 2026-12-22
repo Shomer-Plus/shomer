@@ -2,11 +2,75 @@ import { NextResponse } from "next/server";
 import { ServiceError } from "./household-types";
 import { checkRateLimit, getClientIp } from "./rate-limit";
 
+const MAX_JSON_BODY_BYTES = 65_536;
+
+async function readBoundedText(
+  req: Request,
+  maxBytes = MAX_JSON_BODY_BYTES
+): Promise<{ ok: true; text: string } | { ok: false; response: NextResponse }> {
+  const cl = req.headers.get("content-length");
+  if (cl) {
+    const declared = Number(cl);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Request body too large.", code: "PAYLOAD_TOO_LARGE" },
+          { status: 413 }
+        ),
+      };
+    }
+  }
+  const reader = req.body?.getReader();
+  if (!reader) {
+    const text = await req.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Request body too large.", code: "PAYLOAD_TOO_LARGE" },
+          { status: 413 }
+        ),
+      };
+    }
+    return { ok: true, text };
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return {
+          ok: false,
+          response: NextResponse.json(
+            { error: "Request body too large.", code: "PAYLOAD_TOO_LARGE" },
+            { status: 413 }
+          ),
+        };
+      }
+      chunks.push(value);
+    }
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder("utf-8").decode(merged) };
+}
+
 export async function parseJsonBody<T extends Record<string, unknown>>(
   req: Request
 ): Promise<{ ok: true; data: T } | { ok: false; response: NextResponse }> {
   try {
-    const raw = await req.json();
+    const read = await readBoundedText(req);
+    if (!read.ok) return read;
+    const raw = JSON.parse(read.text);
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       return {
         ok: false,
@@ -31,12 +95,13 @@ export async function parseJsonBody<T extends Record<string, unknown>>(
 export async function parseOptionalJsonBody<T extends Record<string, unknown>>(
   req: Request
 ): Promise<{ ok: true; data: Partial<T> } | { ok: false; response: NextResponse }> {
-  const text = await req.text();
-  if (!text.trim()) {
+  const read = await readBoundedText(req);
+  if (!read.ok) return read;
+  if (!read.text.trim()) {
     return { ok: true, data: {} };
   }
   try {
-    const raw = JSON.parse(text);
+    const raw = JSON.parse(read.text);
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       return {
         ok: false,
@@ -56,6 +121,27 @@ export async function parseOptionalJsonBody<T extends Record<string, unknown>>(
       ),
     };
   }
+}
+
+export function enforceGuardianPinRateLimit(deviceId: string): NextResponse | null {
+  const result = checkRateLimit(`guardian-pin:${deviceId}`, {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!result.allowed) {
+    return NextResponse.json(
+      {
+        error: "Too many Guardian PIN attempts for this device. Please try again later.",
+        code: "RATE_LIMITED",
+        retryAfterSeconds: result.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(result.retryAfterSeconds) },
+      }
+    );
+  }
+  return null;
 }
 
 export function enforceRateLimit(
