@@ -275,7 +275,10 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
       <string>${dnsUuid}</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
-    </dict>
+    </dict>${
+      opts.supervisedMode === false
+        ? ""
+        : `
     <dict>
       <key>PayloadDisplayName</key>
       <string>Shomer Web Content Filter</string>
@@ -291,7 +294,8 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
       <string>BuiltIn</string>
       <key>AutoFilterEnabled</key>
       <true/>${webFilterExtraBlocks ? `\n${webFilterExtraBlocks}` : ""}
-    </dict>${removalPasswordBlock}
+    </dict>`
+    }${removalPasswordBlock}
   </array>
   <key>PayloadDescription</key>
   <string>Shomer Encrypted DNS &amp; Web Content Protection Profile for macOS</string>

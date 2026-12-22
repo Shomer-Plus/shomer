@@ -136,9 +136,13 @@ object DeviceOwnerHardening {
             .toSet()
 
         val applied = try {
+            val store = context.applicationContext.getSharedPreferences(SUSPENSION_PREFS, Context.MODE_PRIVATE)
+            val hiddenNow = HashSet<String>(store.getStringSet("hidden_packages", emptySet()) ?: emptySet())
             for (storePkg in AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES) {
                 try {
-                    dpm.setApplicationHidden(admin, storePkg, hideAppStore && storePkg !in normalizedAllowed)
+                    val hide = hideAppStore && storePkg !in normalizedAllowed
+                    dpm.setApplicationHidden(admin, storePkg, hide)
+                    if (hide) hiddenNow.add(storePkg) else hiddenNow.remove(storePkg)
                 } catch (_: Exception) {
                 }
             }
@@ -148,9 +152,11 @@ object DeviceOwnerHardening {
                     (pkg in normalizedBlocked || (hideDistractionApps && pkg in SOCIAL_AND_VIDEO_PACKAGES))
                 try {
                     dpm.setApplicationHidden(admin, pkg, shouldHide)
+                    if (shouldHide) hiddenNow.add(pkg) else hiddenNow.remove(pkg)
                 } catch (_: Exception) {
                 }
             }
+            store.edit().putStringSet("hidden_packages", hiddenNow).apply()
             true
         } catch (_: Exception) {
             false
@@ -357,9 +363,12 @@ object DeviceOwnerHardening {
             for (pkg in CHROMIUM_BROWSER_PACKAGES) {
                 try { dpm.setApplicationRestrictions(admin, pkg, Bundle()) } catch (_: Exception) {}
             }
-            for (pkg in SOCIAL_AND_VIDEO_PACKAGES) {
+            val store = context.applicationContext.getSharedPreferences(SUSPENSION_PREFS, Context.MODE_PRIVATE)
+            val previouslyHidden = store.getStringSet("hidden_packages", emptySet())?.toSet() ?: emptySet()
+            for (pkg in (SOCIAL_AND_VIDEO_PACKAGES + previouslyHidden).distinct()) {
                 try { dpm.setApplicationHidden(admin, pkg, false) } catch (_: Exception) {}
             }
+            store.edit().remove("hidden_packages").apply()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 dpm.setGlobalPrivateDnsModeOpportunistic(admin)
