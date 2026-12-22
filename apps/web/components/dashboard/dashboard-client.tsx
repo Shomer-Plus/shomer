@@ -142,6 +142,35 @@ export function DashboardClient() {
   }, []);
 
   useEffect(() => {
+    const enrollToken = new URLSearchParams(window.location.search).get("enroll")?.trim();
+    if (enrollToken) {
+      fetch("/api/sync/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: enrollToken }),
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setBannerError(
+              data.error ??
+                (isHe
+                  ? "קישור הצימוד פג תוקף או כבר נוצל."
+                  : "Enrollment link expired or already used.")
+            );
+          }
+          // Strip ?enroll= from URL after consuming
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("enroll");
+          window.history.replaceState({}, "", cleanUrl.toString());
+        })
+        .catch(() => {
+          setBannerError(
+            isHe ? "שגיאת חיבור בהפעלת קישור הצימוד." : "Connection error completing enrollment."
+          );
+        });
+    }
+
     fetch("/api/auth")
       .then((r) => r.json())
       .then((data) => {
