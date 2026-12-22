@@ -266,36 +266,45 @@ class ChannelGuardService : AccessibilityService() {
         val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
         stack.add(root to 0)
         var visited = 0
-        while (stack.isNotEmpty() && visited < 180) {
-            val (node, depth) = stack.removeLast()
-            visited++
-            val cls = node.className?.toString() ?: ""
-            if (cls == "android.webkit.WebView") {
-                hasWebView = true
-            } else if (!node.isEditable && !node.isFocused) {
-                val viewId = node.viewIdResourceName?.lowercase() ?: ""
-                if (AppGuardMatcher.isUrlBarViewId(viewId) ||
-                    viewId.contains("toolbar") ||
-                    viewId.contains("subtitle")
-                ) {
-                    val txt = node.text?.toString()?.trim()
-                    if (!txt.isNullOrEmpty() && txt.length <= 240 && AppGuardMatcher.parseUrlBarTarget(txt) != null) {
-                        candidateUrls.add(txt)
+        try {
+            while (stack.isNotEmpty() && visited < 180) {
+                val (node, depth) = stack.removeLast()
+                visited++
+                try {
+                    val cls = node.className?.toString() ?: ""
+                    if (cls == "android.webkit.WebView") {
+                        hasWebView = true
+                        // Do NOT descend into HTML DOM children — keeps budget for Toolbar URL inspection!
+                    } else {
+                        if (!node.isEditable && !node.isFocused) {
+                            val viewId = node.viewIdResourceName?.lowercase() ?: ""
+                            if (AppGuardMatcher.isUrlBarViewId(viewId) ||
+                                viewId.contains("toolbar") ||
+                                viewId.contains("subtitle")
+                            ) {
+                                val txt = node.text?.toString()?.trim()
+                                if (!txt.isNullOrEmpty() && txt.length <= 240 && AppGuardMatcher.parseUrlBarTarget(txt) != null) {
+                                    candidateUrls.add(txt)
+                                }
+                            }
+                        }
+                        if (depth < 18) {
+                            val count = node.childCount
+                            for (i in 0 until count) {
+                                val child = node.getChild(i) ?: continue
+                                stack.add(child to (depth + 1))
+                            }
+                        }
                     }
+                } finally {
+                    if (node !== root) safeRecycle(node)
                 }
             }
-            if (depth < 18) {
-                val count = node.childCount
-                for (i in 0 until count) {
-                    val child = node.getChild(i) ?: continue
-                    stack.add(child to (depth + 1))
-                }
+        } finally {
+            while (stack.isNotEmpty()) {
+                val (rem, _) = stack.removeLast()
+                if (rem !== root) safeRecycle(rem)
             }
-            if (node !== root) safeRecycle(node)
-        }
-        while (stack.isNotEmpty()) {
-            val (rem, _) = stack.removeLast()
-            if (rem !== root) safeRecycle(rem)
         }
         if (!hasWebView || candidateUrls.isEmpty()) return false
         return candidateUrls.any { url ->

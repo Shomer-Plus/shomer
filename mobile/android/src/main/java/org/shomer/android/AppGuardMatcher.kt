@@ -434,7 +434,8 @@ object AppGuardMatcher {
         val hostEnd = text.indexOfFirst { it == '/' || it == '?' || it == '#' }
         var authority = if (hostEnd >= 0) text.substring(0, hostEnd) else text
         val rest = if (hostEnd >= 0) text.substring(hostEnd) else ""
-        authority = authority.substringAfterLast('@').substringBefore(':').trimEnd('.')
+        // Only strip userinfo@ when an explicit http(s):// scheme is present so bare emails (noreply@youtube.com in Gmail) return null
+        authority = (if (schemeIdx >= 0) authority.substringAfterLast('@') else authority).substringBefore(':').trimEnd('.')
         if (authority.isEmpty() || !authority.contains('.') || !URL_HOST_CHARS.matches(authority)) return null
         if (authority.startsWith('.') || authority.contains("..")) return null
         return UrlBarTarget(host = authority, pathAndQuery = rest)

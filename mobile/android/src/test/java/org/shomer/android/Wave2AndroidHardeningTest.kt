@@ -218,5 +218,7 @@ class Wave2AndroidHardeningTest {
             ),
         )
         assertTrue(AppGuardMatcher.isUrlBarViewId("org.telegram.messenger:id/webview_url"))
+        // Wave 5: Bare email addresses in Gmail must NEVER parse as a blocked browser URL
+        assertEquals(null, AppGuardMatcher.parseUrlBarTarget("noreply@youtube.com"))
     }
 }

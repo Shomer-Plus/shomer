@@ -262,7 +262,6 @@ class ShomerVpnService : VpnService() {
         } else {
             Log.i(TAG, "VPN consent not yet granted; waiting for user 1-tap activation in app.")
             isVpnActive = false
-            clearProtectionStoppedAlert(this)
             updateForegroundNotification()
         }
 
@@ -453,8 +452,8 @@ class ShomerVpnService : VpnService() {
                 if (isVpnActive && tunConfigChanged) {
                     restartLocalDnsVpn()
                 } else {
-                    clearProtectionStoppedAlert(this)
-            updateForegroundNotification()
+                    if (isVpnActive) clearProtectionStoppedAlert(this)
+                    updateForegroundNotification()
                 }
             }
 
@@ -687,8 +686,8 @@ class ShomerVpnService : VpnService() {
             if (pfd == null) {
                 Log.e(TAG, "VpnService.Builder.establish() returned null.")
                 isVpnActive = false
-                clearProtectionStoppedAlert(this)
-            updateForegroundNotification()
+                if (ShomerPrefs(this).isPaired) showProtectionStoppedAlert(this)
+                updateForegroundNotification()
                 return
             }
 
