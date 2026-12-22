@@ -138,11 +138,10 @@ class ShomerVpnService : VpnService() {
                     openIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                val notif = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+                val notif = Notification.Builder(context, ALERT_CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_lock)
                     .setContentTitle(if (isHe) "שומר+ · ההגנה הופסקה" else "Shomer+ · Protection Stopped")
                     .setContentText(if (isHe) "לחץ להפעלה מחדש של ההגנה במכשיר" else "Tap to restore device protection")
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .setContentIntent(pi)
                     .build()
