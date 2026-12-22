@@ -245,7 +245,8 @@ class ShomerVpnService : VpnService() {
                     if (needsTunRebuild) {
                         restartLocalDnsVpn()
                     } else {
-                        updateForegroundNotification()
+                        clearProtectionStoppedAlert(this)
+            updateForegroundNotification()
                     }
                 }
                 ensureBackgroundSyncScheduler()
@@ -261,6 +262,7 @@ class ShomerVpnService : VpnService() {
         } else {
             Log.i(TAG, "VPN consent not yet granted; waiting for user 1-tap activation in app.")
             isVpnActive = false
+            clearProtectionStoppedAlert(this)
             updateForegroundNotification()
         }
 
@@ -451,7 +453,8 @@ class ShomerVpnService : VpnService() {
                 if (isVpnActive && tunConfigChanged) {
                     restartLocalDnsVpn()
                 } else {
-                    updateForegroundNotification()
+                    clearProtectionStoppedAlert(this)
+            updateForegroundNotification()
                 }
             }
 
@@ -608,7 +611,8 @@ class ShomerVpnService : VpnService() {
         synchronized(vpnLifecycleLock) {
             if (running.get() && vpnInterface != null) {
                 isVpnActive = true
-                updateForegroundNotification()
+                clearProtectionStoppedAlert(this)
+            updateForegroundNotification()
                 return
             }
             teardownVpn()
@@ -683,7 +687,8 @@ class ShomerVpnService : VpnService() {
             if (pfd == null) {
                 Log.e(TAG, "VpnService.Builder.establish() returned null.")
                 isVpnActive = false
-                updateForegroundNotification()
+                clearProtectionStoppedAlert(this)
+            updateForegroundNotification()
                 return
             }
 
@@ -700,6 +705,7 @@ class ShomerVpnService : VpnService() {
                 ThreadPoolExecutor.DiscardOldestPolicy(),
             )
 
+            clearProtectionStoppedAlert(this)
             updateForegroundNotification()
 
             val thread = Thread({ runPacketLoop(pfd, session) }, "ShomerDnsVpnLoop-$session")
