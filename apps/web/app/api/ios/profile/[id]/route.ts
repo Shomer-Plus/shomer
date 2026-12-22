@@ -77,7 +77,7 @@ export async function GET(
       customAllowlist: device.policy.customAllowlist ?? [],
       dohToken,
       dohOrigin,
-      supervisedMode: device.policy.lockMode !== "unlocked",
+      supervisedMode: url.searchParams.get("supervised") === "true",
     });
 
     const { payload, signed } = signMobileConfigIfConfigured(xml);

@@ -400,7 +400,12 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         }
 
         const countRes = await client.query<{ used: string }>(
-          `SELECT COUNT(*)::text AS used FROM families WHERE reseller_id = $1`,
+          `SELECT COALESCE(SUM(GREATEST(1, dc.cnt)), 0)::text AS used
+           FROM families f
+           LEFT JOIN (
+             SELECT family_id, COUNT(*)::int AS cnt FROM devices GROUP BY family_id
+           ) dc ON dc.family_id = f.id
+           WHERE f.reseller_id = $1`,
           [reseller.id]
         );
         const usedSeats = Number(countRes.rows[0]?.used ?? 0);
@@ -565,6 +570,40 @@ export function createPostgresResellerService(pool: Pool): ResellerService {
         const row = found.rows[0];
         if (!row) {
           throw new ServiceError("Invalid provisioning token.", "INVALID_PROVISIONING_TOKEN", 400);
+        }
+
+        // Enforce reseller seat quota under FOR UPDATE lock when enrolling an additional device into a household
+        const resLock = await client.query<ResellerRow>(
+          `SELECT id, name, slug, contact_email, seat_quota, status, created_at
+           FROM resellers WHERE id = $1 FOR UPDATE`,
+          [row.reseller_id]
+        );
+        const lockedReseller = resLock.rows[0] ? rowToReseller(resLock.rows[0]) : null;
+        if (!lockedReseller || lockedReseller.status !== "active") {
+          throw new ServiceError("Reseller account is suspended or inactive.", "RESELLER_SUSPENDED", 403);
+        }
+        const householdDevRes = await client.query<{ cnt: string }>(
+          `SELECT COUNT(*)::text AS cnt FROM devices WHERE family_id = $1`,
+          [row.household_id]
+        );
+        if (Number(householdDevRes.rows[0]?.cnt ?? 0) >= 1) {
+          const usedRes = await client.query<{ used: string }>(
+            `SELECT COALESCE(SUM(GREATEST(1, dc.cnt)), 0)::text AS used
+             FROM families f
+             LEFT JOIN (
+               SELECT family_id, COUNT(*)::int AS cnt FROM devices GROUP BY family_id
+             ) dc ON dc.family_id = f.id
+             WHERE f.reseller_id = $1`,
+            [lockedReseller.id]
+          );
+          const usedSeats = Number(usedRes.rows[0]?.used ?? 0);
+          if (!canAllocateSeat({ status: lockedReseller.status, seatQuota: lockedReseller.seatQuota, usedSeats })) {
+            throw new ServiceError(
+              "Reseller seat quota exceeded or account suspended.",
+              "SEAT_QUOTA_EXCEEDED",
+              402
+            );
+          }
         }
 
         const tokenState = evaluateProvisioningTokenState({

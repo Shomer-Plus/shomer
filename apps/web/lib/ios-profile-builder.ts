@@ -154,7 +154,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
 
   const trimmedPin = opts.guardianPin.trim();
   const hasRemovalPassword = opts.lockProfileRemoval && trimmedPin.length >= 4;
-  const prohibitDisablement = Boolean(opts.supervisedMode || hasRemovalPassword);
+  const prohibitDisablement = Boolean(opts.supervisedMode);
   const dohServerUrl = resolveIosDohServerUrl(opts);
   const prohibitDisablementXml = prohibitDisablement
     ? "\n        <key>ProhibitDisablement</key>\n        <true/>"
