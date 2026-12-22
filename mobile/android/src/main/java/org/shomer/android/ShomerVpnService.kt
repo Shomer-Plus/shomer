@@ -56,6 +56,8 @@ class ShomerVpnService : VpnService() {
         private const val TAG = "ShomerVpnService"
         private const val CHANNEL_ID = "shomer_protection_status"
         private const val NOTIFICATION_ID = 1001
+        private const val ALERT_CHANNEL_ID = "shomer_protection_alerts"
+        private const val ALERT_NOTIFICATION_ID = 1002
 
         private const val VIRTUAL_IPV4_ADDR = "10.215.173.1"
         private const val VIRTUAL_IPV4_DNS = "10.215.173.2"
@@ -111,6 +113,50 @@ class ShomerVpnService : VpnService() {
         private val totalDnsQueriesSeenCounter = AtomicLong(0L)
         val totalDnsQueriesSeen: Long
             get() = totalDnsQueriesSeenCounter.get()
+
+        /** Posts a high-priority 1-tap restore alert whenever VPN is revoked or FGS start is blocked by Android 12-15. */
+        fun showProtectionStoppedAlert(context: Context) {
+            try {
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                if (manager.getNotificationChannel(ALERT_CHANNEL_ID) == null) {
+                    val ch = NotificationChannel(
+                        ALERT_CHANNEL_ID,
+                        "Shomer+ Protection Alerts",
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ).apply {
+                        description = "Critical alerts when Shomer+ protection is interrupted"
+                    }
+                    manager.createNotificationChannel(ch)
+                }
+                val isHe = ShomerPrefs(context).isHebrew
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                val pi = PendingIntent.getActivity(
+                    context,
+                    ALERT_NOTIFICATION_ID,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notif = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_lock)
+                    .setContentTitle(if (isHe) "שומר+ · ההגנה הופסקה" else "Shomer+ · Protection Stopped")
+                    .setContentText(if (isHe) "לחץ להפעלה מחדש של ההגנה במכשיר" else "Tap to restore device protection")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .build()
+                manager.notify(ALERT_NOTIFICATION_ID, notif)
+            } catch (_: Exception) {
+            }
+        }
+
+        fun clearProtectionStoppedAlert(context: Context) {
+            try {
+                context.getSystemService(NotificationManager::class.java)?.cancel(ALERT_NOTIFICATION_ID)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private val running = AtomicBoolean(false)
@@ -176,9 +222,18 @@ class ShomerVpnService : VpnService() {
     private var lastAppliedPolicyVersion: Int = -1
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Always satisfy Android 12-15 Foreground Service contract on every start path
+        // Always satisfy Android 12-15 Foreground Service contract on every start path without crashing on FGS restriction
         ensureNotificationChannel()
-        startForegroundCompat(buildNotification(vpnLive = isVpnActive))
+        try {
+            startForegroundCompat(buildNotification(vpnLive = isVpnActive))
+        } catch (e: Exception) {
+            Log.w(TAG, "Foreground service start blocked by OS: ${e.message}")
+            if (ShomerPrefs(this).isPaired) {
+                showProtectionStoppedAlert(this)
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
             ACTION_STOP -> {
@@ -249,8 +304,12 @@ class ShomerVpnService : VpnService() {
 
     override fun onRevoke() {
         Log.w(TAG, "VPN permission revoked by system/user — tearing down cleanly.")
+        val wasPaired = ShomerPrefs(this).isPaired
         flushBlockedCounter()
         stopProtection()
+        if (wasPaired) {
+            showProtectionStoppedAlert(this)
+        }
         super.onRevoke()
     }
 

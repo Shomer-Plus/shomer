@@ -23,8 +23,12 @@ object DeviceOwnerHardening {
     private val CHROMIUM_BROWSER_PACKAGES: List<String> = listOf(
         "com.android.chrome",
         "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
         "com.microsoft.emmx",
         "com.brave.browser",
+        "com.vivaldi.browser",
+        "org.cromite.cromite",
     )
 
     private val SOCIAL_AND_VIDEO_PACKAGES: List<String> = listOf(
@@ -257,6 +261,7 @@ object DeviceOwnerHardening {
         blockVideos: Boolean,
         blockShopping: Boolean,
         blockAiMode: Boolean,
+        blockNews: Boolean = false,
     ): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return false
@@ -274,10 +279,30 @@ object DeviceOwnerHardening {
             "*://*.doubleclick.net/*",
         )
         if (blockImages || isStrictOrKosher) {
-            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=isch*", "*://*.google.*/*udm=2*", "*://images.google.*/*"))
+            urlBlocklist.addAll(
+                listOf(
+                    "*://*.google.*/*tbm=isch*",
+                    "*://*.google.*/*udm=2*",
+                    "*://images.google.*/*",
+                    "*://lens.google.com/*",
+                    "*://*.google.*/imghp*",
+                ),
+            )
+        }
+        if (blockVideos || isStrictOrKosher || normLevel == "family") {
+            urlBlocklist.addAll(
+                listOf(
+                    "*://*.youtube.com/shorts/*",
+                    "*://youtube.com/shorts/*",
+                    "*://m.youtube.com/shorts/*",
+                ),
+            )
         }
         if (blockVideos || isStrictOrKosher) {
             urlBlocklist.addAll(listOf("*://*.google.*/*tbm=vid*", "*://*.google.*/*udm=7*", "*://*.google.*/*udm=39*"))
+        }
+        if (blockNews || normLevel == "kosher") {
+            urlBlocklist.addAll(listOf("*://*.google.*/*tbm=nws*", "*://*.google.*/*udm=12*", "*://news.google.*/*"))
         }
         if (blockShopping || isStrictOrKosher) {
             urlBlocklist.addAll(listOf("*://*.google.*/*tbm=shop*", "*://*.google.*/*udm=28*", "*://shopping.google.*/*"))
@@ -290,8 +315,14 @@ object DeviceOwnerHardening {
             putBoolean("ForceGoogleSafeSearch", enforceSafeSearch)
             putInt("ForceYouTubeRestrict", if (blockVideos || isStrictOrKosher) 2 else 1)
             putString("DnsOverHttpsMode", "off")
+            putBoolean("BuiltInDnsClientEnabled", false)
             putBoolean("QuicAllowed", false)
-            putInt("IncognitoModeAvailability", if (isStrictOrKosher) 1 else 0)
+            putBoolean("BrowserGuestModeEnabled", false)
+            putInt("DeveloperToolsAvailability", 2)
+            putInt("IncognitoModeAvailability", if (isStrictOrKosher || normLevel == "family" || enforceSafeSearch) 1 else 0)
+            if (isStrictOrKosher) {
+                putBoolean("AllowDeletingBrowserHistory", false)
+            }
             putString("URLBlocklist", urlBlocklist.joinToString(prefix = "[\"", postfix = "\"]", separator = "\",\""))
         }
 

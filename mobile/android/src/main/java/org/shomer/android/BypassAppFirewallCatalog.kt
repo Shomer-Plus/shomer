@@ -17,7 +17,12 @@ object BypassAppFirewallCatalog {
         "org.torproject.android", // Orbot
         "com.puffin.browser",
         "com.ucmobile.intl",
-        // Third-party VPN & proxy circumvention clients
+        "com.yandex.browser",
+        // Third-party VPN, DoH override & proxy circumvention clients
+        "app.intra",
+        "com.celzero.bravedns", // RethinkDNS
+        "io.nextdns.nextdns", // NextDNS
+        "com.adguard.android", // AdGuard local VPN DNS override
         "com.psiphon3",
         "com.psiphon3.subscription",
         "org.getlantern.lantern",

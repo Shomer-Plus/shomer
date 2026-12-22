@@ -66,18 +66,23 @@ class ProgressiveSyncWorker(
             // 2. Reload (or revive) ShomerVpnService if user already granted VPN consent
             if (VpnService.prepare(applicationContext) == null) {
                 try {
-                    val action = if (ShomerVpnService.isVpnActive) {
-                        ShomerVpnService.ACTION_RELOAD_POLICY
-                    } else {
-                        ShomerVpnService.ACTION_START
-                    }
+                    val isLive = ShomerVpnService.isVpnActive
                     val svcIntent = Intent(applicationContext, ShomerVpnService::class.java).apply {
-                        this.action = action
+                        this.action = if (isLive) ShomerVpnService.ACTION_RELOAD_POLICY else ShomerVpnService.ACTION_START
                     }
-                    ContextCompat.startForegroundService(applicationContext, svcIntent)
+                    if (isLive) {
+                        applicationContext.startService(svcIntent)
+                    } else {
+                        ContextCompat.startForegroundService(applicationContext, svcIntent)
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not notify ShomerVpnService: ${e.message}")
+                    if (!ShomerVpnService.isVpnActive) {
+                        ShomerVpnService.showProtectionStoppedAlert(applicationContext)
+                    }
                 }
+            } else {
+                ShomerVpnService.showProtectionStoppedAlert(applicationContext)
             }
 
             // 3. Progressive App Update Check (notify even if user never opens MainActivity)

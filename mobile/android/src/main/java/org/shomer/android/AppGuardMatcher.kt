@@ -81,6 +81,11 @@ object AppGuardMatcher {
         "com.reddit.frontpage",
         "org.telegram.messenger",
         "com.discord",
+        "com.pinterest",
+        "com.tumblr",
+        "video.chat.omegle",
+        "com.azarlive.android",
+        "cool.monkey.android",
     )
 
     /**
@@ -395,7 +400,11 @@ object AppGuardMatcher {
             id.contains("omnibox") ||
             id.contains("omnibar") ||
             id.contains("address_bar") ||
-            id.contains("url_field")
+            id.contains("url_field") ||
+            id.contains("webview_url") ||
+            id.contains("browser_url") ||
+            id.contains("custom_tab_url") ||
+            id.contains("in_app_browser_url")
     }
 
     private val URL_HOST_CHARS = Regex("^[a-z0-9.-]+$")
@@ -531,13 +540,13 @@ object AppGuardMatcher {
         val url = rawUrl?.trim()?.lowercase() ?: return false
         if (!url.contains("google.")) return false
 
-        if (blockImages && (hasQueryParam(url, "tbm", "isch") || hasQueryParam(url, "udm", "2") || url.contains("images.google."))) {
+        if (blockImages && (hasQueryParam(url, "tbm", "isch") || hasQueryParam(url, "udm", "2") || url.contains("images.google.") || url.contains("lens.google.") || url.contains("/imghp"))) {
             return true
         }
         if (blockVideos && (hasQueryParam(url, "tbm", "vid") || hasQueryParam(url, "udm", "7") || hasQueryParam(url, "udm", "39"))) {
             return true
         }
-        if (blockNews && (hasQueryParam(url, "tbm", "nws") || url.contains("news.google."))) {
+        if (blockNews && (hasQueryParam(url, "tbm", "nws") || hasQueryParam(url, "udm", "12") || hasQueryParam(url, "udm", "18") || url.contains("news.google."))) {
             return true
         }
         if (blockAiMode && (hasQueryParam(url, "udm", "50") || url.contains("gemini.google."))) {
