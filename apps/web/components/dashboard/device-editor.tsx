@@ -389,11 +389,13 @@ export function DeviceEditor({
       if (!customBlocklist.includes(domain)) {
         setCustomBlocklist((prev) => [...prev, domain]);
       }
+      setCustomAllowlist((prev) => prev.filter((d) => d !== domain));
       setBlockInput("");
     } else {
       if (!customAllowlist.includes(domain)) {
         setCustomAllowlist((prev) => [...prev, domain]);
       }
+      setCustomBlocklist((prev) => prev.filter((d) => d !== domain));
       setAllowInput("");
     }
   };
@@ -2001,7 +2003,7 @@ export function DeviceEditor({
             ) : (
               <Check className="h-4 w-4 shrink-0" />
             )}
-            <span className="truncate">{statusMsg.text}</span>
+            <span className="leading-snug">{statusMsg.text}</span>
           </div>
         )}
         <button
@@ -2192,7 +2194,8 @@ export function DeviceEditor({
           {isGuardianLocked && (
             <input
               type="password"
-              dir={isHe ? "rtl" : "ltr"}
+              dir="ltr"
+              inputMode="numeric"
               autoFocus
               required
               value={deletePin}

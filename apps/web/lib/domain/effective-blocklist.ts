@@ -82,6 +82,14 @@ export const DOH_BYPASS_DOMAINS: readonly string[] = [
   "dns.adguard-dns.com",
   "doh.cleanbrowsing.org",
   "dns.mullvad.net",
+  "sky.rethinkdns.com",
+  "max.rethinkdns.com",
+  "basic.rethinkdns.com",
+  "dns.controld.com",
+  "freedns.controld.com",
+  "doh.dns.sb",
+  "doh.libredns.gr",
+  "dns.yandex.ru",
 ] as const;
 
 export const CATEGORY_DOMAINS: Readonly<Record<string, readonly string[]>> =
@@ -201,8 +209,8 @@ export function deriveEffectiveDnsFilter(
     }
   }
 
-  // Block unfiltered alternative search engines in kosher/strict modes so users cannot bypass SafeSearch
-  if ((level === "kosher" || level === "strict") && (policy.enforceSafeSearch ?? true)) {
+  // Block unfiltered alternative search engines (e.g. Yandex, which ignores SafeSearch VIPs) in kosher/strict/family
+  if ((level === "kosher" || level === "strict" || level === "family") && (policy.enforceSafeSearch ?? true)) {
     for (const d of UNFILTERED_SEARCH_ENGINE_DOMAINS) {
       const n = normalizeDomain(d);
       if (n) blockedSet.add(n);

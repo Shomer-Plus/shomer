@@ -29,6 +29,9 @@ jobs:
           if [ -n "$SHOMER_KEYSTORE_B64" ]; then
             echo "$SHOMER_KEYSTORE_B64" | base64 -d > /tmp/shomer-release.jks
             echo "SHOMER_KEYSTORE_PATH=/tmp/shomer-release.jks" >> "$GITHUB_ENV"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "::error::SHOMER_KEYSTORE_B64 is required on release tag builds so APKs are never shipped unsigned."
+            exit 1
           fi
       - name: Run Android Unit Tests & Build Signed APKs
         working-directory: mobile/android
@@ -55,6 +58,6 @@ jobs:
           cp "$ENT_APK" /tmp/shomer-release.apk
           cp "$STD_APK" /tmp/shomer-standard.apk
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release create "$TAG_NAME" --title "Shomer+ $TAG_NAME" --generate-notes
+            gh release create "$TAG_NAME" --title "Shomer+ $TAG_NAME" --generate-notes || true
           fi
           gh release upload "$TAG_NAME" /tmp/shomer-release.apk /tmp/shomer-standard.apk --clobber
