@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/server/auth-cookie";
 import { getHouseholdService, type DevicePlatform } from "@/lib/server/household-service";
 import { VALID_PLATFORMS } from "@/lib/server/household-types";
-import { errorToResponse, parseJsonBody } from "@/lib/server/http-utils";
+import { enforceRateLimit, errorToResponse, parseJsonBody } from "@/lib/server/http-utils";
+
+const MAX_DEVICE_NAME_LENGTH = 64;
+const MAX_DEVICES_PER_FAMILY = 25;
 
 export async function GET() {
   const session = await getCurrentSession();
@@ -20,6 +23,9 @@ export async function POST(req: Request) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
+  const rateLimited = enforceRateLimit(req, "device-create", 15, 60_000, session.familyId);
+  if (rateLimited) return rateLimited;
+
   const parsed = await parseJsonBody<{
     name?: string;
     platform?: string;
@@ -40,9 +46,22 @@ export async function POST(req: Request) {
     typeof body.name === "string" && body.name.trim().length > 0
       ? body.name.trim()
       : `${platform.toUpperCase()} Device`;
+  if (deviceName.length > MAX_DEVICE_NAME_LENGTH) {
+    return NextResponse.json(
+      { error: "Device name must be 64 characters or fewer.", code: "DEVICE_NAME_TOO_LONG" },
+      { status: 400 }
+    );
+  }
 
   try {
     const service = getHouseholdService();
+    const existingDevices = await service.listDevices(session.familyId);
+    if (existingDevices.length >= MAX_DEVICES_PER_FAMILY) {
+      return NextResponse.json(
+        { error: "Maximum number of devices reached for this account.", code: "DEVICE_LIMIT_REACHED" },
+        { status: 403 }
+      );
+    }
     const pairing = await service.createPairingCode(session.familyId, deviceName, platform);
 
     if (body.pairImmediately) {
