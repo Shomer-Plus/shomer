@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const VERSION = "0.0.1";
+const VERSION = "0.0.0.8";
 const INSTALLER_URL = WINDOWS_INSTALLER_URL;
 const RESET_SCRIPT_URL = "/downloads/Reset-ShomerNetwork.ps1";
 
