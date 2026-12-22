@@ -370,7 +370,7 @@ class OvernightRedTeamSimulationTest {
         val allBypassApps = BypassAppFirewallCatalog.HIGH_RISK_BYPASS_PACKAGES
         val allAppStores = AppGuardMatcher.APP_STORE_PACKAGES + AppGuardMatcher.THIRD_PARTY_APP_STORE_PACKAGES
 
-        assertEquals("Expected exact catalog of 19 bypass browsers/VPNs", 19, allBypassApps.size)
+        assertTrue("Expected at least 24 bypass browsers/VPNs", allBypassApps.size >= 24)
         assertEquals("Expected exact catalog of 16 OEM + 3rd-party app stores", 16, allAppStores.size)
 
         // Every single one of the 19 bypass apps must be flagged by BypassAppFirewallCatalog

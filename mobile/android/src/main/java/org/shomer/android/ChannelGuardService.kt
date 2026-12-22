@@ -218,17 +218,105 @@ class ChannelGuardService : AccessibilityService() {
 
         // 3. WhatsApp Channel Guard
         if (pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b") {
-            if (!prefs.blockWhatsAppChannels) return
-            val blockedLabels = prefs.channelGuardLabels
+            if (prefs.blockWhatsAppChannels) {
+                val blockedLabels = prefs.channelGuardLabels
+                val root = rootInActiveWindow
+                if (root != null) {
+                    try {
+                        if (containsBlockedChannelUi(root, blockedLabels)) {
+                            flashInstantShieldOverlay(prefs.isHebrew)
+                            performGlobalAction(GLOBAL_ACTION_BACK)
+                            return
+                        }
+                    } finally {
+                        safeRecycle(root)
+                    }
+                }
+            }
+        }
+
+        // 4. In-App WebView URL Guard (Telegram, WhatsApp, Gmail, LinkedIn embedded browsers):
+        //    Strictly gated on an active `android.webkit.WebView` node so chat messages NEVER false-positive!
+        val domainGuard = browserDomainGuard(prefs)
+        val blockShorts = !prefs.policyLevel.equals("custom", true) || prefs.blockGoogleVideos
+        if (domainGuard.hasBlockedDomains || blockShorts || prefs.blockGoogleImages) {
             val root = rootInActiveWindow ?: return
             try {
-                if (containsBlockedChannelUi(root, blockedLabels)) {
-                    flashInstantShieldOverlay(prefs.isHebrew)
-                    performGlobalAction(GLOBAL_ACTION_BACK)
+                if (containsBlockedInAppWebViewUrl(root, domainGuard, blockShorts, prefs.blockGoogleImages)) {
+                    triggerBackWithShield(prefs)
                 }
             } finally {
                 safeRecycle(root)
             }
+        }
+    }
+
+    /**
+     * Inspects an in-app browser toolbar URL ONLY when an `android.webkit.WebView` is present in the window.
+     * Rejects editable inputs and normal chat messages (via `parseUrlBarTarget` whitespace/format check).
+     */
+    private fun containsBlockedInAppWebViewUrl(
+        root: AccessibilityNodeInfo,
+        domainGuard: AppGuardMatcher.BrowserDomainGuard,
+        blockShorts: Boolean,
+        blockImages: Boolean,
+    ): Boolean {
+        var hasWebView = false
+        val candidateUrls = ArrayList<String>(4)
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        stack.add(root to 0)
+        var visited = 0
+        try {
+            while (stack.isNotEmpty() && visited < 180) {
+                val (node, depth) = stack.removeLast()
+                visited++
+                try {
+                    val cls = node.className?.toString() ?: ""
+                    if (cls == "android.webkit.WebView") {
+                        hasWebView = true
+                        // Do NOT descend into HTML DOM children — keeps budget for Toolbar URL inspection!
+                    } else {
+                        if (!node.isEditable && !node.isFocused) {
+                            val viewId = node.viewIdResourceName?.lowercase() ?: ""
+                            if (AppGuardMatcher.isUrlBarViewId(viewId) ||
+                                viewId.contains("toolbar") ||
+                                viewId.contains("subtitle")
+                            ) {
+                                val txt = node.text?.toString()?.trim()
+                                if (!txt.isNullOrEmpty() && txt.length <= 240 && AppGuardMatcher.parseUrlBarTarget(txt) != null) {
+                                    candidateUrls.add(txt)
+                                }
+                            }
+                        }
+                        if (depth < 18) {
+                            val count = node.childCount
+                            for (i in 0 until count) {
+                                val child = node.getChild(i) ?: continue
+                                stack.add(child to (depth + 1))
+                            }
+                        }
+                    }
+                } finally {
+                    if (node !== root) safeRecycle(node)
+                }
+            }
+        } finally {
+            while (stack.isNotEmpty()) {
+                val (rem, _) = stack.removeLast()
+                if (rem !== root) safeRecycle(rem)
+            }
+        }
+        if (!hasWebView || candidateUrls.isEmpty()) return false
+        return candidateUrls.any { url ->
+            domainGuard.isBlocked(url, blockShorts) ||
+                AppGuardMatcher.isBlockedGoogleSearchUrl(
+                    rawUrl = url,
+                    blockImages = blockImages,
+                    blockVideos = blockShorts,
+                    blockNews = false,
+                    blockAiMode = false,
+                    blockShopping = false,
+                )
         }
     }
 
