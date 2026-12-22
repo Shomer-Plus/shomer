@@ -84,7 +84,7 @@ export async function GET(
       guardianPin: pin,
       dohToken,
       dohOrigin,
-      supervisedMode: device.policy.lockMode !== "unlocked",
+      supervisedMode: url.searchParams.get("supervised") === "true",
     });
 
     const slug = slugifyDeviceName(device.name, device.id);

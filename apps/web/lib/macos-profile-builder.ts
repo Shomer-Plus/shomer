@@ -216,7 +216,7 @@ ${allowlistUrls.map((url) => `        <string>${escapeXml(url)}</string>`).join(
   const trimmedPin = (opts.guardianPin ?? "").trim();
   const hasRemovalPassword =
     (opts.lockProfileRemoval ?? true) && trimmedPin.length >= 4;
-  const prohibitDisablement = Boolean(opts.supervisedMode || hasRemovalPassword);
+  const prohibitDisablement = Boolean(opts.supervisedMode);
   const prohibitDisablementXml = prohibitDisablement
     ? "\n        <key>ProhibitDisablement</key>\n        <true/>"
     : "";

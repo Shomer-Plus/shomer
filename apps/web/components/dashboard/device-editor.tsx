@@ -840,14 +840,60 @@ export function DeviceEditor({
             <span>{isHe ? "קוד חיבור" : "Pairing Code"}</span>
           </button>
 
-          <a
-            href={downloadHref}
-            download
-            className="t3-btn-ghost inline-flex items-center gap-2 px-4 py-2 text-[13px]"
-          >
-            <Download className="h-4 w-4" />
-            <span>{downloadLabel}</span>
-          </a>
+          {(device.platform === "ios" || device.platform === "macos") && isGuardianLocked ? (
+            <button
+              type="button"
+              onClick={async () => {
+                const pin = window.prompt(
+                  isHe
+                    ? "הזן קוד שותף (Guardian PIN) להורדת הפרופיל:"
+                    : "Enter Guardian PIN to download profile:"
+                );
+                if (!pin || !pin.trim()) return;
+                try {
+                  const res = await fetch(downloadHref, {
+                    headers: { "x-guardian-pin": pin.trim() },
+                  });
+                  if (!res.ok) {
+                    setStatusMsg({
+                      type: "err",
+                      text: isHe
+                        ? "קוד שותף שגוי — לא ניתן להוריד את הפרופיל."
+                        : "Invalid Guardian PIN — cannot download profile.",
+                    });
+                    return;
+                  }
+                  const blob = await res.blob();
+                  const blobUrl = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = blobUrl;
+                  a.download = `shomer-${device.platform}-${device.id}.mobileconfig`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  URL.revokeObjectURL(blobUrl);
+                } catch {
+                  setStatusMsg({
+                    type: "err",
+                    text: isHe ? "שגיאה בהורדת הפרופיל." : "Failed to download profile.",
+                  });
+                }
+              }}
+              className="t3-btn-ghost inline-flex items-center gap-2 px-4 py-2 text-[13px] cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              <span>{downloadLabel}</span>
+            </button>
+          ) : (
+            <a
+              href={downloadHref}
+              download
+              className="t3-btn-ghost inline-flex items-center gap-2 px-4 py-2 text-[13px]"
+            >
+              <Download className="h-4 w-4" />
+              <span>{downloadLabel}</span>
+            </a>
+          )}
 
           <button
             type="button"
